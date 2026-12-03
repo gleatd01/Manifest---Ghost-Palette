@@ -1,7 +1,8 @@
 <script>
     import { onMount, onDestroy, tick } from 'svelte';
     import { getStroke } from 'perfect-freehand';
-    import { editingTask, tasks } from '../stores/appStore.js';
+    import { editingTask, tasks, currentView } from '../stores/appStore.js';
+    import { loadUserHandwritingModel, predictHandwriting } from '../lib/handwritingML.js';
 
     // --- Document Blocks (Equation blocks, Text/Notes blocks, SVG Sketch blocks) ---
     let idCounter = 100;
@@ -99,7 +100,10 @@
     let cachedRect = null;
     let rafId = null;
 
-    // Feedback / Recognition status
+    // Feedback / Recognition status & Client-Side ML Model
+    let personalMLModel = null;
+    let mlStatusText = 'Checking personal ML model...';
+    let lastCandidates = [];
     let lastRecognizedLabel = 'Write directly on the LaTeX canvas with Apple Pencil!';
     let showLatexSource = false;
     let scribbleProxyInput = '';
@@ -543,11 +547,38 @@
 
         const strokesToAnalyze = [...pendingStrokes];
         pendingStrokes = [];
+        lastCandidates = [];
 
+        // 1. Try user's personalized client-side ML model first
+        if (personalMLModel && personalMLModel.mlp) {
+            const pred = predictHandwriting(strokesToAnalyze, personalMLModel);
+            if (pred && pred.top && pred.top.confidence >= 0.42) {
+                lastCandidates = pred.candidates;
+                insertActionIntoActiveSlot({
+                    kind: pred.top.kind,
+                    latex: pred.top.latex,
+                    display: pred.top.display
+                });
+                lastRecognizedLabel = `🧠 ML (${Math.round(pred.top.confidence * 100)}%): "${pred.top.display}" → ${pred.top.latex}`;
+                return;
+            }
+        }
+
+        // 2. Fallback to built-in geometric heuristic recognizer
         const action = analyzeStrokes(strokesToAnalyze);
         if (action) {
             insertActionIntoActiveSlot(action);
         }
+    }
+
+    function replaceLastWithCandidate(cand) {
+        backspaceActiveSlot();
+        insertActionIntoActiveSlot({
+            kind: cand.kind,
+            latex: cand.latex,
+            display: cand.display
+        });
+        lastRecognizedLabel = `🔄 Swapped to "${cand.display}" (${cand.latex})`;
     }
 
     // --- Sketch / Graph Override Mode -> Converts to Embedded SVG Block when Override Ends ---
@@ -814,10 +845,17 @@
         if (e.cancelable) e.preventDefault();
     }
 
-    onMount(() => {
+    onMount(async () => {
         if (workspaceRef) {
             workspaceRef.addEventListener('touchstart', preventNativeTouch, { passive: false });
             workspaceRef.addEventListener('touchmove', preventNativeTouch, { passive: false });
+        }
+        const loaded = await loadUserHandwritingModel();
+        if (loaded.model && loaded.model.mlp) {
+            personalMLModel = loaded.model;
+            mlStatusText = `🧠 Personal ML Active (${loaded.model.mlp.labels.length} classes, ${loaded.model.mlp.accuracy}% acc)`;
+        } else {
+            mlStatusText = '⚙️ Default Heuristic Mode (Train Personal ML in Settings)';
         }
     });
 
@@ -837,6 +875,23 @@
         <div>
             <h2>🧮 Live Handwritten LaTeX & Graph Override Lab</h2>
             <p class="status-banner">{lastRecognizedLabel}</p>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+                <button
+                    class="ml-badge-btn {personalMLModel?.mlp ? 'active-ml' : ''}"
+                    on:click={() => $currentView = 'settings'}
+                    title="Open Settings to train or update your personal handwriting ML model"
+                >
+                    {mlStatusText} ↗
+                </button>
+                {#if lastCandidates.length > 1}
+                    <span style="font-size:0.72rem; color:#94a3b8;">Alternates:</span>
+                    {#each lastCandidates.slice(1) as cand}
+                        <button class="alt-cand-btn" on:click={() => replaceLastWithCandidate(cand)}>
+                            {cand.display} ({Math.round(cand.confidence * 100)}%)
+                        </button>
+                    {/each}
+                {/if}
+            </div>
         </div>
 
         <div class="header-controls">
@@ -1240,6 +1295,10 @@
     .math-lab-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
     .math-lab-header h2 { margin: 0; font-size: 1.25rem; }
     .status-banner { margin: 4px 0 0 0; font-size: 0.82rem; color: #34d399; font-weight: 600; }
+    .ml-badge-btn { background: var(--input-bg); color: #94a3b8; border: 1px solid var(--border-color); padding: 3px 10px; border-radius: 99px; font-size: 0.72rem; cursor: pointer; font-weight: 600; }
+    .ml-badge-btn.active-ml { border-color: #10b981; color: #34d399; background: rgba(16, 185, 129, 0.12); }
+    .alt-cand-btn { background: var(--sidebar-bg); color: #cbd5e1; border: 1px solid var(--border-color); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; }
+    .alt-cand-btn:hover { border-color: var(--btn-primary-bg); color: white; }
 
     .header-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .override-btn { background: #1e293b; color: #fbbf24; border: 1px solid #f59e0b; padding: 8px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.85rem; }

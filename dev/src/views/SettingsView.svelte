@@ -2,6 +2,7 @@
     import { user } from '../stores/appStore.js';
     import { onMount } from 'svelte';
     import TopicManager from '../components/TopicManager.svelte';
+    import HandwritingTrainer from '../components/HandwritingTrainer.svelte';
 
     let apiKeys = [];
     let newKeyName = '';
@@ -51,6 +52,8 @@
 </div>
 
 <TopicManager />
+
+<HandwritingTrainer />
 
 <div class="settings-card" style="margin-top: 20px;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">

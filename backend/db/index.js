@@ -111,6 +111,8 @@ export async function initDB() {
         try { await pool.query(`ALTER TABLE users ADD COLUMN google_access_token TEXT`); } catch (e) {}
         try { await pool.query(`ALTER TABLE users ADD COLUMN google_refresh_token TEXT`); } catch (e) {}
         try { await pool.query(`ALTER TABLE users ADD COLUMN timezone VARCHAR(100) DEFAULT 'UTC'`); } catch (e) {}
+        try { await pool.query(`ALTER TABLE users ADD COLUMN drive_handwriting_model_id VARCHAR(255)`); } catch (e) {}
+        try { await pool.query(`ALTER TABLE users ADD COLUMN handwriting_model_json TEXT`); } catch (e) {}
 
         await pool.query(`CREATE TABLE IF NOT EXISTS topics (id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, name VARCHAR(255) NOT NULL, color VARCHAR(50) DEFAULT '#646cff', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
 
