@@ -251,6 +251,48 @@ html, body {
     font-size: 0.82rem;
 }
 
+.beat-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 99px;
+}
+
+.beat-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--surface-2);
+    transition: transform 0.08s ease, background 0.08s ease, color 0.08s ease;
+}
+
+.beat-dot.active {
+    background: var(--accent);
+    color: #082f49;
+    transform: scale(1.15);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+.beat-dot.active[data-beat="0"] {
+    background: #fbbf24;
+    color: #000000;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
+}
+
+.pill-btn.beat-on {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
 /* Progress Bar */
 .progress-track {
     width: 100%;
