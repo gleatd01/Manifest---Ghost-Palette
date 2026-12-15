@@ -46,6 +46,16 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api', integrationsRoutes);
 app.use('/api/admin', adminRoutes);
 
+// Temporary standalone side project: /piano/ (completely independent, safe to delete)
+app.get('/piano', (req, res) => res.redirect(301, '/piano/'));
+app.use('/piano', express.static(path.join(__dirname, '../piano'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+
 // Serve development environment build at /dev
 app.use('/dev', express.static(path.join(__dirname, '../dev/dist'), {
     setHeaders: (res, filePath) => {

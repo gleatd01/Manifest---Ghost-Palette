@@ -20,6 +20,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --production 
 COPY backend ./backend
+COPY piano ./piano
 COPY --from=build /app/frontend/dist ./frontend/dist
 COPY --from=build /app/dev/dist ./dev/dist
 
