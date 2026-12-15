@@ -11,26 +11,56 @@ export const SONG_META = {
     timeSignature: '4/4'
 };
 
-// Note definitions from C4 to D5 with frequencies, staff step (relative to E4 = 0), and kid-friendly colors
-export const PIANO_KEYS = [
-    { note: 'C4',  midi: 60, freq: 261.63, isBlack: false, label: 'C',  staffPos: -2, color: '#94a3b8' },
-    { note: 'C#4', midi: 61, freq: 277.18, isBlack: true,  label: 'C♯', staffPos: -2, color: '#64748b' },
-    { note: 'D4',  midi: 62, freq: 293.66, isBlack: false, label: 'D',  staffPos: -1, color: '#ef4444' }, // Red
-    { note: 'D#4', midi: 63, freq: 311.13, isBlack: true,  label: 'D♯', staffPos: -1, color: '#64748b' },
-    { note: 'E4',  midi: 64, freq: 329.63, isBlack: false, label: 'E',  staffPos: 0,  color: '#f97316' }, // Orange
-    { note: 'F4',  midi: 65, freq: 349.23, isBlack: false, label: 'F',  staffPos: 1,  color: '#64748b' },
-    { note: 'F#4', midi: 66, freq: 369.99, isBlack: true,  label: 'F♯', staffPos: 1,  color: '#eab308' }, // Gold/Yellow (in Key of D!)
-    { note: 'G4',  midi: 67, freq: 392.00, isBlack: false, label: 'G',  staffPos: 2,  color: '#22c55e' }, // Green
-    { note: 'G#4', midi: 68, freq: 415.30, isBlack: true,  label: 'G♯', staffPos: 2,  color: '#64748b' },
-    { note: 'A4',  midi: 69, freq: 440.00, isBlack: false, label: 'A',  staffPos: 3,  color: '#06b6d4' }, // Cyan
-    { note: 'A#4', midi: 70, freq: 466.16, isBlack: true,  label: 'A♯', staffPos: 3,  color: '#64748b' },
-    { note: 'B4',  midi: 71, freq: 493.88, isBlack: false, label: 'B',  staffPos: 4,  color: '#3b82f6' }, // Blue
-    { note: 'C5',  midi: 72, freq: 523.25, isBlack: false, label: 'C♮', staffPos: 5,  color: '#a855f7' }, // Purple (C natural!)
-    { note: 'C#5', midi: 73, freq: 554.37, isBlack: true,  label: 'C♯', staffPos: 5,  color: '#64748b' },
-    { note: 'D5',  midi: 74, freq: 587.33, isBlack: false, label: 'D',  staffPos: 6,  color: '#ef4444' }
+// Left-Hand Bass keys (C3 - B3) for 2-Hand Mode + Right-Hand Melody keys (C4 - D5)
+// bassStaffPos: relative to G2 = 0 (Bass Clef lines: G2=0, B2=2, D3=4, F3=6, A3=8)
+export const LH_PIANO_KEYS = [
+    { note: 'C3',  midi: 48, freq: 130.81, isBlack: false, label: 'C',  bassPos: 3, color: '#a855f7', hand: 'L' },
+    { note: 'C#3', midi: 49, freq: 138.59, isBlack: true,  label: 'C♯', bassPos: 3, color: '#64748b', hand: 'L' },
+    { note: 'D3',  midi: 50, freq: 146.83, isBlack: false, label: 'D',  bassPos: 4, color: '#ef4444', hand: 'L' },
+    { note: 'D#3', midi: 51, freq: 155.56, isBlack: true,  label: 'D♯', bassPos: 4, color: '#64748b', hand: 'L' },
+    { note: 'E3',  midi: 52, freq: 164.81, isBlack: false, label: 'E',  bassPos: 5, color: '#f97316', hand: 'L' },
+    { note: 'F3',  midi: 53, freq: 174.61, isBlack: false, label: 'F',  bassPos: 6, color: '#64748b', hand: 'L' },
+    { note: 'F#3', midi: 54, freq: 185.00, isBlack: true,  label: 'F♯', bassPos: 6, color: '#eab308', hand: 'L' },
+    { note: 'G3',  midi: 55, freq: 196.00, isBlack: false, label: 'G',  bassPos: 7, color: '#22c55e', hand: 'L' },
+    { note: 'G#3', midi: 56, freq: 207.65, isBlack: true,  label: 'G♯', bassPos: 7, color: '#64748b', hand: 'L' },
+    { note: 'A3',  midi: 57, freq: 220.00, isBlack: false, label: 'A',  bassPos: 8, color: '#06b6d4', hand: 'L' },
+    { note: 'A#3', midi: 58, freq: 233.08, isBlack: true,  label: 'A♯', bassPos: 8, color: '#64748b', hand: 'L' },
+    { note: 'B3',  midi: 59, freq: 246.94, isBlack: false, label: 'B',  bassPos: 9, color: '#3b82f6', hand: 'L' }
 ];
 
-export const KEY_MAP = Object.fromEntries(PIANO_KEYS.map(k => [k.note, k]));
+// Right-Hand Melody keys (C4 to D5)
+export const PIANO_KEYS = [
+    { note: 'C4',  midi: 60, freq: 261.63, isBlack: false, label: 'C',  staffPos: -2, color: '#94a3b8', hand: 'R' },
+    { note: 'C#4', midi: 61, freq: 277.18, isBlack: true,  label: 'C♯', staffPos: -2, color: '#64748b', hand: 'R' },
+    { note: 'D4',  midi: 62, freq: 293.66, isBlack: false, label: 'D',  staffPos: -1, color: '#ef4444', hand: 'R' }, // Red
+    { note: 'D#4', midi: 63, freq: 311.13, isBlack: true,  label: 'D♯', staffPos: -1, color: '#64748b', hand: 'R' },
+    { note: 'E4',  midi: 64, freq: 329.63, isBlack: false, label: 'E',  staffPos: 0,  color: '#f97316', hand: 'R' }, // Orange
+    { note: 'F4',  midi: 65, freq: 349.23, isBlack: false, label: 'F',  staffPos: 1,  color: '#64748b', hand: 'R' },
+    { note: 'F#4', midi: 66, freq: 369.99, isBlack: true,  label: 'F♯', staffPos: 1,  color: '#eab308', hand: 'R' }, // Gold/Yellow
+    { note: 'G4',  midi: 67, freq: 392.00, isBlack: false, label: 'G',  staffPos: 2,  color: '#22c55e', hand: 'R' }, // Green
+    { note: 'G#4', midi: 68, freq: 415.30, isBlack: true,  label: 'G♯', staffPos: 2,  color: '#64748b', hand: 'R' },
+    { note: 'A4',  midi: 69, freq: 440.00, isBlack: false, label: 'A',  staffPos: 3,  color: '#06b6d4', hand: 'R' }, // Cyan
+    { note: 'A#4', midi: 70, freq: 466.16, isBlack: true,  label: 'A♯', staffPos: 3,  color: '#64748b', hand: 'R' },
+    { note: 'B4',  midi: 71, freq: 493.88, isBlack: false, label: 'B',  staffPos: 4,  color: '#3b82f6', hand: 'R' }, // Blue
+    { note: 'C5',  midi: 72, freq: 523.25, isBlack: false, label: 'C♮', staffPos: 5,  color: '#a855f7', hand: 'R' }, // Purple (C natural!)
+    { note: 'C#5', midi: 73, freq: 554.37, isBlack: true,  label: 'C♯', staffPos: 5,  color: '#64748b', hand: 'R' },
+    { note: 'D5',  midi: 74, freq: 587.33, isBlack: false, label: 'D',  staffPos: 6,  color: '#ef4444', hand: 'R' }
+];
+
+export const ALL_PIANO_KEYS = [...LH_PIANO_KEYS, ...PIANO_KEYS];
+export const KEY_MAP = Object.fromEntries(ALL_PIANO_KEYS.map(k => [k.note, k]));
+
+// Chord -> Left Hand bass note & suggested LH finger (5=Pinky, 1=Thumb)
+export const CHORD_TO_LH = {
+    'D':    { note: 'D3',  finger: 4 },
+    'Dsus': { note: 'D3',  finger: 4 },
+    'Em7':  { note: 'E3',  finger: 3 },
+    'D/F#': { note: 'F#3', finger: 2 },
+    'G':    { note: 'G3',  finger: 1 },
+    'A':    { note: 'A3',  finger: 1 },
+    'Asus': { note: 'A3',  finger: 1 },
+    'C':    { note: 'C3',  finger: 5 }
+};
 
 // Helper to build a verse using the exact melodic structure from the 3-page Lead Sheet
 function buildVerse(sectionId, sectionName, lyrics) {
@@ -79,10 +109,10 @@ function buildVerse(sectionId, sectionName, lyrics) {
         { note: 'A4',  beats: 1,   lyric: l25, chord: 'G',    finger: 4, phrase: 3 },
         { note: 'A4',  beats: 1,   lyric: l26, chord: 'G',    finger: 4, phrase: 3 },
         { note: 'B4',  beats: 1,   lyric: l27, chord: 'G',    finger: 5, phrase: 3 },
-        { note: 'A4',  beats: 0.5, lyric: l28, chord: 'D',    finger: 4, phrase: 3 },
-        { note: 'G4',  beats: 0.5, lyric: l29, chord: 'D',    finger: 3, phrase: 3 },
-        { note: 'F#4', beats: 1,   lyric: l30, chord: 'D',    finger: 2, phrase: 3 },
-        { note: 'E4',  beats: 2,   lyric: l31, chord: 'Asus', finger: 1, phrase: 3 },
+        { note: 'A4',  beats: 0.5, lyric: l28, chord: 'D/F#', finger: 4, phrase: 3 },
+        { note: 'G4',  beats: 0.5, lyric: l29, chord: 'D/F#', finger: 3, phrase: 3 },
+        { note: 'F#4', beats: 1,   lyric: l30, chord: 'D/F#', finger: 2, phrase: 3 },
+        { note: 'E4',  beats: 2,   lyric: l31, chord: 'A',    finger: 1, phrase: 3 },
 
         // Phrase 4: "To lay before the King Pa rum pa pum pum" (C natural!)
         { note: 'E4',  beats: 1,   lyric: l32, chord: 'Em7',  finger: 1, phrase: 4 },
@@ -127,11 +157,18 @@ function buildVerse(sectionId, sectionName, lyrics) {
     return {
         id: sectionId,
         name: sectionName,
-        notes: raw.map((item, idx) => ({
-            ...item,
-            id: `${sectionId}_${idx}`,
-            section: sectionName
-        }))
+        notes: raw.map((item, idx) => {
+            const lh = CHORD_TO_LH[item.chord] || { note: 'D3', finger: 4 };
+            const isLhAttack = idx === 0 || item.chord !== raw[idx - 1].chord || item.phrase !== raw[idx - 1].phrase;
+            return {
+                ...item,
+                id: `${sectionId}_${idx}`,
+                section: sectionName,
+                lhNote: lh.note,
+                lhFinger: lh.finger,
+                lhAttack: isLhAttack
+            };
+        })
     };
 }
 

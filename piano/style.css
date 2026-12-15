@@ -293,6 +293,63 @@ html, body {
     color: var(--accent);
 }
 
+.pill-btn.lh-on {
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: #ffffff;
+    border-color: #818cf8;
+}
+
+.lh-callout-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.callout-divider {
+    color: var(--muted);
+    font-weight: 900;
+    font-size: 1rem;
+    margin: 0 2px;
+}
+
+.white-key.lh-target {
+    background: var(--key-color, #6366f1);
+    border-color: #e0e7ff;
+    box-shadow: 0 0 18px var(--key-color, #6366f1), 0 5px 0 rgba(0, 0, 0, 0.35);
+}
+
+.white-key.lh-target .key-label,
+.white-key.lh-target .key-sub {
+    color: #ffffff;
+}
+
+.black-key.lh-target {
+    background: var(--key-color, #eab308);
+    border-color: #e0e7ff;
+    box-shadow: 0 0 18px var(--key-color, #eab308);
+}
+
+.finger-badge.lh-finger {
+    background: #312e81;
+    border-color: #a5b4fc;
+}
+
+.piano-keyboard.two-hand {
+    max-width: 1180px;
+}
+
+.piano-keyboard.two-hand .white-key .key-label {
+    font-size: 0.86rem;
+}
+
+.piano-keyboard.two-hand .black-key {
+    width: 4.3%;
+}
+
+.piano-keyboard.two-hand .black-key .key-label {
+    font-size: 0.66rem;
+}
+
 /* Progress Bar */
 .progress-track {
     width: 100%;
