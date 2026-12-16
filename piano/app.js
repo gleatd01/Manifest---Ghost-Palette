@@ -31,11 +31,58 @@ let particles = [];
 
 // Microphone validation & repeated-note debounce state
 let micActive = false;
+let wakeLockSentinel = null;
 let lastMatchedTime = 0;
 let lastMatchedPitchClass = null;
 let silentFramesSinceHit = 0;
 let lastWrongNote = null;
 let wrongFlashTimer = null;
+
+async function requestScreenWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+        if (!wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+                wakeLockSentinel = null;
+            });
+        }
+    } catch (e) {}
+}
+
+function handleMicStateChange(status) {
+    if (status.state === 'off') {
+        micActive = false;
+        micBtn.textContent = '🎤 Turn On Mic';
+        micBtn.classList.remove('active', 'warn');
+        micBtn.classList.add('pulse');
+        micDot.classList.remove('live', 'warn');
+        micStatusText.textContent = 'Mic off — tap "Turn On Mic" or tap keys below';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'recovering') {
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'Reconnecting iPad microphone...';
+    } else if (status.state === 'interrupted') {
+        micActive = true;
+        micBtn.textContent = '🎤 Resume Mic';
+        micBtn.classList.remove('active');
+        micBtn.classList.add('warn', 'pulse');
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'iPad paused mic — tap anywhere to resume listening!';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'listening') {
+        micActive = true;
+        micBtn.textContent = '🎤 Mic On';
+        micBtn.classList.add('active');
+        micBtn.classList.remove('warn', 'pulse');
+        micDot.classList.remove('warn');
+        micDot.classList.add('live');
+        micStatusText.textContent = 'Listening... play your piano!';
+        requestScreenWakeLock();
+    }
+}
 
 // --- DOM References ---
 const canvas = document.getElementById('staffCanvas');
@@ -139,6 +186,8 @@ function setPlayingState(playing) {
     playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
     if (isPlaying) {
         audio.ensureAudioContext();
+        if (micActive) audio.ensureMicrophoneAlive();
+        requestScreenWakeLock();
         lastFrameTime = performance.now();
     }
     syncWaitPulse();
@@ -415,9 +464,22 @@ function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
     micStatusText.textContent = `Hearing: ${noteInfo.note} (${noteInfo.freq} Hz)`;
 
     if (isDemoPlaying || currentIndex >= notes.length) return;
-    if (!isPlaying) return;
 
     const target = notes[currentIndex];
+
+    // If paused at the start (or paused mid-song), playing the target note on the real piano auto-starts!
+    if (!isPlaying) {
+        if (pitchMatchesTarget(noteInfo.note, target.note)) {
+            if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
+                playheadBeat = 0;
+                lastClickedBeatInt = -1;
+            }
+            setPlayingState(true);
+        } else {
+            return;
+        }
+    }
+
     // In Tempo Mode, only match when the note is within 0.75 beats of the playhead line (never jumps ahead!)
     if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) {
         return;
@@ -964,32 +1026,40 @@ function renderStaff(now) {
 
 // --- Event Listeners ---
 micBtn.addEventListener('click', async () => {
-    if (micActive) {
+    const health = audio.getHealthStatus();
+    if (micActive && health.state === 'listening') {
         audio.stopMicrophone();
-        micActive = false;
-        micBtn.textContent = '🎤 Turn On Mic';
-        micBtn.classList.remove('active');
-        micBtn.classList.add('pulse');
-        micDot.classList.remove('live');
-        micStatusText.textContent = 'Mic off — tap "Turn On Mic" or tap keys below';
-        micMeterFill.style.width = '0%';
         return;
     }
 
     try {
         micStatusText.textContent = 'Requesting iPad microphone permission...';
-        await audio.startMicrophone(handleMicPitch);
-        micActive = true;
-        micBtn.textContent = '🎤 Mic On';
-        micBtn.classList.add('active');
-        micBtn.classList.remove('pulse');
-        micDot.classList.add('live');
-        micStatusText.textContent = 'Listening... play your piano!';
+        await audio.startMicrophone(handleMicPitch, handleMicStateChange);
     } catch (err) {
         micStatusText.textContent = `Mic blocked: ${err.message}`;
         alert('Could not access the microphone. On iPad Safari, make sure Microphone access is allowed in Settings → Safari.');
     }
 });
+
+// Auto-revive iPadOS Safari microphone & AudioContext whenever returning to tab or tapping anywhere
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        if (micActive) audio.ensureMicrophoneAlive();
+        if (isPlaying || micActive) requestScreenWakeLock();
+    }
+});
+
+window.addEventListener('pageshow', () => {
+    if (micActive) audio.ensureMicrophoneAlive();
+});
+
+document.addEventListener('pointerdown', (e) => {
+    // Don't interfere with the mic button's own toggle handler
+    if (e.target && e.target.closest && e.target.closest('#micBtn')) return;
+    if (micActive) {
+        audio.ensureMicrophoneAlive();
+    }
+}, { passive: true });
 
 leftHandToggleBtn.addEventListener('click', () => {
     includeLeftHand = !includeLeftHand;
@@ -1056,12 +1126,12 @@ showFingersCheck.addEventListener('change', (e) => {
     updateKeyboardHighlight();
 });
 
-modalReplayBtn.addEventListener('click', () => resetSection(currentSectionKey));
+modalReplayBtn.addEventListener('click', () => resetSection(currentSectionKey, true));
 modalNextBtn.addEventListener('click', () => {
     const order = ['v1', 'v2', 'v3', 'full'];
     const nextIdx = order.indexOf(currentSectionKey) + 1;
     if (nextIdx < order.length) {
-        resetSection(order[nextIdx]);
+        resetSection(order[nextIdx], true);
     }
 });
 

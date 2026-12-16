@@ -1,5 +1,6 @@
 /**
  * Real-Time iPad Microphone Pitch Detector (YIN-style Normalized Difference)
+ * + Auto-Recovery for iPadOS Safari 'interrupted' AudioContext & dead/muted MediaStreamTracks
  * + Warm Web Audio Piano Synthesizer for Demo Play & Touch Feedback.
  * Completely standalone for /piano/.
  */
@@ -28,14 +29,17 @@ export function freqToNoteInfo(freq) {
  */
 function detectPitchYIN(buffer, sampleRate) {
     const bufferSize = buffer.length;
-    // 1. Compute RMS volume to ignore room silence
     let rms = 0;
+    let maxAbs = 0;
     for (let i = 0; i < bufferSize; i++) {
-        rms += buffer[i] * buffer[i];
+        const v = buffer[i];
+        rms += v * v;
+        const av = v < 0 ? -v : v;
+        if (av > maxAbs) maxAbs = av;
     }
     rms = Math.sqrt(rms / bufferSize);
-    if (rms < 0.012) {
-        return { freq: null, rms, confidence: 0 };
+    if (rms < 0.010) {
+        return { freq: null, rms, maxAbs, confidence: 0 };
     }
 
     const halfSize = Math.floor(bufferSize / 2);
@@ -52,7 +56,6 @@ function detectPitchYIN(buffer, sampleRate) {
         diff[tau] = sum;
     }
 
-    // Cumulative mean normalized difference function (CMNDF)
     const cmndf = new Float32Array(maxLag + 1);
     cmndf[0] = 1;
     let runningSum = 0;
@@ -61,8 +64,7 @@ function detectPitchYIN(buffer, sampleRate) {
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
     }
 
-    // Find first dip below threshold
-    const threshold = 0.16;
+    const threshold = 0.17;
     let bestTau = -1;
     for (let tau = minLag; tau <= maxLag; tau++) {
         if (cmndf[tau] < threshold) {
@@ -75,10 +77,9 @@ function detectPitchYIN(buffer, sampleRate) {
     }
 
     if (bestTau === -1) {
-        return { freq: null, rms, confidence: 0 };
+        return { freq: null, rms, maxAbs, confidence: 0 };
     }
 
-    // Parabolic interpolation around bestTau for sub-sample frequency precision
     let betterTau = bestTau;
     if (bestTau > 1 && bestTau < maxLag) {
         const s0 = cmndf[bestTau - 1];
@@ -92,7 +93,7 @@ function detectPitchYIN(buffer, sampleRate) {
 
     const freq = sampleRate / betterTau;
     const confidence = Math.max(0, Math.min(1, 1 - cmndf[bestTau]));
-    return { freq, rms, confidence };
+    return { freq, rms, maxAbs, confidence };
 }
 
 export class PianoAudioEngine {
@@ -103,25 +104,44 @@ export class PianoAudioEngine {
         this.source = null;
         this.buffer = null;
         this.isListening = false;
+        this.wantsListening = false;
+        this.isRecovering = false;
         this.rafId = null;
         this.onPitchCallback = null;
+        this.onStateChangeCallback = null;
         this.prevRms = 0;
+        this.zeroSignalFrames = 0;
     }
 
     ensureAudioContext() {
-        if (!this.audioCtx) {
+        if (!this.audioCtx || this.audioCtx.state === 'closed') {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             this.audioCtx = new Ctx();
+            this.audioCtx.addEventListener('statechange', () => {
+                if (this.onStateChangeCallback) {
+                    this.onStateChangeCallback(this.getHealthStatus());
+                }
+            });
         }
-        if (this.audioCtx.state === 'suspended') {
-            this.audioCtx.resume();
+        // IMPORTANT for iPadOS Safari: state can be 'suspended' OR WebKit-specific 'interrupted'!
+        if (this.audioCtx.state !== 'running') {
+            this.audioCtx.resume().catch(() => {});
         }
         return this.audioCtx;
     }
 
-    /**
-     * Play a warm electric-piano-like tone for demo playback or on-screen key taps
-     */
+    getHealthStatus() {
+        if (!this.wantsListening) return { state: 'off' };
+        if (this.isRecovering) return { state: 'recovering' };
+        const track = this.stream && this.stream.getAudioTracks()[0];
+        const trackDead = !track || track.readyState !== 'live' || track.muted || !track.enabled;
+        const ctxSuspended = !this.audioCtx || this.audioCtx.state !== 'running';
+        if (trackDead || ctxSuspended || this.zeroSignalFrames > 90) {
+            return { state: 'interrupted', trackDead, ctxSuspended };
+        }
+        return { state: 'listening' };
+    }
+
     playNote(freq, durationSec = 0.65, volume = 0.28) {
         try {
             const ctx = this.ensureAudioContext();
@@ -134,7 +154,6 @@ export class PianoAudioEngine {
             masterGain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec + 0.12);
             masterGain.connect(ctx.destination);
 
-            // Fundamental + soft 2nd & 3rd harmonics for piano warmth
             const osc1 = ctx.createOscillator();
             osc1.type = 'triangle';
             osc1.frequency.setValueAtTime(freq, now);
@@ -158,9 +177,6 @@ export class PianoAudioEngine {
         }
     }
 
-    /**
-     * Play a tiny gentle metronome click (drum tick)
-     */
     playClick(accent = false) {
         try {
             const ctx = this.ensureAudioContext();
@@ -181,15 +197,24 @@ export class PianoAudioEngine {
     /**
      * Request iPad/browser microphone with musical audio settings (no noise suppression!)
      */
-    async startMicrophone(onPitch) {
+    async startMicrophone(onPitch, onStateChange = null) {
         this.onPitchCallback = onPitch;
+        if (onStateChange) this.onStateChangeCallback = onStateChange;
+        this.wantsListening = true;
+
+        this._cleanupStreamOnly();
         const ctx = this.ensureAudioContext();
+        try {
+            if (ctx.state !== 'running') {
+                await ctx.resume();
+            }
+        } catch (e) {}
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            this.wantsListening = false;
             throw new Error('Microphone API not available in this browser. Make sure you are on HTTPS.');
         }
 
-        // Disable voice filters so iPadOS doesn't suppress piano sustain or harmonics
         const constraints = {
             audio: {
                 echoCancellation: false,
@@ -199,6 +224,20 @@ export class PianoAudioEngine {
         };
 
         this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+        const track = this.stream.getAudioTracks()[0];
+        if (track) {
+            track.addEventListener('ended', () => {
+                if (this.wantsListening) this.ensureMicrophoneAlive();
+            });
+            track.addEventListener('mute', () => {
+                if (this.onStateChangeCallback) this.onStateChangeCallback(this.getHealthStatus());
+            });
+            track.addEventListener('unmute', () => {
+                this.zeroSignalFrames = 0;
+                if (this.onStateChangeCallback) this.onStateChangeCallback(this.getHealthStatus());
+            });
+        }
+
         this.source = ctx.createMediaStreamSource(this.stream);
         this.analyser = ctx.createAnalyser();
         this.analyser.fftSize = 2048;
@@ -206,13 +245,55 @@ export class PianoAudioEngine {
         this.buffer = new Float32Array(this.analyser.fftSize);
         this.isListening = true;
         this.prevRms = 0;
+        this.zeroSignalFrames = 0;
+
+        if (this.onStateChangeCallback) {
+            this.onStateChangeCallback(this.getHealthStatus());
+        }
+
+        this._startLoop();
+    }
+
+    _startLoop() {
+        if (this.rafId) cancelAnimationFrame(this.rafId);
 
         const loop = () => {
-            if (!this.isListening) return;
+            if (!this.isListening || !this.wantsListening) return;
+
+            const ctx = this.audioCtx;
+            if (!ctx || ctx.state !== 'running' || !this.analyser) {
+                this.zeroSignalFrames++;
+                if (this.zeroSignalFrames === 30 && this.onStateChangeCallback) {
+                    this.onStateChangeCallback(this.getHealthStatus());
+                }
+                this.rafId = requestAnimationFrame(loop);
+                return;
+            }
+
             this.analyser.getFloatTimeDomainData(this.buffer);
-            const { freq, rms, confidence } = detectPitchYIN(this.buffer, ctx.sampleRate);
+            const { freq, rms, maxAbs, confidence } = detectPitchYIN(this.buffer, ctx.sampleRate);
+
+            // Watchdog: real mic input always has tiny non-zero noise (> 1e-7).
+            // Exact 0.000000 for >90 frames (~1.5s) means iPadOS killed/froze the underlying audio input route.
+            if (maxAbs < 1e-7) {
+                this.zeroSignalFrames++;
+                if (this.zeroSignalFrames === 95) {
+                    if (this.onStateChangeCallback) {
+                        this.onStateChangeCallback(this.getHealthStatus());
+                    }
+                    // Attempt automatic background recovery
+                    this.ensureMicrophoneAlive();
+                }
+            } else {
+                const wasDead = this.zeroSignalFrames > 90;
+                this.zeroSignalFrames = 0;
+                if (wasDead && this.onStateChangeCallback) {
+                    this.onStateChangeCallback(this.getHealthStatus());
+                }
+            }
+
             const noteInfo = freq ? freqToNoteInfo(freq) : null;
-            const isAttack = rms > this.prevRms * 1.45 && rms > 0.025;
+            const isAttack = rms > this.prevRms * 1.45 && rms > 0.022;
             this.prevRms = rms * 0.7 + this.prevRms * 0.3;
 
             if (this.onPitchCallback) {
@@ -223,7 +304,46 @@ export class PianoAudioEngine {
         this.rafId = requestAnimationFrame(loop);
     }
 
-    stopMicrophone() {
+    /**
+     * Automatically revives the microphone & AudioContext after iPad screen lock, tab switch, or idle pause.
+     */
+    async ensureMicrophoneAlive() {
+        if (!this.wantsListening || this.isRecovering) return;
+
+        const ctx = this.ensureAudioContext();
+        const track = this.stream && this.stream.getAudioTracks()[0];
+        const trackDead = !track || track.readyState !== 'live' || track.muted || !track.enabled;
+        const signalDead = this.zeroSignalFrames > 90;
+
+        if (!trackDead && !signalDead && this.isListening) {
+            // Context resume alone was enough
+            if (ctx.state !== 'running') {
+                try { await ctx.resume(); } catch (e) {}
+            }
+            if (this.onStateChangeCallback) {
+                this.onStateChangeCallback(this.getHealthStatus());
+            }
+            return;
+        }
+
+        // Re-acquire fresh microphone stream seamlessly
+        this.isRecovering = true;
+        if (this.onStateChangeCallback) {
+            this.onStateChangeCallback({ state: 'recovering' });
+        }
+        try {
+            await this.startMicrophone(this.onPitchCallback, this.onStateChangeCallback);
+        } catch (err) {
+            console.warn('Mic auto-recovery needs user tap:', err);
+        } finally {
+            this.isRecovering = false;
+            if (this.onStateChangeCallback) {
+                this.onStateChangeCallback(this.getHealthStatus());
+            }
+        }
+    }
+
+    _cleanupStreamOnly() {
         this.isListening = false;
         if (this.rafId) {
             cancelAnimationFrame(this.rafId);
@@ -236,6 +356,16 @@ export class PianoAudioEngine {
         if (this.source) {
             try { this.source.disconnect(); } catch (e) {}
             this.source = null;
+        }
+        this.analyser = null;
+    }
+
+    stopMicrophone() {
+        this.wantsListening = false;
+        this.zeroSignalFrames = 0;
+        this._cleanupStreamOnly();
+        if (this.onStateChangeCallback) {
+            this.onStateChangeCallback({ state: 'off' });
         }
     }
 }

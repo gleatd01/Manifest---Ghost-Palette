@@ -218,6 +218,16 @@ html, body {
     box-shadow: 0 0 8px var(--green);
 }
 
+.mic-dot.warn {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+}
+
+.pill-btn.mic-btn.warn {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #000000;
+}
+
 .meter-track {
     width: 68px;
     height: 8px;
