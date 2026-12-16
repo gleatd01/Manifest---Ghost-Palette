@@ -389,6 +389,39 @@ html, body {
 .modal-top-row h2 { margin: 0; font-size: 1.25rem; }
 .privacy-note { margin: 4px 0 0 0; font-size: 0.78rem; color: #34d399; }
 
+.format-badges-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.format-badge-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+
+.format-badge-card strong {
+    color: var(--text);
+    font-size: 0.8rem;
+}
+
+.format-badge-card.recommended {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.06);
+}
+
+.dropzone-btn.drag-over {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: var(--accent);
+}
+
 .importer-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .control-col { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font-size: 0.78rem; font-weight: 700; color: #cbd5e1; }

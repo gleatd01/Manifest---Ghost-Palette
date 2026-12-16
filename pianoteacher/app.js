@@ -102,6 +102,7 @@ const feedbackToast = document.getElementById('feedbackToast');
 // Upload Modal DOM
 const uploadModal = document.getElementById('uploadModal');
 const closeUploadModalBtn = document.getElementById('closeUploadModalBtn');
+const dropzoneLabel = document.getElementById('dropzoneLabel');
 const keySigSelect = document.getElementById('keySigSelect');
 const sheetFileInput = document.getElementById('sheetFileInput');
 const enableOcrCheck = document.getElementById('enableOcrCheck');
@@ -1122,10 +1123,8 @@ keySigSelect.addEventListener('change', () => {
     }
 });
 
-sheetFileInput.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+async function processUploadedSheetFile(file) {
     if (!file) return;
-
     stopDraftAudition();
     const visionKey = clientVisionKeyInput.value.trim();
     if (visionKey) localStorage.setItem(LOCAL_VISION_KEY_STORAGE, visionKey);
@@ -1150,14 +1149,38 @@ sheetFileInput.addEventListener('change', async (e) => {
         );
 
         currentDraft = scanned;
-        scanProgressText.textContent = `✅ Detected ${scanned.notes.length} notes! Review or save below:`;
+        const fmtTag = scanned.format ? ` (${scanned.format} • 100% Exact)` : '';
+        scanProgressText.textContent = `✅ Imported ${scanned.notes.length} notes${fmtTag}! Review or save below:`;
         scanProgressFill.style.width = '100%';
         renderDraftNotesEditor();
     } catch (err) {
         scanProgressText.textContent = `⚠️ ${err.message}`;
         scanProgressFill.style.width = '0%';
     }
+}
+
+sheetFileInput.addEventListener('change', (e) => {
+    processUploadedSheetFile(e.target.files?.[0]);
 });
+
+if (dropzoneLabel) {
+    ['dragenter', 'dragover'].forEach(evName => {
+        dropzoneLabel.addEventListener(evName, (e) => {
+            e.preventDefault();
+            dropzoneLabel.classList.add('drag-over');
+        });
+    });
+    ['dragleave', 'drop'].forEach(evName => {
+        dropzoneLabel.addEventListener(evName, (e) => {
+            e.preventDefault();
+            dropzoneLabel.classList.remove('drag-over');
+        });
+    });
+    dropzoneLabel.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) processUploadedSheetFile(file);
+    });
+}
 
 auditionDraftBtn.addEventListener('click', () => {
     if (!currentDraft || currentDraft.notes.length === 0) return;

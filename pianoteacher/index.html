@@ -139,18 +139,34 @@
                 <button id="closeUploadModalBtn" class="pill-btn secondary">✕ Close</button>
             </div>
 
+            <!-- Hybrid Format Guide Cards -->
+            <div class="format-badges-row">
+                <div class="format-badge-card recommended">
+                    <strong>🎼 MusicXML (.musicxml / .mxl / .xml)</strong>
+                    <span>W3C universal sheet music standard (MuseScore, Finale, Sibelius, Dorico, PraiseCharts). 100% exact notes, rhythms, lyrics & 2-hand staves!</span>
+                </div>
+                <div class="format-badge-card recommended">
+                    <strong>🎹 Standard MIDI (.mid / .midi)</strong>
+                    <span>Universal digital keyboard format. 100% exact pitches, tempo & automatic Right/Left hand split!</span>
+                </div>
+                <div class="format-badge-card">
+                    <strong>📸 PDF / Sheet Music Photo</strong>
+                    <span>In-browser Optical Music Recognition (OMR) + local WASM OCR for scanned pages.</span>
+                </div>
+            </div>
+
             <!-- Step 1: File Picker & Key Signature Hint -->
             <div class="importer-controls">
                 <div class="control-col">
-                    <label class="field-label" for="keySigSelect">1. Sheet Music Key Signature (for PDF / Photo OMR):</label>
+                    <label class="field-label" for="keySigSelect">1. Key Signature (auto-detected for MusicXML/MIDI; used for PDF/Photo OMR):</label>
                     <select id="keySigSelect" class="pill-select full-w"></select>
                 </div>
 
                 <div class="control-col">
-                    <label class="field-label">2. Select PDF, Photo, MusicXML (.musicxml/.mxl), or MIDI (.mid):</label>
-                    <label class="dropzone-btn">
-                        <span>📂 Choose Sheet Music File or Take Photo...</span>
-                        <input id="sheetFileInput" type="file" accept=".pdf,image/*,.musicxml,.xml,.mxl,.mid,.midi" style="display:none;" />
+                    <label class="field-label">2. Upload or Drop MusicXML, MIDI, PDF, or Photo:</label>
+                    <label class="dropzone-btn" id="dropzoneLabel">
+                        <span>📂 Choose MusicXML (.mxl/.musicxml), MIDI (.mid), PDF, or Photo...</span>
+                        <input id="sheetFileInput" type="file" accept=".musicxml,.mxl,.xml,.mid,.midi,.pdf,image/*" style="display:none;" />
                     </label>
                 </div>
             </div>
