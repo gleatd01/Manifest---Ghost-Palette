@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>PianoTeacher • Local Sheet Music Trainer</title>
+    <link rel="stylesheet" href="./style.css" />
+
+    <!-- Client-Side PDF, .MXL Zip, and WASM OCR Libraries (100% In-Browser Processing) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Top Toolbar -->
+        <header class="top-bar">
+            <div class="brand">
+                <span class="brand-icon">🎹</span>
+                <div>
+                    <h1 id="songTitleHeading">PianoTeacher Studio</h1>
+                    <p class="subtitle" id="songMetaSubtitle">100% Client-Side Local Library • Zero Server Uploads</p>
+                </div>
+            </div>
+
+            <div class="controls-cluster">
+                <select id="songSelect" class="pill-select" aria-label="Choose Song"></select>
+
+                <button id="uploadSheetBtn" class="pill-btn upload-accent" title="Scan PDF, Photo, MusicXML, or MIDI locally into your browser cache">
+                    📄 + Upload Sheet Music
+                </button>
+                <button id="editSongBtn" class="pill-btn secondary hidden" title="Edit or delete this locally cached song">✏️ Edit</button>
+
+                <div class="mode-toggle" role="group" aria-label="Practice Mode">
+                    <button id="modeTempoBtn" class="mode-btn active" title="Scrolls continuously in time with the beat">⏱️ Tempo</button>
+                    <button id="modeWaitBtn" class="mode-btn" title="Scrolls at tempo and pauses at the line until you play each note">🎯 Wait</button>
+                </div>
+
+                <button id="playPauseBtn" class="pill-btn primary">▶ Play</button>
+
+                <div id="tempoWrap" class="tempo-wrap">
+                    <label for="tempoSlider"><span id="tempoBpmVal">75</span> BPM (<span id="tempoVal">75</span>%)</label>
+                    <input id="tempoSlider" type="range" min="45" max="115" value="75" step="5" />
+                </div>
+
+                <button id="leftHandToggleBtn" class="pill-btn secondary">🎹 Left Hand: OFF</button>
+                <button id="beatToggleBtn" class="pill-btn secondary">🥁 Beat: ON</button>
+                <button id="demoBtn" class="pill-btn secondary">🔊 Demo</button>
+                <button id="restartBtn" class="pill-btn secondary">↺ Restart</button>
+                <button id="micBtn" class="pill-btn mic-btn pulse">🎤 Turn On Mic</button>
+            </div>
+        </header>
+
+        <!-- HUD Strip -->
+        <section class="hud-bar">
+            <div class="hud-left">
+                <div class="mic-status-pill">
+                    <span class="mic-dot" id="micDot"></span>
+                    <span id="micStatusText">Mic off — tap "Turn On Mic" or tap keys below</span>
+                </div>
+                <div class="meter-track" title="Microphone input level">
+                    <div class="meter-fill" id="micMeterFill"></div>
+                </div>
+                <label class="checkbox-pill">
+                    <input type="checkbox" id="octaveFlexCheck" checked />
+                    <span>Any Octave</span>
+                </label>
+                <label class="checkbox-pill">
+                    <input type="checkbox" id="showFingersCheck" checked />
+                    <span>Fingers</span>
+                </label>
+                <button id="backupLibBtn" class="tiny-link-btn" title="Download backup JSON of your local songs">⬇ Backup Cache</button>
+                <label class="tiny-link-btn" title="Restore local songs from backup JSON">
+                    ⬆ Restore
+                    <input type="file" id="restoreLibInput" accept="application/json" style="display:none;" />
+                </label>
+            </div>
+
+            <div class="hud-right">
+                <div class="beat-dots" id="beatDots">
+                    <span class="beat-dot" data-beat="0">1</span>
+                    <span class="beat-dot" data-beat="1">2</span>
+                    <span class="beat-dot" data-beat="2">3</span>
+                    <span class="beat-dot" data-beat="3">4</span>
+                </div>
+                <div class="score-pill">🔥 Streak: <strong id="streakVal">0</strong></div>
+                <div class="score-pill">⭐ Hits: <strong id="progressVal">0 / 0</strong></div>
+            </div>
+        </section>
+
+        <!-- Progress Bar -->
+        <div class="progress-track">
+            <div class="progress-fill" id="progressBarFill"></div>
+        </div>
+
+        <!-- SimplyPiano-Style Scrolling Staff -->
+        <main class="stage">
+            <div class="target-callout">
+                <div id="lhCalloutGroup" class="lh-callout-group hidden">
+                    <span class="callout-label">LEFT HAND</span>
+                    <span class="callout-note lh-badge" id="calloutLhNote">C</span>
+                    <span class="callout-hint" id="calloutLhHint">LH 5</span>
+                    <span class="callout-divider">+</span>
+                </div>
+                <span class="callout-label">RIGHT HAND</span>
+                <span class="callout-note" id="calloutNote">E</span>
+                <span class="callout-lyric" id="calloutLyric">"Joy-"</span>
+                <span class="callout-hint" id="calloutHint">Finger 3</span>
+            </div>
+
+            <div class="staff-wrap">
+                <canvas id="staffCanvas"></canvas>
+            </div>
+
+            <div class="feedback-toast" id="feedbackToast"></div>
+        </main>
+
+        <!-- Interactive Color-Coded Piano Keyboard -->
+        <section class="keyboard-section">
+            <div class="piano-keyboard" id="pianoKeyboard"></div>
+        </section>
+    </div>
+
+    <!-- Pure Client-Side Sheet Music Upload, OMR Scanner & Interactive Editor Modal -->
+    <div id="uploadModal" class="modal-overlay hidden">
+        <div class="modal-card wide-modal">
+            <div class="modal-top-row">
+                <div>
+                    <h2>📄 Import Sheet Music (100% Local Browser Cache)</h2>
+                    <p class="privacy-note">🔒 Processed strictly inside your iPad/browser RAM and stored in your local IndexedDB cache. Zero files are ever uploaded to any server.</p>
+                </div>
+                <button id="closeUploadModalBtn" class="pill-btn secondary">✕ Close</button>
+            </div>
+
+            <!-- Step 1: File Picker & Key Signature Hint -->
+            <div class="importer-controls">
+                <div class="control-col">
+                    <label class="field-label" for="keySigSelect">1. Sheet Music Key Signature (for PDF / Photo OMR):</label>
+                    <select id="keySigSelect" class="pill-select full-w"></select>
+                </div>
+
+                <div class="control-col">
+                    <label class="field-label">2. Select PDF, Photo, MusicXML (.musicxml/.mxl), or MIDI (.mid):</label>
+                    <label class="dropzone-btn">
+                        <span>📂 Choose Sheet Music File or Take Photo...</span>
+                        <input id="sheetFileInput" type="file" accept=".pdf,image/*,.musicxml,.xml,.mxl,.mid,.midi" style="display:none;" />
+                    </label>
+                </div>
+            </div>
+
+            <!-- Optional Advanced Client-Direct Vision Key & OCR Toggle -->
+            <details class="advanced-details">
+                <summary>⚙️ Scanner Settings (Local WASM OCR & Optional Personal Vision Key)</summary>
+                <div class="advanced-grid">
+                    <label class="checkbox-pill">
+                        <input type="checkbox" id="enableOcrCheck" checked />
+                        <span>Read Lyrics & Chord Symbols with Local WASM OCR (Tesseract.js)</span>
+                    </label>
+                    <div class="byok-row">
+                        <label for="clientVisionKeyInput">Optional Personal Gemini API Key (stored only in your browser localStorage for direct Vision OMR):</label>
+                        <input id="clientVisionKeyInput" type="password" placeholder="AIza... (optional — leave blank for 100% offline OMR)" />
+                    </div>
+                </div>
+            </details>
+
+            <!-- Scan Progress Bar -->
+            <div id="scanProgressWrap" class="scan-progress-wrap hidden">
+                <div class="scan-progress-text" id="scanProgressText">Scanning staves...</div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="scanProgressFill"></div>
+                </div>
+            </div>
+
+            <!-- Step 2: Interactive Preview & Quick-Fix Note Editor -->
+            <div id="draftEditorSection" class="draft-editor hidden">
+                <div class="draft-meta-row">
+                    <div class="draft-field">
+                        <label for="draftTitleInput">Song Title</label>
+                        <input id="draftTitleInput" type="text" placeholder="Song Title" />
+                    </div>
+                    <div class="draft-field small-field">
+                        <label for="draftBpmInput">Tempo (BPM)</label>
+                        <input id="draftBpmInput" type="number" min="40" max="200" value="100" />
+                    </div>
+                    <div class="draft-actions">
+                        <button id="auditionDraftBtn" class="pill-btn secondary">🔊 Preview Audio</button>
+                        <button id="addDraftNoteBtn" class="pill-btn secondary">+ Add Note</button>
+                        <button id="deleteSongBtn" class="pill-btn danger-btn hidden">🗑️ Delete</button>
+                        <button id="saveDraftBtn" class="pill-btn mic-btn">💾 Save to My Local Cache</button>
+                    </div>
+                </div>
+
+                <p class="editor-tip">Tap any scanned note card below to tweak its pitch, beat length, lyric, or chord before saving:</p>
+                <div id="draftNotesGrid" class="draft-notes-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Celebration Modal -->
+    <div id="celebrationModal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="stars-row" id="modalStars">⭐⭐⭐</div>
+            <h2 id="modalTitle">Awesome Job!</h2>
+            <p id="modalSummary">You completed the song!</p>
+            <div class="modal-actions">
+                <button id="modalReplayBtn" class="pill-btn primary">↺ Play Again</button>
+                <button id="modalCloseBtn" class="pill-btn secondary">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+</body>
+</html>

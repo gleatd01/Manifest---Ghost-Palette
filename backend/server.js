@@ -60,6 +60,20 @@ app.use('/piano', (req, res, next) => {
     }
 }));
 
+// Standalone pure client-side sheet music trainer: /pianoteacher/ (zero server uploads, local IndexedDB cache)
+app.use('/pianoteacher', (req, res, next) => {
+    if (req.originalUrl === '/pianoteacher') {
+        return res.redirect(302, '/pianoteacher/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../pianoteacher'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+
 // Serve development environment build at /dev
 app.use('/dev', express.static(path.join(__dirname, '../dev/dist'), {
     setHeaders: (res, filePath) => {

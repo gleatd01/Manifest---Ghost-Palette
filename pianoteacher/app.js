@@ -1,0 +1,1365 @@
+import {
+    KEYBOARD_KEYS,
+    RH_KEYS,
+    KEY_MAP,
+    STARTER_SONGS,
+    enrichSongNotes,
+    getAllLocalUserSongs,
+    saveLocalUserSong,
+    deleteLocalUserSong
+} from './song-store.js';
+import {
+    KEY_SIGNATURES,
+    applyKeySignatureToRawNotes,
+    importSheetMusicClientSide
+} from './omr-engine.js';
+import { PianoAudioEngine } from './audio-engine.js';
+
+const audio = new PianoAudioEngine();
+const LOCAL_VISION_KEY_STORAGE = 'pianoteacher_local_gemini_key';
+
+// --- App State ---
+let allSongs = [...STARTER_SONGS];
+let activeSong = STARTER_SONGS[0];
+let notes = [];
+let currentIndex = 0;
+
+let mode = 'tempo';
+let isPlaying = false;
+let includeLeftHand = false;
+let tempoPercent = 75;
+let beatClickEnabled = true;
+let octaveFlex = true;
+let showFingers = true;
+
+let streak = 0;
+let bestStreak = 0;
+let hits = 0;
+let isDemoPlaying = false;
+let demoTimeout = null;
+
+// Beat timeline state
+let playheadBeat = -2.0;
+let lastFrameTime = performance.now();
+let lastClickedBeatInt = -999;
+let waitPulseTimer = null;
+let waitPulseBeat = 0;
+let particles = [];
+
+// Mic & Wake Lock state
+let micActive = false;
+let wakeLockSentinel = null;
+let lastMatchedTime = 0;
+let lastMatchedPitchClass = null;
+let silentFramesSinceHit = 0;
+let lastWrongNote = null;
+let wrongFlashTimer = null;
+
+// Upload / Draft Editor state
+let currentDraft = null;
+let isAuditioningDraft = false;
+let auditionTimer = null;
+
+// --- DOM References ---
+const canvas = document.getElementById('staffCanvas');
+const ctx = canvas.getContext('2d');
+const keyboardEl = document.getElementById('pianoKeyboard');
+const songTitleHeading = document.getElementById('songTitleHeading');
+const songMetaSubtitle = document.getElementById('songMetaSubtitle');
+const songSelect = document.getElementById('songSelect');
+const uploadSheetBtn = document.getElementById('uploadSheetBtn');
+const editSongBtn = document.getElementById('editSongBtn');
+const modeWaitBtn = document.getElementById('modeWaitBtn');
+const modeTempoBtn = document.getElementById('modeTempoBtn');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const tempoSlider = document.getElementById('tempoSlider');
+const tempoVal = document.getElementById('tempoVal');
+const tempoBpmVal = document.getElementById('tempoBpmVal');
+const leftHandToggleBtn = document.getElementById('leftHandToggleBtn');
+const beatToggleBtn = document.getElementById('beatToggleBtn');
+const beatDotEls = Array.from(document.querySelectorAll('.beat-dot'));
+const lhCalloutGroup = document.getElementById('lhCalloutGroup');
+const calloutLhNote = document.getElementById('calloutLhNote');
+const calloutLhHint = document.getElementById('calloutLhHint');
+const demoBtn = document.getElementById('demoBtn');
+const restartBtn = document.getElementById('restartBtn');
+const micBtn = document.getElementById('micBtn');
+const micDot = document.getElementById('micDot');
+const micStatusText = document.getElementById('micStatusText');
+const micMeterFill = document.getElementById('micMeterFill');
+const octaveFlexCheck = document.getElementById('octaveFlexCheck');
+const showFingersCheck = document.getElementById('showFingersCheck');
+const backupLibBtn = document.getElementById('backupLibBtn');
+const restoreLibInput = document.getElementById('restoreLibInput');
+const streakVal = document.getElementById('streakVal');
+const progressVal = document.getElementById('progressVal');
+const progressBarFill = document.getElementById('progressBarFill');
+const calloutNote = document.getElementById('calloutNote');
+const calloutLyric = document.getElementById('calloutLyric');
+const calloutHint = document.getElementById('calloutHint');
+const feedbackToast = document.getElementById('feedbackToast');
+
+// Upload Modal DOM
+const uploadModal = document.getElementById('uploadModal');
+const closeUploadModalBtn = document.getElementById('closeUploadModalBtn');
+const keySigSelect = document.getElementById('keySigSelect');
+const sheetFileInput = document.getElementById('sheetFileInput');
+const enableOcrCheck = document.getElementById('enableOcrCheck');
+const clientVisionKeyInput = document.getElementById('clientVisionKeyInput');
+const scanProgressWrap = document.getElementById('scanProgressWrap');
+const scanProgressText = document.getElementById('scanProgressText');
+const scanProgressFill = document.getElementById('scanProgressFill');
+const draftEditorSection = document.getElementById('draftEditorSection');
+const draftTitleInput = document.getElementById('draftTitleInput');
+const draftBpmInput = document.getElementById('draftBpmInput');
+const auditionDraftBtn = document.getElementById('auditionDraftBtn');
+const addDraftNoteBtn = document.getElementById('addDraftNoteBtn');
+const deleteSongBtn = document.getElementById('deleteSongBtn');
+const saveDraftBtn = document.getElementById('saveDraftBtn');
+const draftNotesGrid = document.getElementById('draftNotesGrid');
+
+// Celebration Modal DOM
+const celebrationModal = document.getElementById('celebrationModal');
+const modalStars = document.getElementById('modalStars');
+const modalTitle = document.getElementById('modalTitle');
+const modalSummary = document.getElementById('modalSummary');
+const modalReplayBtn = document.getElementById('modalReplayBtn');
+const modalCloseBtn = document.getElementById('modalCloseBtn');
+
+const FINGER_NAMES = {
+    1: 'Finger 1 (Thumb)',
+    2: 'Finger 2 (Index)',
+    3: 'Finger 3 (Middle)',
+    4: 'Finger 4 (Ring)',
+    5: 'Finger 5 (Pinky)'
+};
+
+function getEffectiveBpm() {
+    const baseBpm = activeSong?.bpm || 100;
+    return Math.max(30, Math.round((baseBpm * tempoPercent) / 100));
+}
+
+// --- Wake Lock & Mic Health ---
+async function requestScreenWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+        if (!wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+        }
+    } catch (e) {}
+}
+
+function handleMicStateChange(status) {
+    if (status.state === 'off') {
+        micActive = false;
+        micBtn.textContent = '🎤 Turn On Mic';
+        micBtn.classList.remove('active', 'warn');
+        micBtn.classList.add('pulse');
+        micDot.classList.remove('live', 'warn');
+        micStatusText.textContent = 'Mic off — tap "Turn On Mic" or tap keys below';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'recovering') {
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'Reconnecting iPad microphone...';
+    } else if (status.state === 'interrupted') {
+        micActive = true;
+        micBtn.textContent = '🎤 Resume Mic';
+        micBtn.classList.remove('active');
+        micBtn.classList.add('warn', 'pulse');
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'iPad paused mic — tap anywhere to resume listening!';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'listening') {
+        micActive = true;
+        micBtn.textContent = '🎤 Mic On';
+        micBtn.classList.add('active');
+        micBtn.classList.remove('warn', 'pulse');
+        micDot.classList.remove('warn');
+        micDot.classList.add('live');
+        micStatusText.textContent = 'Listening... play your piano!';
+        requestScreenWakeLock();
+    }
+}
+
+// --- Song Library Management (IndexedDB + Public Domain Starters) ---
+async function refreshSongLibrary(selectSongId = null) {
+    const localSongs = await getAllLocalUserSongs();
+    allSongs = [...localSongs, ...STARTER_SONGS];
+
+    songSelect.innerHTML = '';
+    if (localSongs.length > 0) {
+        const localGroup = document.createElement('optgroup');
+        localGroup.label = `📚 My Local Cached Songs (${localSongs.length})`;
+        localSongs.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = `⭐ ${s.title}`;
+            localGroup.appendChild(opt);
+        });
+        songSelect.appendChild(localGroup);
+    }
+
+    const pdGroup = document.createElement('optgroup');
+    pdGroup.label = '🎼 Public Domain Starters';
+    STARTER_SONGS.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.title;
+        pdGroup.appendChild(opt);
+    });
+    songSelect.appendChild(pdGroup);
+
+    const targetId = selectSongId || activeSong?.id || allSongs[0].id;
+    const found = allSongs.find(s => s.id === targetId) || allSongs[0];
+    loadSong(found, false);
+}
+
+function prepareTimelineNotes(rawNotes) {
+    let cursorBeat = 0;
+    return rawNotes.map((item, idx) => {
+        if (idx > 0 && item.phrase && rawNotes[idx - 1].phrase && item.phrase !== rawNotes[idx - 1].phrase) {
+            cursorBeat += 1;
+        }
+        const entry = {
+            ...item,
+            startBeat: cursorBeat,
+            endBeat: cursorBeat + item.beats,
+            hit: false
+        };
+        cursorBeat += item.beats;
+        return entry;
+    });
+}
+
+function loadSong(song, autoPlay = false) {
+    stopDemo();
+    celebrationModal.classList.add('hidden');
+    activeSong = song;
+    songSelect.value = song.id;
+
+    songTitleHeading.textContent = song.title;
+    songMetaSubtitle.textContent = `${song.key || 'C Major'} • ${song.notes.length} notes • ${song.isBuiltIn ? 'Public Domain Starter' : '🔒 Stored in Local Browser Cache'}`;
+    editSongBtn.classList.toggle('hidden', !!song.isBuiltIn);
+    tempoBpmVal.textContent = String(getEffectiveBpm());
+
+    notes = prepareTimelineNotes(song.notes);
+    currentIndex = 0;
+    hits = 0;
+    streak = 0;
+    bestStreak = 0;
+
+    playheadBeat = mode === 'tempo' ? -4.0 : -1.5;
+    lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    lastFrameTime = performance.now();
+
+    setPlayingState(autoPlay);
+    updateKeyboardHighlight();
+    updateHud();
+}
+
+// --- Beat Metronome ---
+function highlightBeatDot(beatInMeasure) {
+    const idx = ((beatInMeasure % 4) + 4) % 4;
+    beatDotEls.forEach((el, i) => el.classList.toggle('active', i === idx));
+}
+
+function triggerBeatClick(beatInt) {
+    const beatInMeasure = ((beatInt % 4) + 4) % 4;
+    highlightBeatDot(beatInMeasure);
+    if (beatClickEnabled) {
+        audio.playClick(beatInMeasure === 0);
+    }
+}
+
+function stopWaitPulse() {
+    if (waitPulseTimer) {
+        clearInterval(waitPulseTimer);
+        waitPulseTimer = null;
+    }
+}
+
+function setPlayingState(playing) {
+    isPlaying = playing;
+    playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+    if (isPlaying) {
+        audio.ensureAudioContext();
+        if (micActive) audio.ensureMicrophoneAlive();
+        requestScreenWakeLock();
+        lastFrameTime = performance.now();
+    }
+    syncWaitPulse();
+}
+
+function syncWaitPulse() {
+    stopWaitPulse();
+    if (mode === 'wait' && isPlaying && beatClickEnabled && !isDemoPlaying) {
+        const beatMs = 60000 / getEffectiveBpm();
+        waitPulseTimer = setInterval(() => {
+            if (mode !== 'wait' || !isPlaying || !beatClickEnabled || isDemoPlaying) return;
+            waitPulseBeat = (waitPulseBeat + 1) % 4;
+            highlightBeatDot(waitPulseBeat);
+            if (audio.audioCtx && audio.audioCtx.state === 'running') {
+                audio.playClick(waitPulseBeat === 0);
+            }
+        }, beatMs);
+    }
+}
+
+// --- Keyboard Builder ---
+let keyElements = {};
+
+function buildKeyboard() {
+    keyboardEl.innerHTML = '';
+    keyElements = {};
+    const activeKeys = includeLeftHand ? KEYBOARD_KEYS : RH_KEYS;
+    keyboardEl.classList.toggle('two-hand', includeLeftHand);
+
+    const whiteKeys = activeKeys.filter(k => !k.isBlack);
+    const blackKeys = activeKeys.filter(k => k.isBlack);
+    const whiteCount = whiteKeys.length;
+    const blackOffsetPct = includeLeftHand ? 1.78 : 2.7;
+
+    whiteKeys.forEach((k) => {
+        const btn = document.createElement('button');
+        btn.className = 'white-key';
+        btn.dataset.note = k.note;
+        btn.style.setProperty('--key-color', k.color);
+        btn.innerHTML = `
+            <span class="key-label">${k.label}</span>
+            <span class="key-sub">${k.note}</span>
+        `;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleManualKeyPress(k);
+        });
+        keyboardEl.appendChild(btn);
+        keyElements[k.note] = btn;
+    });
+
+    const whiteIndexByMidi = {};
+    whiteKeys.forEach((wk, i) => { whiteIndexByMidi[wk.midi] = i; });
+
+    blackKeys.forEach((k) => {
+        const leftWhiteIdx = whiteIndexByMidi[k.midi - 1];
+        if (leftWhiteIdx === undefined) return;
+        const leftPercent = ((leftWhiteIdx + 1) / whiteCount) * 100 - blackOffsetPct;
+        const btn = document.createElement('button');
+        btn.className = 'black-key';
+        btn.dataset.note = k.note;
+        btn.style.left = `${leftPercent}%`;
+        btn.style.setProperty('--key-color', k.color);
+        btn.innerHTML = `<span class="key-label">${k.label}</span>`;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleManualKeyPress(k);
+        });
+        keyboardEl.appendChild(btn);
+        keyElements[k.note] = btn;
+    });
+}
+
+function updateKeyboardHighlight() {
+    Object.values(keyElements).forEach(el => {
+        el.classList.remove('target', 'lh-target');
+        const oldBadge = el.querySelector('.finger-badge');
+        if (oldBadge) oldBadge.remove();
+    });
+
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    const el = keyElements[target.note];
+    const keyInfo = KEY_MAP[target.note];
+    if (el) {
+        el.classList.add('target');
+        if (showFingers && target.finger) {
+            const badge = document.createElement('div');
+            badge.className = 'finger-badge';
+            badge.textContent = String(target.finger);
+            el.appendChild(badge);
+        }
+    }
+
+    if (includeLeftHand && target.lhNote) {
+        const lhEl = keyElements[target.lhNote];
+        const lhInfo = KEY_MAP[target.lhNote];
+        if (lhEl) {
+            lhEl.classList.add('lh-target');
+            if (showFingers && target.lhFinger) {
+                const lhBadge = document.createElement('div');
+                lhBadge.className = 'finger-badge lh-finger';
+                lhBadge.textContent = `L${target.lhFinger}`;
+                lhEl.appendChild(lhBadge);
+            }
+        }
+        lhCalloutGroup.classList.remove('hidden');
+        calloutLhNote.textContent = lhInfo ? lhInfo.label : target.lhNote;
+        calloutLhNote.style.background = lhInfo ? lhInfo.color : '#6366f1';
+        calloutLhHint.textContent = `LH ${target.lhFinger} (${target.chord || ''})`;
+    } else {
+        lhCalloutGroup.classList.add('hidden');
+    }
+
+    calloutNote.textContent = keyInfo ? keyInfo.label : target.note;
+    calloutNote.style.background = keyInfo ? keyInfo.color : '#38bdf8';
+    calloutLyric.textContent = target.lyric ? `"${target.lyric}"` : target.note;
+    calloutHint.textContent = FINGER_NAMES[target.finger] || target.note;
+}
+
+function updateHud() {
+    streakVal.textContent = String(streak);
+    progressVal.textContent = `${hits} / ${notes.length}`;
+    const pct = notes.length > 0 ? Math.min(100, (currentIndex / notes.length) * 100) : 0;
+    progressBarFill.style.width = `${pct}%`;
+}
+
+let toastTimer = null;
+function showToast(text, kind = 'good') {
+    feedbackToast.textContent = text;
+    feedbackToast.className = `feedback-toast show ${kind}`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => feedbackToast.classList.remove('show'), 650);
+}
+
+function spawnSparkles(x, y, color) {
+    for (let i = 0; i < 15; i++) {
+        const angle = (Math.PI * 2 * i) / 15 + Math.random() * 0.3;
+        const speed = 1.8 + Math.random() * 3.8;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.2,
+            life: 1.0,
+            color: i % 2 === 0 ? '#fde047' : color,
+            size: 3 + Math.random() * 3.5
+        });
+    }
+}
+
+// --- Note Validation ---
+function pitchMatchesTarget(detectedNote, targetNote) {
+    if (!detectedNote || !targetNote) return false;
+    if (detectedNote === targetNote) return true;
+    if (octaveFlex) {
+        return detectedNote.replace(/[0-9]/g, '') === targetNote.replace(/[0-9]/g, '');
+    }
+    return false;
+}
+
+function flashKey(noteName, className) {
+    const el = keyElements[noteName];
+    if (!el) return;
+    el.classList.add(className);
+    setTimeout(() => el.classList.remove(className), 220);
+}
+
+function advanceNote(viaMic = false) {
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    target.hit = true;
+    hits++;
+    streak++;
+    if (streak > bestStreak) bestStreak = streak;
+
+    const rect = canvas.getBoundingClientRect();
+    const keyInfo = KEY_MAP[target.note];
+    const playheadX = Math.min(185, Math.max(115, rect.width * 0.23));
+    const staffY = staffPosToY(keyInfo ? keyInfo.staffPos : 0, rect.height);
+    spawnSparkles(playheadX, staffY, keyInfo ? keyInfo.color : '#22c55e');
+    flashKey(target.note, 'heard-right');
+
+    const delta = playheadBeat - target.startBeat;
+    if (streak > 0 && streak % 8 === 0) {
+        showToast(`🔥 ${streak} in a row!`, 'good');
+    } else if (mode === 'tempo') {
+        showToast(Math.abs(delta) <= 0.24 ? `🎯 Perfect! ${keyInfo.label}` : `✓ ${keyInfo.label}`, 'good');
+    } else {
+        showToast(`✓ ${keyInfo.label}!`, 'good');
+    }
+
+    currentIndex++;
+    updateHud();
+
+    if (currentIndex >= notes.length) {
+        setTimeout(() => { if (currentIndex >= notes.length) showCelebration(); }, mode === 'tempo' ? 800 : 100);
+    } else {
+        updateKeyboardHighlight();
+    }
+}
+
+function handleManualKeyPress(keyInfo) {
+    stopDemo();
+    audio.ensureAudioContext();
+    audio.playNote(keyInfo.freq, 0.55);
+    if (!isPlaying) setPlayingState(true);
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    if (includeLeftHand && keyInfo.hand === 'L') {
+        if (keyInfo.note === target.lhNote) flashKey(keyInfo.note, 'heard-right');
+        return;
+    }
+
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) {
+        showToast('Wait for the line!', 'try');
+        return;
+    }
+
+    if (pitchMatchesTarget(keyInfo.note, target.note)) {
+        advanceNote(false);
+    } else {
+        streak = 0;
+        updateHud();
+        flashKey(keyInfo.note, 'heard-wrong');
+        const tgtInfo = KEY_MAP[target.note];
+        showToast(`Try ${tgtInfo ? tgtInfo.label : target.note}`, 'try');
+    }
+}
+
+function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
+    micMeterFill.style.width = `${Math.min(100, Math.round(rms * 550))}%`;
+
+    if (!noteInfo || confidence < 0.72) {
+        silentFramesSinceHit++;
+        if (silentFramesSinceHit > 6) micStatusText.textContent = 'Listening... play your piano!';
+        return;
+    }
+
+    micStatusText.textContent = `Hearing: ${noteInfo.note} (${noteInfo.freq} Hz)`;
+    if (isDemoPlaying || !uploadModal.classList.contains('hidden') || currentIndex >= notes.length) return;
+
+    const target = notes[currentIndex];
+    if (!isPlaying) {
+        if (pitchMatchesTarget(noteInfo.note, target.note)) {
+            if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
+                playheadBeat = 0;
+                lastClickedBeatInt = -1;
+            }
+            setPlayingState(true);
+        } else {
+            return;
+        }
+    }
+
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) return;
+
+    const now = performance.now();
+    const isSameNote = lastMatchedPitchClass === noteInfo.pitchClass;
+    const minCooldown = isSameNote ? (isAttack || silentFramesSinceHit >= 3 ? 210 : 520) : 140;
+
+    if (pitchMatchesTarget(noteInfo.note, target.note)) {
+        if (now - lastMatchedTime >= minCooldown) {
+            lastMatchedTime = now;
+            lastMatchedPitchClass = noteInfo.pitchClass;
+            silentFramesSinceHit = 0;
+            advanceNote(true);
+        }
+    } else {
+        silentFramesSinceHit = 0;
+        if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
+            lastWrongNote = noteInfo.note;
+            flashKey(noteInfo.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+    }
+}
+
+// --- Demo Play ---
+function stopDemo() {
+    isDemoPlaying = false;
+    if (demoTimeout) {
+        clearTimeout(demoTimeout);
+        demoTimeout = null;
+    }
+    demoBtn.textContent = '🔊 Demo';
+    syncWaitPulse();
+}
+
+function startDemo() {
+    if (isDemoPlaying) {
+        stopDemo();
+        return;
+    }
+    stopWaitPulse();
+    audio.ensureAudioContext();
+    isDemoPlaying = true;
+    demoBtn.textContent = '⏹ Stop';
+
+    if (currentIndex >= notes.length) {
+        currentIndex = 0;
+        playheadBeat = -1.0;
+    } else {
+        playheadBeat = notes[currentIndex].startBeat;
+    }
+    lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+
+    const playStep = () => {
+        if (!isDemoPlaying || currentIndex >= notes.length) {
+            stopDemo();
+            return;
+        }
+        const item = notes[currentIndex];
+        const keyInfo = KEY_MAP[item.note];
+        const beatMs = 60000 / getEffectiveBpm();
+        const nextItem = notes[currentIndex + 1];
+        const stepBeats = nextItem ? (nextItem.startBeat - item.startBeat) : item.beats;
+        const durMs = Math.max(170, stepBeats * beatMs);
+
+        updateKeyboardHighlight();
+        if (keyInfo) {
+            audio.playNote(keyInfo.freq, (item.beats * beatMs) / 1000, 0.3);
+            flashKey(item.note, 'heard-right');
+        }
+        if (includeLeftHand && item.lhAttack && item.lhNote) {
+            const lhInfo = KEY_MAP[item.lhNote];
+            if (lhInfo) {
+                audio.playNote(lhInfo.freq, (2.5 * beatMs) / 1000, 0.22);
+                flashKey(item.lhNote, 'heard-right');
+            }
+        }
+
+        demoTimeout = setTimeout(() => {
+            if (!isDemoPlaying) return;
+            currentIndex++;
+            updateHud();
+            if (currentIndex >= notes.length) {
+                stopDemo();
+                loadSong(activeSong, false);
+            } else {
+                playStep();
+            }
+        }, durMs);
+    };
+    playStep();
+}
+
+function showCelebration() {
+    stopDemo();
+    stopWaitPulse();
+    const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
+    modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
+    modalTitle.textContent = pct >= 90 ? 'Awesome Performance! 🎉' : 'Great Practice! 🎹';
+    modalSummary.textContent = `Finished "${activeSong.title}" with ${hits}/${notes.length} notes hit and a best streak of ${bestStreak}!`;
+    celebrationModal.classList.remove('hidden');
+}
+
+// --- 60fps SimplyPiano Scrolling Staff Renderer ---
+function getStaffMetrics(canvasHeight) {
+    if (includeLeftHand) {
+        const lineSpacing = Math.min(16, Math.max(10, canvasHeight * 0.052));
+        return { lineSpacing, trebleBottomY: canvasHeight * 0.38, bassBottomY: canvasHeight * 0.81 };
+    }
+    const lineSpacing = Math.min(24, Math.max(15, canvasHeight * 0.085));
+    return { lineSpacing, trebleBottomY: canvasHeight * 0.56, bassBottomY: canvasHeight * 0.85 };
+}
+
+function staffPosToY(staffPos, canvasHeight) {
+    const { lineSpacing, trebleBottomY } = getStaffMetrics(canvasHeight);
+    return trebleBottomY - staffPos * (lineSpacing / 2);
+}
+
+function bassPosToY(bassPos, canvasHeight) {
+    const { lineSpacing, bassBottomY } = getStaffMetrics(canvasHeight);
+    return bassBottomY - bassPos * (lineSpacing / 2);
+}
+
+function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function renderStaff(now) {
+    const dtSec = Math.min(0.08, Math.max(0, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    const beatsPerSec = getEffectiveBpm() / 60;
+    const targetNote = notes[currentIndex];
+
+    if (isDemoPlaying) {
+        playheadBeat += dtSec * beatsPerSec;
+        const currBeatInt = Math.floor(playheadBeat);
+        if (currBeatInt > lastClickedBeatInt) {
+            lastClickedBeatInt = currBeatInt;
+            triggerBeatClick(currBeatInt);
+        }
+    } else if (isPlaying && mode === 'tempo' && currentIndex < notes.length) {
+        playheadBeat += dtSec * beatsPerSec;
+        const currBeatInt = Math.floor(playheadBeat);
+        if (currBeatInt > lastClickedBeatInt) {
+            lastClickedBeatInt = currBeatInt;
+            triggerBeatClick(currBeatInt);
+        }
+        if (targetNote && playheadBeat > targetNote.startBeat + 0.65) {
+            streak = 0;
+            currentIndex++;
+            updateHud();
+            if (currentIndex >= notes.length) showCelebration();
+            else updateKeyboardHighlight();
+        }
+    } else if (isPlaying && mode === 'wait' && targetNote) {
+        if (playheadBeat < targetNote.startBeat) {
+            playheadBeat = Math.min(targetNote.startBeat, playheadBeat + dtSec * beatsPerSec);
+        }
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const { lineSpacing } = getStaffMetrics(h);
+    const playheadX = Math.min(185, Math.max(115, w * 0.23));
+    const pixelsPerBeat = Math.min(115, Math.max(76, w * 0.115));
+
+    // 1. Beat Grid & Measure Bars
+    const firstVisibleBeat = Math.floor(playheadBeat - 2);
+    const lastVisibleBeat = Math.ceil(playheadBeat + (w - playheadX) / pixelsPerBeat + 1);
+    const topStaffY = staffPosToY(8, h);
+    const botStaffY = includeLeftHand ? bassPosToY(0, h) : staffPosToY(0, h);
+
+    for (let b = firstVisibleBeat; b <= lastVisibleBeat; b++) {
+        const bx = playheadX + (b - playheadBeat) * pixelsPerBeat;
+        if (bx < 96 || bx > w - 12) continue;
+        const isMeasureLine = ((b % 4) + 4) % 4 === 0;
+        ctx.strokeStyle = isMeasureLine ? 'rgba(148, 163, 184, 0.34)' : 'rgba(148, 163, 184, 0.11)';
+        ctx.lineWidth = isMeasureLine ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, topStaffY - 12);
+        ctx.lineTo(bx, botStaffY + 10);
+        ctx.stroke();
+
+        const beatLabel = (((b % 4) + 4) % 4) + 1;
+        ctx.fillStyle = isMeasureLine ? 'rgba(251, 191, 36, 0.55)' : 'rgba(148, 163, 184, 0.32)';
+        ctx.font = `bold ${isMeasureLine ? 11 : 10}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(beatLabel), bx, topStaffY - 20);
+    }
+
+    // 2. Staff Lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.lineWidth = 1.4;
+    for (let line = 0; line < 5; line++) {
+        const y = staffPosToY(line * 2, h);
+        ctx.beginPath();
+        ctx.moveTo(16, y);
+        ctx.lineTo(w - 16, y);
+        ctx.stroke();
+    }
+
+    if (includeLeftHand) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(16, staffPosToY(8, h));
+        ctx.lineTo(16, bassPosToY(0, h));
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+        ctx.lineWidth = 1.4;
+        for (let line = 0; line < 5; line++) {
+            const by = bassPosToY(line * 2, h);
+            ctx.beginPath();
+            ctx.moveTo(16, by);
+            ctx.lineTo(w - 16, by);
+            ctx.stroke();
+        }
+    }
+
+    // 3. Clefs & Active Song Key Signature
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.font = `${Math.round(lineSpacing * 3.8)}px Georgia, serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('𝄞', 22, staffPosToY(3.4, h));
+
+    const sharps = activeSong?.sharps || 0;
+    const sharpPositions = [8, 5, 9, 6]; // F#, C#, G#, D#
+    const flatPositions = [4, 7]; // Bb, Eb
+    ctx.font = `bold ${Math.round(lineSpacing * 1.1)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#eab308';
+    if (sharps > 0) {
+        for (let s = 0; s < Math.min(4, sharps); s++) {
+            ctx.fillText('♯', 62 + s * 11, staffPosToY(sharpPositions[s], h));
+        }
+    } else if (sharps < 0) {
+        for (let f = 0; f < Math.min(2, -sharps); f++) {
+            ctx.fillText('♭', 62 + f * 11, staffPosToY(flatPositions[f], h));
+        }
+    }
+
+    if (includeLeftHand) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+        ctx.font = `${Math.round(lineSpacing * 3.2)}px Georgia, serif`;
+        ctx.fillText('𝄢', 24, bassPosToY(5.2, h));
+    }
+
+    // 4. Playhead Line
+    const beatPulsePhase = 1 - (Math.abs(playheadBeat - Math.round(playheadBeat)) * 2);
+    const glowAlpha = 0.14 + Math.max(0, beatPulsePhase) * 0.12;
+    const grad = ctx.createLinearGradient(playheadX - 28, 0, playheadX + 28, 0);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    grad.addColorStop(0.5, `rgba(56, 189, 248, ${glowAlpha})`);
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(playheadX - 28, 10, 56, h - 20);
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(playheadX, 16);
+    ctx.lineTo(playheadX, h - 14);
+    ctx.stroke();
+
+    if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '800 20px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Tap ▶ Play (or play first key) to start scrolling!', playheadX + 225, staffPosToY(4, h));
+    } else if (mode === 'tempo' && isPlaying && playheadBeat < 0) {
+        const countNum = Math.min(4, Math.max(1, 5 + Math.floor(playheadBeat)));
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '900 32px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Ready... ${countNum}`, playheadX + 95, staffPosToY(4, h));
+    }
+
+    // 5. Draw Notes
+    for (let i = 0; i < notes.length; i++) {
+        const item = notes[i];
+        const x = playheadX + (item.startBeat - playheadBeat) * pixelsPerBeat;
+        if (x < 92 || x > w + 90) continue;
+
+        const keyInfo = KEY_MAP[item.note] || KEY_MAP['C4'];
+        const y = staffPosToY(keyInfo.staffPos ?? 0, h);
+        const isPast = i < currentIndex;
+        const isCurrent = i === currentIndex;
+        const color = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.45)' : keyInfo.color;
+
+        // Ledger line for Middle C (C4 -> staffPos === -2)
+        if (keyInfo.staffPos === -2) {
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x - lineSpacing * 0.8, y);
+            ctx.lineTo(x + lineSpacing * 0.8, y);
+            ctx.stroke();
+        }
+
+        if (item.chord && (i === 0 || item.chord !== notes[i - 1].chord)) {
+            ctx.fillStyle = isPast ? 'rgba(148,163,184,0.35)' : '#38bdf8';
+            ctx.font = 'bold 13px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(item.chord, x, staffPosToY(10.6, h));
+        }
+
+        if (item.beats >= 1.5) {
+            const tailWidth = Math.max(20, item.beats * pixelsPerBeat - 22);
+            ctx.fillStyle = item.hit ? 'rgba(34, 197, 94, 0.22)' : 'rgba(255, 255, 255, 0.10)';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(x, y - lineSpacing * 0.32, tailWidth, lineSpacing * 0.64, 8);
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        const radiusX = isCurrent ? lineSpacing * 0.64 : lineSpacing * 0.52;
+        const radiusY = isCurrent ? lineSpacing * 0.48 : lineSpacing * 0.39;
+
+        if (isCurrent) {
+            ctx.beginPath();
+            ctx.arc(x, y, radiusX + 8, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+            ctx.fill();
+        }
+
+        const stemUp = (keyInfo.staffPos ?? 0) < 4;
+        ctx.strokeStyle = isPast && !item.hit ? 'rgba(148,163,184,0.4)' : color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (stemUp) {
+            ctx.moveTo(x + radiusX - 1, y);
+            ctx.lineTo(x + radiusX - 1, y - lineSpacing * 2.4);
+        } else {
+            ctx.moveTo(x - radiusX + 1, y);
+            ctx.lineTo(x - radiusX + 1, y + lineSpacing * 2.4);
+        }
+        ctx.stroke();
+
+        if (item.beats <= 0.5) {
+            ctx.beginPath();
+            if (stemUp) {
+                ctx.moveTo(x + radiusX - 1, y - lineSpacing * 2.4);
+                ctx.quadraticCurveTo(x + radiusX + 12, y - lineSpacing * 1.9, x + radiusX + 8, y - lineSpacing * 1.1);
+            } else {
+                ctx.moveTo(x - radiusX + 1, y + lineSpacing * 2.4);
+                ctx.quadraticCurveTo(x - radiusX + 12, y + lineSpacing * 1.9, x - radiusX + 8, y + lineSpacing * 1.1);
+            }
+            ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-0.22);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+        if (item.beats >= 2) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.lineWidth = 3.2;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+        ctx.restore();
+
+        if (item.beats === 3 || item.beats === 1.5) {
+            ctx.beginPath();
+            ctx.arc(x + radiusX + 7, y, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${isCurrent ? 13 : 11}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(keyInfo.label, x, y + 1);
+
+        if (item.lyric) {
+            const lyricY = includeLeftHand
+                ? (staffPosToY(-2.4, h) + bassPosToY(9.2, h)) / 2
+                : staffPosToY(-3.3, h);
+            ctx.fillStyle = isCurrent ? '#ffffff' : isPast ? 'rgba(148,163,184,0.4)' : '#cbd5e1';
+            ctx.font = `${isCurrent ? '800 15px' : '600 13px'} system-ui, sans-serif`;
+            ctx.fillText(item.lyric, x, lyricY);
+        }
+
+        if (includeLeftHand && item.lhAttack && item.lhNote) {
+            const lhInfo = KEY_MAP[item.lhNote];
+            const by = bassPosToY(lhInfo ? lhInfo.bassPos : 4, h);
+            const lhColor = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.4)' : (lhInfo ? lhInfo.color : '#6366f1');
+
+            let holdBeats = 3;
+            for (let j = i + 1; j < notes.length; j++) {
+                if (notes[j].lhAttack) {
+                    holdBeats = Math.max(1, notes[j].startBeat - item.startBeat);
+                    break;
+                }
+            }
+            const lhTailW = Math.max(28, holdBeats * pixelsPerBeat - 20);
+            ctx.fillStyle = 'rgba(99, 102, 241, 0.16)';
+            ctx.strokeStyle = lhColor;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(x, by - lineSpacing * 0.42, lhTailW, lineSpacing * 0.84, 7);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(x, by, lineSpacing * 0.65, lineSpacing * 0.5, -0.2, 0, Math.PI * 2);
+            ctx.fillStyle = lhColor;
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(lhInfo ? lhInfo.label : item.lhNote, x, by + 1);
+        }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life -= 0.035;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+        }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(renderStaff);
+}
+
+// ============================================================================
+// PURE CLIENT-SIDE SHEET MUSIC UPLOADER & INTERACTIVE DRAFT EDITOR
+// ============================================================================
+function populateKeySigDropdown() {
+    keySigSelect.innerHTML = '';
+    KEY_SIGNATURES.forEach(ks => {
+        const opt = document.createElement('option');
+        opt.value = String(ks.sharps);
+        opt.textContent = ks.label;
+        keySigSelect.appendChild(opt);
+    });
+}
+
+function stopDraftAudition() {
+    isAuditioningDraft = false;
+    if (auditionTimer) {
+        clearTimeout(auditionTimer);
+        auditionTimer = null;
+    }
+    auditionDraftBtn.textContent = '🔊 Preview Audio';
+}
+
+function renderDraftNotesEditor() {
+    if (!currentDraft) return;
+    draftTitleInput.value = currentDraft.title || 'Untitled Song';
+    draftBpmInput.value = String(currentDraft.bpm || 100);
+    keySigSelect.value = String(currentDraft.sharps || 0);
+    deleteSongBtn.classList.toggle('hidden', !currentDraft.id);
+
+    draftNotesGrid.innerHTML = '';
+    const rhOptionsHtml = RH_KEYS.map(k => `<option value="${k.note}">${k.note}</option>`).join('');
+    const beatOptions = [0.5, 1, 1.5, 2, 3, 4];
+
+    currentDraft.notes.forEach((n, idx) => {
+        const card = document.createElement('div');
+        card.className = 'note-edit-card';
+        card.innerHTML = `
+            <div class="note-edit-top">
+                <strong>#${idx + 1}</strong>
+                <button class="del-note-btn" title="Remove note">✕</button>
+            </div>
+            <select class="note-pitch-sel">${rhOptionsHtml}</select>
+            <select class="note-beat-sel">
+                ${beatOptions.map(b => `<option value="${b}">${b} beat${b === 1 ? '' : 's'}</option>`).join('')}
+            </select>
+            <input type="text" class="note-lyric-inp" placeholder="Lyric..." value="${(n.lyric || '').replace(/"/g, '&quot;')}" />
+            <input type="text" class="note-chord-inp" placeholder="Chord (e.g. D, G)" value="${(n.chord || '').replace(/"/g, '&quot;')}" />
+        `;
+
+        const pitchSel = card.querySelector('.note-pitch-sel');
+        const beatSel = card.querySelector('.note-beat-sel');
+        const lyricInp = card.querySelector('.note-lyric-inp');
+        const chordInp = card.querySelector('.note-chord-inp');
+        const delBtn = card.querySelector('.del-note-btn');
+
+        pitchSel.value = KEY_MAP[n.note] ? n.note : 'C4';
+        beatSel.value = String(beatOptions.includes(n.beats) ? n.beats : 1);
+
+        pitchSel.addEventListener('change', (e) => {
+            n.note = e.target.value;
+            delete n._staffStep;
+            const ki = KEY_MAP[n.note];
+            if (ki) audio.playNote(ki.freq, 0.35);
+        });
+        beatSel.addEventListener('change', (e) => { n.beats = Number(e.target.value); });
+        lyricInp.addEventListener('input', (e) => { n.lyric = e.target.value; });
+        chordInp.addEventListener('input', (e) => { n.chord = e.target.value; });
+        delBtn.addEventListener('click', () => {
+            currentDraft.notes.splice(idx, 1);
+            renderDraftNotesEditor();
+        });
+
+        draftNotesGrid.appendChild(card);
+    });
+
+    draftEditorSection.classList.remove('hidden');
+}
+
+uploadSheetBtn.addEventListener('click', () => {
+    setPlayingState(false);
+    stopDemo();
+    currentDraft = null;
+    draftEditorSection.classList.add('hidden');
+    scanProgressWrap.classList.add('hidden');
+    sheetFileInput.value = '';
+    clientVisionKeyInput.value = localStorage.getItem(LOCAL_VISION_KEY_STORAGE) || '';
+    uploadModal.classList.remove('hidden');
+});
+
+editSongBtn.addEventListener('click', () => {
+    if (!activeSong || activeSong.isBuiltIn) return;
+    setPlayingState(false);
+    stopDemo();
+    currentDraft = JSON.parse(JSON.stringify(activeSong));
+    scanProgressWrap.classList.add('hidden');
+    renderDraftNotesEditor();
+    uploadModal.classList.remove('hidden');
+});
+
+closeUploadModalBtn.addEventListener('click', () => {
+    stopDraftAudition();
+    uploadModal.classList.add('hidden');
+});
+
+clientVisionKeyInput.addEventListener('change', () => {
+    const val = clientVisionKeyInput.value.trim();
+    if (val) localStorage.setItem(LOCAL_VISION_KEY_STORAGE, val);
+    else localStorage.removeItem(LOCAL_VISION_KEY_STORAGE);
+});
+
+keySigSelect.addEventListener('change', () => {
+    const newSharps = Number(keySigSelect.value);
+    const ks = KEY_SIGNATURES.find(k => k.sharps === newSharps) || KEY_SIGNATURES[0];
+    if (currentDraft) {
+        currentDraft.sharps = newSharps;
+        currentDraft.key = ks.keyName;
+        if (currentDraft.rawNotes) {
+            currentDraft.rawNotes = applyKeySignatureToRawNotes(currentDraft.rawNotes, newSharps);
+            currentDraft.notes = enrichSongNotes(currentDraft.rawNotes, newSharps);
+            renderDraftNotesEditor();
+        }
+    }
+});
+
+sheetFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    stopDraftAudition();
+    const visionKey = clientVisionKeyInput.value.trim();
+    if (visionKey) localStorage.setItem(LOCAL_VISION_KEY_STORAGE, visionKey);
+
+    scanProgressWrap.classList.remove('hidden');
+    draftEditorSection.classList.add('hidden');
+    scanProgressFill.style.width = '5%';
+    scanProgressText.textContent = `Reading "${file.name}" locally...`;
+
+    try {
+        const scanned = await importSheetMusicClientSide(
+            file,
+            {
+                sharps: Number(keySigSelect.value),
+                enableOcr: enableOcrCheck.checked,
+                clientVisionApiKey: visionKey
+            },
+            (msg, pct) => {
+                scanProgressText.textContent = msg;
+                scanProgressFill.style.width = `${pct}%`;
+            }
+        );
+
+        currentDraft = scanned;
+        scanProgressText.textContent = `✅ Detected ${scanned.notes.length} notes! Review or save below:`;
+        scanProgressFill.style.width = '100%';
+        renderDraftNotesEditor();
+    } catch (err) {
+        scanProgressText.textContent = `⚠️ ${err.message}`;
+        scanProgressFill.style.width = '0%';
+    }
+});
+
+auditionDraftBtn.addEventListener('click', () => {
+    if (!currentDraft || currentDraft.notes.length === 0) return;
+    if (isAuditioningDraft) {
+        stopDraftAudition();
+        return;
+    }
+    audio.ensureAudioContext();
+    isAuditioningDraft = true;
+    auditionDraftBtn.textContent = '⏹ Stop Preview';
+    const bpm = Number(draftBpmInput.value) || 100;
+    const beatMs = 60000 / bpm;
+    let idx = 0;
+
+    const step = () => {
+        if (!isAuditioningDraft || idx >= currentDraft.notes.length) {
+            stopDraftAudition();
+            return;
+        }
+        const n = currentDraft.notes[idx];
+        const ki = KEY_MAP[n.note];
+        const durMs = Math.max(160, (Number(n.beats) || 1) * beatMs);
+        if (ki) audio.playNote(ki.freq, durMs / 1000, 0.28);
+        idx++;
+        auditionTimer = setTimeout(step, durMs);
+    };
+    step();
+});
+
+addDraftNoteBtn.addEventListener('click', () => {
+    if (!currentDraft) return;
+    currentDraft.notes.push({ note: 'C4', beats: 1, lyric: '', chord: 'C' });
+    renderDraftNotesEditor();
+    draftNotesGrid.scrollTop = draftNotesGrid.scrollHeight;
+});
+
+saveDraftBtn.addEventListener('click', async () => {
+    if (!currentDraft || currentDraft.notes.length === 0) return;
+    stopDraftAudition();
+    const sharps = Number(keySigSelect.value) || 0;
+    const ks = KEY_SIGNATURES.find(k => k.sharps === sharps) || KEY_SIGNATURES[0];
+    currentDraft.title = draftTitleInput.value.trim() || 'Uploaded Sheet Music';
+    currentDraft.bpm = Math.min(200, Math.max(40, Number(draftBpmInput.value) || 100));
+    currentDraft.sharps = sharps;
+    currentDraft.key = ks.keyName;
+
+    const saved = await saveLocalUserSong(currentDraft);
+    uploadModal.classList.add('hidden');
+    await refreshSongLibrary(saved.id);
+    showToast('💾 Saved to Local Cache!', 'good');
+});
+
+deleteSongBtn.addEventListener('click', async () => {
+    if (!currentDraft?.id) return;
+    if (!confirm(`Remove "${currentDraft.title}" from your local browser cache?`)) return;
+    stopDraftAudition();
+    await deleteLocalUserSong(currentDraft.id);
+    uploadModal.classList.add('hidden');
+    await refreshSongLibrary(STARTER_SONGS[0].id);
+});
+
+// Local Cache Backup / Restore JSON
+backupLibBtn.addEventListener('click', async () => {
+    const localSongs = await getAllLocalUserSongs();
+    const blob = new Blob([JSON.stringify({ version: 1, songs: localSongs }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pianoteacher-local-songs.json';
+    a.click();
+    URL.revokeObjectURL(url);
+});
+
+restoreLibInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+        const parsed = JSON.parse(await file.text());
+        const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
+        let lastId = null;
+        for (const s of list) {
+            if (s.notes && s.notes.length > 0) {
+                const saved = await saveLocalUserSong(s);
+                lastId = saved.id;
+            }
+        }
+        await refreshSongLibrary(lastId);
+        showToast(`Restored ${list.length} song(s)!`, 'good');
+    } catch (err) {
+        alert('Invalid backup JSON file: ' + err.message);
+    }
+});
+
+// --- Main Controls Event Listeners ---
+songSelect.addEventListener('change', (e) => {
+    const found = allSongs.find(s => s.id === e.target.value);
+    if (found) loadSong(found, false);
+});
+
+micBtn.addEventListener('click', async () => {
+    const health = audio.getHealthStatus();
+    if (micActive && health.state === 'listening') {
+        audio.stopMicrophone();
+        return;
+    }
+    try {
+        micStatusText.textContent = 'Requesting iPad microphone permission...';
+        await audio.startMicrophone(handleMicPitch, handleMicStateChange);
+    } catch (err) {
+        micStatusText.textContent = `Mic blocked: ${err.message}`;
+        alert('Could not access the microphone. Check Safari microphone permissions.');
+    }
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        if (micActive) audio.ensureMicrophoneAlive();
+        if (isPlaying || micActive) requestScreenWakeLock();
+    }
+});
+
+window.addEventListener('pageshow', () => {
+    if (micActive) audio.ensureMicrophoneAlive();
+});
+
+document.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#micBtn')) return;
+    if (micActive) audio.ensureMicrophoneAlive();
+}, { passive: true });
+
+leftHandToggleBtn.addEventListener('click', () => {
+    includeLeftHand = !includeLeftHand;
+    leftHandToggleBtn.textContent = includeLeftHand ? '🎹 Left Hand: ON' : '🎹 Left Hand: OFF';
+    leftHandToggleBtn.classList.toggle('lh-on', includeLeftHand);
+    buildKeyboard();
+    updateKeyboardHighlight();
+});
+
+beatToggleBtn.addEventListener('click', () => {
+    audio.ensureAudioContext();
+    beatClickEnabled = !beatClickEnabled;
+    beatToggleBtn.textContent = beatClickEnabled ? '🥁 Beat: ON' : '🥁 Beat: OFF';
+    beatToggleBtn.classList.toggle('beat-on', beatClickEnabled);
+    syncWaitPulse();
+});
+
+playPauseBtn.addEventListener('click', () => {
+    stopDemo();
+    if (currentIndex >= notes.length) {
+        loadSong(activeSong, true);
+        return;
+    }
+    setPlayingState(!isPlaying);
+});
+
+restartBtn.addEventListener('click', () => loadSong(activeSong, true));
+demoBtn.addEventListener('click', startDemo);
+
+modeWaitBtn.addEventListener('click', () => {
+    mode = 'wait';
+    modeWaitBtn.classList.add('active');
+    modeTempoBtn.classList.remove('active');
+    setPlayingState(true);
+});
+
+modeTempoBtn.addEventListener('click', () => {
+    audio.ensureAudioContext();
+    mode = 'tempo';
+    modeTempoBtn.classList.add('active');
+    modeWaitBtn.classList.remove('active');
+    stopWaitPulse();
+    if (currentIndex === 0) {
+        playheadBeat = -4.0;
+        lastClickedBeatInt = -5;
+    } else if (notes[currentIndex]) {
+        playheadBeat = notes[currentIndex].startBeat - 2.0;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    }
+    setPlayingState(true);
+});
+
+tempoSlider.addEventListener('input', (e) => {
+    tempoPercent = Number(e.target.value);
+    tempoVal.textContent = String(tempoPercent);
+    tempoBpmVal.textContent = String(getEffectiveBpm());
+    syncWaitPulse();
+});
+
+octaveFlexCheck.addEventListener('change', (e) => { octaveFlex = e.target.checked; });
+showFingersCheck.addEventListener('change', (e) => {
+    showFingers = e.target.checked;
+    updateKeyboardHighlight();
+});
+
+modalReplayBtn.addEventListener('click', () => loadSong(activeSong, true));
+modalCloseBtn.addEventListener('click', () => celebrationModal.classList.add('hidden'));
+window.addEventListener('resize', resizeCanvas);
+
+// --- Init ---
+populateKeySigDropdown();
+beatToggleBtn.classList.add('beat-on');
+buildKeyboard();
+resizeCanvas();
+refreshSongLibrary();
+requestAnimationFrame(renderStaff);
