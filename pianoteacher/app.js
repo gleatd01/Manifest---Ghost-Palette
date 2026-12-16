@@ -87,6 +87,7 @@ const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
 const micMeterFill = document.getElementById('micMeterFill');
+const micGainSelect = document.getElementById('micGainSelect');
 const octaveFlexCheck = document.getElementById('octaveFlexCheck');
 const showFingersCheck = document.getElementById('showFingersCheck');
 const backupLibBtn = document.getElementById('backupLibBtn');
@@ -505,7 +506,7 @@ function handleManualKeyPress(keyInfo) {
         return;
     }
 
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) {
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
         showToast('Wait for the line!', 'try');
         return;
     }
@@ -521,21 +522,40 @@ function handleManualKeyPress(keyInfo) {
     }
 }
 
-function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
-    micMeterFill.style.width = `${Math.min(100, Math.round(rms * 550))}%`;
+function findMatchingDetectedNote(targetNote, noteInfo, spectralNoteInfo, activeSpectralNotes) {
+    if (!targetNote) return null;
+    if (noteInfo && pitchMatchesTarget(noteInfo.note, targetNote)) return noteInfo;
+    if (spectralNoteInfo && pitchMatchesTarget(spectralNoteInfo.note, targetNote)) return spectralNoteInfo;
+    if (Array.isArray(activeSpectralNotes)) {
+        for (const cand of activeSpectralNotes) {
+            if (cand && pitchMatchesTarget(cand.note, targetNote)) return cand;
+        }
+    }
+    return null;
+}
 
-    if (!noteInfo || confidence < 0.72) {
+function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack }) {
+    micMeterFill.style.width = `${Math.min(100, Math.round(rms * 1100))}%`;
+
+    const primaryHeard = noteInfo || spectralNoteInfo || (activeSpectralNotes && activeSpectralNotes[0]) || null;
+    if (!primaryHeard || confidence < 0.55) {
         silentFramesSinceHit++;
         if (silentFramesSinceHit > 6) micStatusText.textContent = 'Listening... play your piano!';
         return;
     }
 
-    micStatusText.textContent = `Hearing: ${noteInfo.note} (${noteInfo.freq} Hz)`;
-    if (isDemoPlaying || !uploadModal.classList.contains('hidden') || currentIndex >= notes.length) return;
+    if (isDemoPlaying || !uploadModal.classList.contains('hidden') || currentIndex >= notes.length) {
+        micStatusText.textContent = `Hearing: ${primaryHeard.note} (${primaryHeard.freq} Hz)`;
+        return;
+    }
 
     const target = notes[currentIndex];
+    const matchedInfo = findMatchingDetectedNote(target.note, noteInfo, spectralNoteInfo, activeSpectralNotes);
+    const displayInfo = matchedInfo || primaryHeard;
+    micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
+
     if (!isPlaying) {
-        if (pitchMatchesTarget(noteInfo.note, target.note)) {
+        if (matchedInfo) {
             if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
                 playheadBeat = 0;
                 lastClickedBeatInt = -1;
@@ -546,24 +566,31 @@ function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
         }
     }
 
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) return;
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) return;
 
     const now = performance.now();
-    const isSameNote = lastMatchedPitchClass === noteInfo.pitchClass;
-    const minCooldown = isSameNote ? (isAttack || silentFramesSinceHit >= 3 ? 210 : 520) : 140;
+    if (matchedInfo) {
+        const isSameNote = lastMatchedPitchClass === matchedInfo.pitchClass;
+        const hasFreshOnset = isAttack || !!matchedInfo.isOnset || silentFramesSinceHit >= 2;
+        if (isSameNote && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - 0.15) {
+            return;
+        }
+        const minCooldown = isSameNote ? (hasFreshOnset ? 165 : 540) : 115;
 
-    if (pitchMatchesTarget(noteInfo.note, target.note)) {
         if (now - lastMatchedTime >= minCooldown) {
             lastMatchedTime = now;
-            lastMatchedPitchClass = noteInfo.pitchClass;
+            lastMatchedPitchClass = matchedInfo.pitchClass;
             silentFramesSinceHit = 0;
             advanceNote(true);
         }
     } else {
         silentFramesSinceHit = 0;
-        if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
-            lastWrongNote = noteInfo.note;
-            flashKey(noteInfo.note, 'heard-wrong');
+        if (primaryHeard.pitchClass === lastMatchedPitchClass && now - lastMatchedTime < 900) {
+            return;
+        }
+        if (keyElements[primaryHeard.note] && primaryHeard.note !== lastWrongNote) {
+            lastWrongNote = primaryHeard.note;
+            flashKey(primaryHeard.note, 'heard-wrong');
             if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
             wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
         }
@@ -698,7 +725,7 @@ function renderStaff(now) {
             lastClickedBeatInt = currBeatInt;
             triggerBeatClick(currBeatInt);
         }
-        if (targetNote && playheadBeat > targetNote.startBeat + 0.65) {
+        if (targetNote && playheadBeat > targetNote.startBeat + 0.95) {
             streak = 0;
             currentIndex++;
             updateHud();
@@ -1368,6 +1395,13 @@ tempoSlider.addEventListener('input', (e) => {
     tempoBpmVal.textContent = String(getEffectiveBpm());
     syncWaitPulse();
 });
+
+if (micGainSelect) {
+    audio.setSensitivity(Number(micGainSelect.value) || 2.4);
+    micGainSelect.addEventListener('change', (e) => {
+        audio.setSensitivity(Number(e.target.value) || 2.4);
+    });
+}
 
 octaveFlexCheck.addEventListener('change', (e) => { octaveFlex = e.target.checked; });
 showFingersCheck.addEventListener('change', (e) => {

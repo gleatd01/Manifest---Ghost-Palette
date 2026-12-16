@@ -80,6 +80,7 @@ html, body {
 }
 
 .pill-select.full-w { max-width: none; width: 100%; }
+.pill-select.compact-select { padding: 4px 9px; font-size: 0.76rem; border-radius: 99px; }
 
 .mode-toggle {
     display: inline-flex;

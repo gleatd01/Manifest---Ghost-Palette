@@ -107,6 +107,7 @@ const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
 const micMeterFill = document.getElementById('micMeterFill');
+const micGainSelect = document.getElementById('micGainSelect');
 const octaveFlexCheck = document.getElementById('octaveFlexCheck');
 const showFingersCheck = document.getElementById('showFingersCheck');
 const streakVal = document.getElementById('streakVal');
@@ -433,7 +434,7 @@ function handleManualKeyPress(keyInfo) {
     }
 
     // In Tempo Mode, only accept a hit when the note is approaching the playhead line
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) {
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
         showToast('Wait for the line!', 'try');
         return;
     }
@@ -449,11 +450,24 @@ function handleManualKeyPress(keyInfo) {
     }
 }
 
-function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
-    const meterPct = Math.min(100, Math.round(rms * 550));
+function findMatchingDetectedNote(targetNote, noteInfo, spectralNoteInfo, activeSpectralNotes) {
+    if (!targetNote) return null;
+    if (noteInfo && pitchMatchesTarget(noteInfo.note, targetNote)) return noteInfo;
+    if (spectralNoteInfo && pitchMatchesTarget(spectralNoteInfo.note, targetNote)) return spectralNoteInfo;
+    if (Array.isArray(activeSpectralNotes)) {
+        for (const cand of activeSpectralNotes) {
+            if (cand && pitchMatchesTarget(cand.note, targetNote)) return cand;
+        }
+    }
+    return null;
+}
+
+function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack }) {
+    const meterPct = Math.min(100, Math.round(rms * 1100));
     micMeterFill.style.width = `${meterPct}%`;
 
-    if (!noteInfo || confidence < 0.72) {
+    const primaryHeard = noteInfo || spectralNoteInfo || (activeSpectralNotes && activeSpectralNotes[0]) || null;
+    if (!primaryHeard || confidence < 0.55) {
         silentFramesSinceHit++;
         if (silentFramesSinceHit > 6) {
             micStatusText.textContent = 'Listening... play your piano!';
@@ -461,15 +475,19 @@ function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
         return;
     }
 
-    micStatusText.textContent = `Hearing: ${noteInfo.note} (${noteInfo.freq} Hz)`;
-
-    if (isDemoPlaying || currentIndex >= notes.length) return;
+    if (isDemoPlaying || currentIndex >= notes.length) {
+        micStatusText.textContent = `Hearing: ${primaryHeard.note} (${primaryHeard.freq} Hz)`;
+        return;
+    }
 
     const target = notes[currentIndex];
+    const matchedInfo = findMatchingDetectedNote(target.note, noteInfo, spectralNoteInfo, activeSpectralNotes);
+    const displayInfo = matchedInfo || primaryHeard;
+    micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
 
     // If paused at the start (or paused mid-song), playing the target note on the real piano auto-starts!
     if (!isPlaying) {
-        if (pitchMatchesTarget(noteInfo.note, target.note)) {
+        if (matchedInfo) {
             if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
                 playheadBeat = 0;
                 lastClickedBeatInt = -1;
@@ -480,30 +498,35 @@ function handleMicPitch({ noteInfo, rms, confidence, isAttack }) {
         }
     }
 
-    // In Tempo Mode, only match when the note is within 0.75 beats of the playhead line (never jumps ahead!)
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 0.75) {
+    // In Tempo Mode, accept hits up to 1.35 beats early so anticipating the line is never silently ignored
+    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
         return;
     }
 
     const now = performance.now();
-    const isSameNoteAsLastHit = lastMatchedPitchClass === noteInfo.pitchClass;
+    if (matchedInfo) {
+        const isSameNoteAsLastHit = lastMatchedPitchClass === matchedInfo.pitchClass;
+        const hasFreshOnset = isAttack || !!matchedInfo.isOnset || silentFramesSinceHit >= 2;
+        if (isSameNoteAsLastHit && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - 0.15) {
+            return;
+        }
+        const minCooldown = isSameNoteAsLastHit ? (hasFreshOnset ? 165 : 540) : 115;
 
-    const minCooldown = isSameNoteAsLastHit
-        ? (isAttack || silentFramesSinceHit >= 3 ? 210 : 520)
-        : 140;
-
-    if (pitchMatchesTarget(noteInfo.note, target.note)) {
         if (now - lastMatchedTime >= minCooldown) {
             lastMatchedTime = now;
-            lastMatchedPitchClass = noteInfo.pitchClass;
+            lastMatchedPitchClass = matchedInfo.pitchClass;
             silentFramesSinceHit = 0;
             advanceNote(true);
         }
     } else {
         silentFramesSinceHit = 0;
-        if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
-            lastWrongNote = noteInfo.note;
-            flashKey(noteInfo.note, 'heard-wrong');
+        // Ignore residual ringing of the note we literally just hit so it doesn't flash yellow on the next note!
+        if (primaryHeard.pitchClass === lastMatchedPitchClass && now - lastMatchedTime < 900) {
+            return;
+        }
+        if (keyElements[primaryHeard.note] && primaryHeard.note !== lastWrongNote) {
+            lastWrongNote = primaryHeard.note;
+            flashKey(primaryHeard.note, 'heard-wrong');
             if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
             wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
         }
@@ -682,8 +705,8 @@ function renderStaff(now) {
             triggerBeatClick(currBeatInt);
         }
 
-        // If a note passes past the playhead grace window (0.65 beats late), advance to the next note
-        if (targetNote && playheadBeat > targetNote.startBeat + 0.65) {
+        // If a note passes past the playhead grace window (0.95 beats late), advance to the next note
+        if (targetNote && playheadBeat > targetNote.startBeat + 0.95) {
             streak = 0;
             currentIndex++;
             updateHud();
@@ -1119,6 +1142,13 @@ tempoSlider.addEventListener('input', (e) => {
     tempoBpmVal.textContent = String(getEffectiveBpm());
     syncWaitPulse();
 });
+
+if (micGainSelect) {
+    audio.setSensitivity(Number(micGainSelect.value) || 2.4);
+    micGainSelect.addEventListener('change', (e) => {
+        audio.setSensitivity(Number(e.target.value) || 2.4);
+    });
+}
 
 octaveFlexCheck.addEventListener('change', (e) => { octaveFlex = e.target.checked; });
 showFingersCheck.addEventListener('change', (e) => {

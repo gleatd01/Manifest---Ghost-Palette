@@ -68,6 +68,11 @@
                 <div class="meter-track" title="Microphone input level">
                     <div class="meter-fill" id="micMeterFill"></div>
                 </div>
+                <select id="micGainSelect" class="pill-select compact-select" title="Microphone sensitivity boost for quieter pianos or distant iPad placement" aria-label="Mic Sensitivity">
+                    <option value="1.3">🎙️ Gain: Normal</option>
+                    <option value="2.4" selected>🎙️ Gain: High</option>
+                    <option value="4.5">🎙️ Gain: Max Boost</option>
+                </select>
                 <label class="checkbox-pill">
                     <input type="checkbox" id="octaveFlexCheck" checked />
                     <span>Any Octave</span>

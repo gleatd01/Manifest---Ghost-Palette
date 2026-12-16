@@ -1,8 +1,12 @@
 /**
- * Real-Time iPad Microphone Pitch Detector (YIN-style Normalized Difference)
- * + Auto-Recovery for iPadOS Safari 'interrupted' AudioContext & dead/muted MediaStreamTracks
- * + Warm Web Audio Piano Synthesizer for Demo Play & Touch Feedback.
- * Completely standalone for /piano/.
+ * Real-Time iPad Microphone Piano Detector (Hybrid YIN + Polyphonic Spectral Onset Engine)
+ * - Uses autoGainControl: true (with echoCancellation: false, noiseSuppression: false) so iPadOS
+ *   keeps full hardware mic sensitivity instead of dropping 20dB in raw measurement mode.
+ * - Uses unpitched woodblock noise bursts for the metronome click so speaker clicks NEVER produce
+ *   false 660Hz/980Hz pitches or mask piano notes played on the beat.
+ * - Combines YIN fundamental detection with 8192-point FFT Harmonic & Spectral-Flux detection so
+ *   quieter upper notes (F#4..C5) are detected effortlessly even while D4/E4 or Left-Hand bass
+ *   strings are still ringing!
  */
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -24,33 +28,45 @@ export function freqToNoteInfo(freq) {
     };
 }
 
+export function noteNameToFreq(noteName) {
+    const m = /^([A-G]#?)(-?\d)$/.exec(noteName || '');
+    if (!m) return null;
+    const idx = NOTE_NAMES.indexOf(m[1]);
+    if (idx === -1) return null;
+    const midi = (parseInt(m[2], 10) + 1) * 12 + idx;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
 /**
- * YIN Pitch Detection Algorithm (accurate for acoustic & digital pianos on iPad microphones)
+ * YIN Pitch Detection Algorithm with configurable low-volume RMS gate
  */
-function detectPitchYIN(buffer, sampleRate) {
-    const bufferSize = buffer.length;
+function detectPitchYIN(buffer, sampleRate, minRmsGate = 0.0022) {
+    // Analyze the most recent 2048 samples for crisp low-latency response
+    const N = Math.min(2048, buffer.length);
+    const offset = buffer.length - N;
+
     let rms = 0;
     let maxAbs = 0;
-    for (let i = 0; i < bufferSize; i++) {
+    for (let i = offset; i < buffer.length; i++) {
         const v = buffer[i];
         rms += v * v;
         const av = v < 0 ? -v : v;
         if (av > maxAbs) maxAbs = av;
     }
-    rms = Math.sqrt(rms / bufferSize);
-    if (rms < 0.010) {
+    rms = Math.sqrt(rms / N);
+    if (rms < minRmsGate) {
         return { freq: null, rms, maxAbs, confidence: 0 };
     }
 
-    const halfSize = Math.floor(bufferSize / 2);
-    const minLag = Math.floor(sampleRate / 1200); // up to ~D6
+    const halfSize = Math.floor(N / 2);
+    const minLag = Math.floor(sampleRate / 1250); // up to ~D#6
     const maxLag = Math.min(halfSize - 1, Math.floor(sampleRate / 110)); // down to A2
 
     const diff = new Float32Array(maxLag + 1);
     for (let tau = 1; tau <= maxLag; tau++) {
         let sum = 0;
         for (let i = 0; i < halfSize; i++) {
-            const delta = buffer[i] - buffer[i + tau];
+            const delta = buffer[offset + i] - buffer[offset + i + tau];
             sum += delta * delta;
         }
         diff[tau] = sum;
@@ -64,7 +80,8 @@ function detectPitchYIN(buffer, sampleRate) {
         cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
     }
 
-    const threshold = 0.17;
+    // Slightly more forgiving threshold (0.26) for real acoustic pianos in reverberant rooms
+    const threshold = 0.26;
     let bestTau = -1;
     for (let tau = minLag; tau <= maxLag; tau++) {
         if (cmndf[tau] < threshold) {
@@ -73,6 +90,17 @@ function detectPitchYIN(buffer, sampleRate) {
             }
             bestTau = tau;
             break;
+        }
+    }
+
+    // Fallback to global minimum if strong periodic signal exists (< 0.36)
+    if (bestTau === -1) {
+        let minVal = 0.36;
+        for (let tau = minLag; tau <= maxLag; tau++) {
+            if (cmndf[tau] < minVal) {
+                minVal = cmndf[tau];
+                bestTau = tau;
+            }
         }
     }
 
@@ -101,8 +129,16 @@ export class PianoAudioEngine {
         this.audioCtx = null;
         this.stream = null;
         this.analyser = null;
+        this.gainBoostNode = null;
+        this.highpassNode = null;
         this.source = null;
         this.buffer = null;
+        this.freqData = null;
+        this.prevNoteEnergies = new Float32Array(128);
+        this.onsetHoldFrames = new Uint8Array(128);
+        this.noiseBuffer = null;
+
+        this.sensitivity = 2.4; // Software mic pre-amp boost (1.2 = normal, 2.4 = high, 4.5 = max)
         this.isListening = false;
         this.wantsListening = false;
         this.isRecovering = false;
@@ -111,6 +147,14 @@ export class PianoAudioEngine {
         this.onStateChangeCallback = null;
         this.prevRms = 0;
         this.zeroSignalFrames = 0;
+        this.lastClickTimestamp = 0;
+    }
+
+    setSensitivity(multiplier) {
+        this.sensitivity = Math.max(0.8, Math.min(6.0, Number(multiplier) || 2.2));
+        if (this.gainBoostNode && this.audioCtx) {
+            this.gainBoostNode.gain.setValueAtTime(this.sensitivity, this.audioCtx.currentTime);
+        }
     }
 
     ensureAudioContext() {
@@ -123,7 +167,6 @@ export class PianoAudioEngine {
                 }
             });
         }
-        // IMPORTANT for iPadOS Safari: state can be 'suspended' OR WebKit-specific 'interrupted'!
         if (this.audioCtx.state !== 'running') {
             this.audioCtx.resume().catch(() => {});
         }
@@ -136,7 +179,7 @@ export class PianoAudioEngine {
         const track = this.stream && this.stream.getAudioTracks()[0];
         const trackDead = !track || track.readyState !== 'live' || track.muted || !track.enabled;
         const ctxSuspended = !this.audioCtx || this.audioCtx.state !== 'running';
-        if (trackDead || ctxSuspended || this.zeroSignalFrames > 90) {
+        if (trackDead || ctxSuspended || this.zeroSignalFrames > 120) {
             return { state: 'interrupted', trackDead, ctxSuspended };
         }
         return { state: 'listening' };
@@ -177,26 +220,185 @@ export class PianoAudioEngine {
         }
     }
 
+    /**
+     * Unpitched woodblock/brush percussion click (14ms filtered noise transient).
+     * Unlike a 660Hz/980Hz sine wave, an unpitched transient NEVER triggers false E5/B5 pitch detections!
+     */
     playClick(accent = false) {
         try {
             const ctx = this.ensureAudioContext();
             const now = ctx.currentTime;
-            const osc = ctx.createOscillator();
+            this.lastClickTimestamp = performance.now();
+
+            if (!this.noiseBuffer) {
+                const len = Math.floor(ctx.sampleRate * 0.025);
+                this.noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+                const data = this.noiseBuffer.getChannelData(0);
+                for (let i = 0; i < len; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+                }
+            }
+
+            const src = ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = accent ? 1850 : 1350;
+            filter.Q.value = 1.8;
+
             const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(accent ? 980 : 660, now);
-            gain.gain.setValueAtTime(accent ? 0.12 : 0.06, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-            osc.connect(gain);
+            // Keep click gentle when mic is active so iPad speaker doesn't duck mic
+            const level = this.isListening ? (accent ? 0.12 : 0.07) : (accent ? 0.25 : 0.14);
+            gain.gain.setValueAtTime(level, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+
+            src.connect(filter);
+            filter.connect(gain);
             gain.connect(ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.05);
+            src.start(now);
         } catch (e) {}
     }
 
     /**
-     * Request iPad/browser microphone with musical audio settings (no noise suppression!)
+     * Checks high-resolution FFT spectrum to detect newly struck notes even while earlier lower strings
+     * (like D4 or E4) are still ringing on an acoustic piano!
      */
+    _detectDominantSpectralNote(sampleRate) {
+        if (!this.analyser || !this.freqData) return null;
+        this.analyser.getFloatFrequencyData(this.freqData);
+        const binHz = sampleRate / this.analyser.fftSize; // ~5.86 Hz per bin at 48kHz / 8192
+
+        let bestMidi = -1;
+        let bestScore = -Infinity;
+        let bestFluxMidi = -1;
+        let bestFluxScore = 0;
+        const candidates = [];
+        const fluxByMidi = new Float32Array(128);
+        const peakDbByMidi = new Float32Array(128).fill(-120);
+
+        // Exact parabolic-interpolated peak finder: each FFT peak maps to its single true MIDI semitone!
+        const findLocalPeakForMidi = (targetMidi, centerHz) => {
+            const minBin = Math.max(2, Math.floor((centerHz * 0.94) / binHz));
+            const maxBin = Math.min(this.freqData.length - 3, Math.ceil((centerHz * 1.06) / binHz));
+            let bestPeak = -120;
+            for (let b = minBin; b <= maxBin; b++) {
+                const v = this.freqData[b];
+                if (v < -85) continue;
+                const vL = this.freqData[b - 1];
+                const vR = this.freqData[b + 1];
+                if (v >= vL && v >= vR && (v > vL || v > vR)) {
+                    const denom = vL - 2 * v + vR;
+                    const delta = Math.abs(denom) > 1e-5 ? Math.max(-0.5, Math.min(0.5, 0.5 * (vL - vR) / denom)) : 0;
+                    const peakHz = (b + delta) * binHz;
+                    const peakMidi = Math.round(69 + 12 * Math.log2(peakHz / 440));
+                    if (peakMidi === targetMidi && v > bestPeak) {
+                        bestPeak = v;
+                    }
+                }
+            }
+            return bestPeak;
+        };
+
+        // Scan A2 (MIDI 45) through C6 (MIDI 84)
+        for (let midi = 45; midi <= 84; midi++) {
+            const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+            const b1 = Math.round(f0 / binHz);
+            const b2 = Math.round((f0 * 2) / binHz);
+            const b3 = Math.round((f0 * 3) / binHz);
+            if (b2 >= this.freqData.length) continue;
+
+            const db1 = findLocalPeakForMidi(midi, f0);
+            peakDbByMidi[midi] = db1;
+
+            // Local noise floor around f0 (±5 bins away)
+            const sideFloor = 0.5 * (
+                this.freqData[Math.max(1, b1 - 5)] +
+                this.freqData[Math.min(this.freqData.length - 1, b1 + 5)]
+            );
+
+            // Fast-attack / gentle-decay envelope for true frame-to-frame onset spectral flux!
+            const prevDb = this.prevNoteEnergies[midi] || -95;
+            const flux = db1 > -100 ? (db1 - prevDb) : 0;
+            fluxByMidi[midi] = flux;
+            if (db1 > -100) {
+                this.prevNoteEnergies[midi] = db1 > prevDb ? db1 : (prevDb * 0.82 + db1 * 0.18);
+            } else {
+                this.prevNoteEnergies[midi] = prevDb * 0.88 + (-95) * 0.12;
+            }
+
+            if (this.onsetHoldFrames[midi] > 0) this.onsetHoldFrames[midi]--;
+
+            // Prominence above neighboring bins prevents broad room noise from triggering
+            const prominence = db1 - sideFloor;
+            if (db1 < -76 || prominence < 5.0) {
+                continue;
+            }
+
+            const db2 = Math.max(this.freqData[Math.max(1, b2 - 1)], this.freqData[b2], this.freqData[Math.min(this.freqData.length - 1, b2 + 1)]);
+            const db3 = b3 < this.freqData.length
+                ? Math.max(this.freqData[Math.max(1, b3 - 1)], this.freqData[b3], this.freqData[Math.min(this.freqData.length - 1, b3 + 1)])
+                : -100;
+
+            // Sub-harmonic guard: check if this peak is merely the 2nd (+12) or 3rd (+19) harmonic of a significantly louder lower string
+            let isLikelyOvertonesOnly = false;
+            let harmonicScore = db1 * 0.65 + Math.max(-88, db2) * 0.25 + Math.max(-92, db3) * 0.10 + prominence * 0.48;
+            if (midi >= 57) {
+                const sub2Db = peakDbByMidi[midi - 12];
+                const sub2Flux = Math.max(0, fluxByMidi[midi - 12]);
+                if (sub2Db > db1 + 3.5 && flux < sub2Flux + 3.5) {
+                    harmonicScore -= 14;
+                    isLikelyOvertonesOnly = true;
+                }
+            }
+            if (midi >= 64) {
+                const sub3Db = peakDbByMidi[midi - 19];
+                const sub3Flux = Math.max(0, fluxByMidi[midi - 19]);
+                if (sub3Db > db1 + 5.0 && flux < sub3Flux + 3.5) {
+                    harmonicScore -= 12;
+                    isLikelyOvertonesOnly = true;
+                }
+            }
+
+            if (!isLikelyOvertonesOnly && flux > 4.2 && db1 > -73 && prominence > 5.2) {
+                this.onsetHoldFrames[midi] = 3; // Hold onset flag ~50ms across frames
+            }
+            const isOnset = !isLikelyOvertonesOnly && this.onsetHoldFrames[midi] > 0;
+
+            if (!isLikelyOvertonesOnly) {
+                const info = freqToNoteInfo(f0);
+                if (info) {
+                    candidates.push({ ...info, score: harmonicScore, isOnset });
+                }
+            }
+
+            if (!isLikelyOvertonesOnly && harmonicScore > bestScore) {
+                bestScore = harmonicScore;
+                bestMidi = midi;
+            }
+            if (isOnset && Math.max(flux, 1) + (db1 * 0.05) > bestFluxScore) {
+                bestFluxScore = Math.max(flux, 1) + (db1 * 0.05);
+                bestFluxMidi = midi;
+            }
+        }
+
+        candidates.sort((a, b) => (Number(b.isOnset) - Number(a.isOnset)) || (b.score - a.score));
+        const activeNotes = candidates.slice(0, 4);
+
+        // Prioritize a freshly struck note even if an older lower string is still ringing!
+        const chosenMidi = bestFluxMidi !== -1 ? bestFluxMidi : (bestScore > -62 ? bestMidi : -1);
+        if (chosenMidi === -1 && activeNotes.length === 0) return null;
+
+        const primaryInfo = chosenMidi !== -1
+            ? freqToNoteInfo(440 * Math.pow(2, (chosenMidi - 69) / 12))
+            : activeNotes[0];
+        return {
+            noteInfo: primaryInfo,
+            isSpectralOnset: bestFluxMidi !== -1,
+            activeNotes
+        };
+    }
+
     async startMicrophone(onPitch, onStateChange = null) {
         this.onPitchCallback = onPitch;
         if (onStateChange) this.onStateChangeCallback = onStateChange;
@@ -215,11 +417,15 @@ export class PianoAudioEngine {
             throw new Error('Microphone API not available in this browser. Make sure you are on HTTPS.');
         }
 
+        // CRITICAL iPadOS Fix:
+        // Enable autoGainControl: true so iPadOS keeps hardware microphone pre-amp sensitivity
+        // (autoGainControl: false drops iPad mic gain by ~20dB!), while keeping noiseSuppression
+        // and echoCancellation false so sustained piano notes aren't muted as background noise.
         const constraints = {
             audio: {
                 echoCancellation: false,
                 noiseSuppression: false,
-                autoGainControl: false
+                autoGainControl: true
             }
         };
 
@@ -239,10 +445,29 @@ export class PianoAudioEngine {
         }
 
         this.source = ctx.createMediaStreamSource(this.stream);
+
+        // Remove low-frequency HVAC / table rumble (< 85 Hz) so low rumble never masks upper piano notes!
+        this.highpassNode = ctx.createBiquadFilter();
+        this.highpassNode.type = 'highpass';
+        this.highpassNode.frequency.value = 85;
+
+        // Software pre-amp gain boost for soft piano playing
+        this.gainBoostNode = ctx.createGain();
+        this.gainBoostNode.gain.value = this.sensitivity;
+
         this.analyser = ctx.createAnalyser();
-        this.analyser.fftSize = 2048;
-        this.source.connect(this.analyser);
+        this.analyser.fftSize = 8192; // High frequency resolution (~5.8 Hz/bin) for clean semitone separation!
+        this.analyser.smoothingTimeConstant = 0.15;
+
+        this.source.connect(this.highpassNode);
+        this.highpassNode.connect(this.gainBoostNode);
+        this.gainBoostNode.connect(this.analyser);
+
         this.buffer = new Float32Array(this.analyser.fftSize);
+        this.freqData = new Float32Array(this.analyser.frequencyBinCount);
+        this.prevNoteEnergies.fill(-95);
+        this.onsetHoldFrames.fill(0);
+
         this.isListening = true;
         this.prevRms = 0;
         this.zeroSignalFrames = 0;
@@ -271,52 +496,74 @@ export class PianoAudioEngine {
             }
 
             this.analyser.getFloatTimeDomainData(this.buffer);
-            const { freq, rms, maxAbs, confidence } = detectPitchYIN(this.buffer, ctx.sampleRate);
 
-            // Watchdog: real mic input always has tiny non-zero noise (> 1e-7).
-            // Exact 0.000000 for >90 frames (~1.5s) means iPadOS killed/froze the underlying audio input route.
+            // Skip pitch frame during the tiny 24ms unpitched metronome click transient
+            const sinceClick = performance.now() - this.lastClickTimestamp;
+            if (sinceClick >= 0 && sinceClick < 24) {
+                this.rafId = requestAnimationFrame(loop);
+                return;
+            }
+
+            const { freq, rms, maxAbs, confidence } = detectPitchYIN(this.buffer, ctx.sampleRate, 0.0020);
+
             if (maxAbs < 1e-7) {
                 this.zeroSignalFrames++;
-                if (this.zeroSignalFrames === 95) {
+                if (this.zeroSignalFrames === 125) {
                     if (this.onStateChangeCallback) {
                         this.onStateChangeCallback(this.getHealthStatus());
                     }
-                    // Attempt automatic background recovery
                     this.ensureMicrophoneAlive();
                 }
             } else {
-                const wasDead = this.zeroSignalFrames > 90;
+                const wasDead = this.zeroSignalFrames > 120;
                 this.zeroSignalFrames = 0;
                 if (wasDead && this.onStateChangeCallback) {
                     this.onStateChangeCallback(this.getHealthStatus());
                 }
             }
 
-            const noteInfo = freq ? freqToNoteInfo(freq) : null;
-            const isAttack = rms > this.prevRms * 1.45 && rms > 0.022;
-            this.prevRms = rms * 0.7 + this.prevRms * 0.3;
+            let noteInfo = (freq && confidence >= 0.55) ? freqToNoteInfo(freq) : null;
+            let spectral = null;
+            if (rms >= 0.0014) {
+                spectral = this._detectDominantSpectralNote(ctx.sampleRate);
+            }
+
+            // If a new key was just struck (spectral onset flux) while an old string was ringing,
+            // OR if YIN missed a soft upper note that FFT clearly sees, use the spectral note!
+            if (spectral && spectral.noteInfo) {
+                if (!noteInfo || spectral.isSpectralOnset) {
+                    noteInfo = spectral.noteInfo;
+                }
+            }
+
+            const effectiveConfidence = noteInfo ? Math.max(confidence, spectral ? 0.82 : 0) : 0;
+            const isAttack = (rms > this.prevRms * 1.28 && rms > 0.0032) || !!(spectral && spectral.isSpectralOnset);
+            this.prevRms = rms * 0.68 + this.prevRms * 0.32;
 
             if (this.onPitchCallback) {
-                this.onPitchCallback({ noteInfo, rms, confidence, isAttack });
+                this.onPitchCallback({
+                    noteInfo,
+                    spectralNoteInfo: spectral?.noteInfo || null,
+                    activeSpectralNotes: spectral?.activeNotes || [],
+                    rms,
+                    confidence: effectiveConfidence,
+                    isAttack
+                });
             }
             this.rafId = requestAnimationFrame(loop);
         };
         this.rafId = requestAnimationFrame(loop);
     }
 
-    /**
-     * Automatically revives the microphone & AudioContext after iPad screen lock, tab switch, or idle pause.
-     */
     async ensureMicrophoneAlive() {
         if (!this.wantsListening || this.isRecovering) return;
 
         const ctx = this.ensureAudioContext();
         const track = this.stream && this.stream.getAudioTracks()[0];
         const trackDead = !track || track.readyState !== 'live' || track.muted || !track.enabled;
-        const signalDead = this.zeroSignalFrames > 90;
+        const signalDead = this.zeroSignalFrames > 120;
 
         if (!trackDead && !signalDead && this.isListening) {
-            // Context resume alone was enough
             if (ctx.state !== 'running') {
                 try { await ctx.resume(); } catch (e) {}
             }
@@ -326,7 +573,6 @@ export class PianoAudioEngine {
             return;
         }
 
-        // Re-acquire fresh microphone stream seamlessly
         this.isRecovering = true;
         if (this.onStateChangeCallback) {
             this.onStateChangeCallback({ state: 'recovering' });
@@ -356,6 +602,14 @@ export class PianoAudioEngine {
         if (this.source) {
             try { this.source.disconnect(); } catch (e) {}
             this.source = null;
+        }
+        if (this.highpassNode) {
+            try { this.highpassNode.disconnect(); } catch (e) {}
+            this.highpassNode = null;
+        }
+        if (this.gainBoostNode) {
+            try { this.gainBoostNode.disconnect(); } catch (e) {}
+            this.gainBoostNode = null;
         }
         this.analyser = null;
     }
