@@ -1,6 +1,7 @@
 import { PIANO_KEYS, ALL_PIANO_KEYS, KEY_MAP, SECTIONS, SONG_META, BACKING_TRACK } from './song-data.js';
 import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
 import { BackingTrackPlayer } from './backing-track.js';
+import { ChurchAudioSync } from './church-sync.js';
 
 const audio = new PianoAudioEngine();
 const backingTrack = new BackingTrackPlayer({
@@ -11,6 +12,12 @@ const backingTrack = new BackingTrackPlayer({
     onStateChange: handleBackingStateChange,
     onError: handleBackingError,
     onEnded: handleBackingEnded
+});
+const churchSync = new ChurchAudioSync({
+    nominalBpm: BACKING_TRACK.bpm,
+    onStateChange: handleChurchStateChange,
+    onBeatLock: handleChurchBeatLock,
+    onLandmarkLock: handleChurchLandmarkLock
 });
 
 // --- Adaptive BPM State Machine (persisted across runs) ---
@@ -101,13 +108,16 @@ let adaptiveState = loadAdaptiveTempoState();
 let currentSectionKey = 'full';
 let notes = [];
 let currentIndex = 0;
-let mode = 'tempo'; // 'tempo' | 'song' | 'wait'
+let mode = 'tempo'; // 'tempo' | 'song' | 'church' | 'wait'
 let isPlaying = false;
 let waitingForFirstNote = true;
 let sectionRunScored = false;
-let preSongBeatClickEnabled = null;
+let preExternalBeatClickEnabled = null;
 let lastSongHudUpdate = 0;
 let songFinishTriggered = false;
+let churchBeatFlashTimer = null;
+let churchFinishTriggered = false;
+let prevChurchState = 'off';
 let includeLeftHand = false; // Toggle inside Settings modal
 let tempoPercent = adaptiveState.tempoPercent;
 let beatClickEnabled = true;
@@ -225,6 +235,18 @@ const syncResetBtn = document.getElementById('syncResetBtn');
 const syncOffsetVal = document.getElementById('syncOffsetVal');
 const localSongFileInput = document.getElementById('localSongFileInput');
 const resetSongUrlBtn = document.getElementById('resetSongUrlBtn');
+const churchSyncBtn = document.getElementById('churchSyncBtn');
+const churchSyncBar = document.getElementById('churchSyncBar');
+const churchPulseDot = document.getElementById('churchPulseDot');
+const churchSyncStatusText = document.getElementById('churchSyncStatusText');
+const churchReArmBtn = document.getElementById('churchReArmBtn');
+const churchJumpV1Btn = document.getElementById('churchJumpV1Btn');
+const churchJumpV2Btn = document.getElementById('churchJumpV2Btn');
+const churchJumpV3Btn = document.getElementById('churchJumpV3Btn');
+const churchTapBeatBtn = document.getElementById('churchTapBeatBtn');
+const churchNudgeBackBtn = document.getElementById('churchNudgeBackBtn');
+const churchNudgeFwdBtn = document.getElementById('churchNudgeFwdBtn');
+const churchExitBtn = document.getElementById('churchExitBtn');
 const playPauseBtn = document.getElementById('playPauseBtn');
 const tempoSlider = document.getElementById('tempoSlider');
 const tempoVal = document.getElementById('tempoVal');
@@ -366,6 +388,65 @@ function handleBackingEnded() {
     }
 }
 
+function updateChurchStatusUI() {
+    if (!churchSyncStatusText || !churchPulseDot) return;
+    const st = churchSync.state;
+    churchPulseDot.classList.toggle('armed', st === 'calibrating' || st === 'armed');
+    churchPulseDot.classList.toggle('locked', st === 'locked');
+
+    if (st === 'calibrating') {
+        churchSyncStatusText.textContent = '⛪ Measuring room noise...';
+    } else if (st === 'armed') {
+        churchSyncStatusText.textContent = '⛪ Armed — listening for church band...';
+    } else if (st === 'locked') {
+        const bpm = Math.round(churchSync.currentBpm);
+        const pct = Math.round(churchSync.lockConfidence * 100);
+        churchSyncStatusText.textContent = `⛪ Synced • ${bpm} BPM${pct >= 40 ? ` (${pct}% lock)` : ''}`;
+    } else if (st === 'paused') {
+        churchSyncStatusText.textContent = '⛪ Church Sync paused';
+    } else {
+        churchSyncStatusText.textContent = '⛪ Church Sync off';
+    }
+}
+
+function handleChurchStateChange(state) {
+    const previous = prevChurchState;
+    prevChurchState = state;
+    if (mode !== 'church') return;
+    isPlaying = state === 'locked';
+    playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+    updateChurchStatusUI();
+    if (previous === 'armed' && state === 'locked') {
+        showToast('⛪ Church band detected — Synced!', 'good');
+    }
+}
+
+function handleChurchBeatLock({ bpm, source }) {
+    if (mode !== 'church') return;
+    if (churchPulseDot) {
+        churchPulseDot.classList.add('beat-flash');
+        if (churchBeatFlashTimer) clearTimeout(churchBeatFlashTimer);
+        churchBeatFlashTimer = setTimeout(() => {
+            churchPulseDot.classList.remove('beat-flash');
+        }, 140);
+    }
+    if (churchSyncStatusText) {
+        const roundedBpm = Math.round(bpm);
+        const tag = source === 'tap' ? 'Tap lock' : `${Math.round(churchSync.lockConfidence * 100)}% lock`;
+        churchSyncStatusText.textContent = `⛪ Synced • ${roundedBpm} BPM (${tag})`;
+    }
+}
+
+function handleChurchLandmarkLock(lmBeat) {
+    if (mode !== 'church') return;
+    const label = lmBeat === 104
+        ? 'Inst 1 (m.27)'
+        : lmBeat === 208
+            ? 'Inst 2 (m.53)'
+            : 'Outro';
+    showToast(`⛪ Re-locked at ${label}!`, 'good');
+}
+
 function applyTempoPercent(pct) {
     tempoPercent = Math.max(40, Math.min(105, Number(pct) || 100));
     if (tempoSlider) tempoSlider.value = String(tempoPercent);
@@ -397,7 +478,7 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
  */
 function prepareSectionNotes(sectionKey) {
     const raw = SECTIONS[sectionKey].notes;
-    if (mode === 'song') {
+    if (mode === 'song' || mode === 'church') {
         return raw.map((item) => ({
             ...item,
             startBeat: item.trackBeat,
@@ -469,6 +550,17 @@ function setPlayingState(playing) {
             backingTrack.pause();
         }
         updateSongStatusUI();
+    } else if (mode === 'church') {
+        if (isPlaying) {
+            if (churchSync.state === 'paused') {
+                churchSync.resume();
+            } else {
+                churchSync.forceStart(playheadBeat);
+            }
+        } else {
+            churchSync.pause();
+        }
+        updateChurchStatusUI();
     }
     syncWaitPulse();
 }
@@ -673,7 +765,7 @@ function advanceNote(viaMic = false) {
     const delta = playheadBeat - target.startBeat;
     if (streak > 0 && streak % 8 === 0) {
         showToast(`🔥 ${streak} in a row!`, 'good');
-    } else if (mode === 'tempo' || mode === 'song') {
+    } else if (mode === 'tempo' || mode === 'song' || mode === 'church') {
         if (Math.abs(delta) <= 0.16) {
             showToast(`🎯 Perfect! ${keyInfo.label}`, 'good');
         } else if (delta < -0.16) {
@@ -694,8 +786,8 @@ function advanceNote(viaMic = false) {
             setTimeout(() => {
                 if (currentIndex >= notes.length) showCelebration();
             }, 900);
-        } else if (mode === 'song') {
-            // In Song Mode, let renderStaff finish the last ~2.5 beats so the band lands cleanly
+        } else if (mode === 'song' || mode === 'church') {
+            // In Song / Church modes, let renderStaff finish the last ~2.5 beats so the band lands cleanly
         } else {
             showCelebration();
         }
@@ -802,7 +894,7 @@ function handleMidiNoteOn(noteInfo) {
     }
 
     if (!isPlaying) {
-        if (matched && mode !== 'song') setPlayingState(true);
+        if (matched && mode !== 'song' && mode !== 'church') setPlayingState(true);
         return;
     }
 
@@ -880,9 +972,9 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
         return;
     }
 
-    // If paused mid-song, playing the target note resumes scrolling (except in Song mode, where Play starts <audio>)
+    // If paused mid-song, playing the target note resumes scrolling (except in Song / Church modes)
     if (!isPlaying) {
-        if (matchedInfo && mode !== 'song') {
+        if (matchedInfo && mode !== 'song' && mode !== 'church') {
             setPlayingState(true);
         }
         return;
@@ -948,6 +1040,7 @@ function startDemo() {
         return;
     }
     backingTrack.pause();
+    if (mode === 'church') churchSync.pause();
     stopWaitPulse();
     audio.ensureAudioContext();
     waitingForFirstNote = false;
@@ -1014,9 +1107,11 @@ function showCelebration() {
     stopDemo();
     stopWaitPulse();
     backingTrack.pause();
+    if (mode === 'church') churchSync.pause();
     isPlaying = false;
     playPauseBtn.textContent = '▶ Play';
     if (mode === 'song') updateSongStatusUI();
+    if (mode === 'church') updateChurchStatusUI();
     const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
     modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
     modalTitle.textContent = pct >= 90 ? 'Sunday Ready! 🎉' : 'Great Practice! 🎹';
@@ -1051,6 +1146,7 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     stopDemo();
     backingTrack.pause();
     songFinishTriggered = false;
+    churchFinishTriggered = false;
     celebrationModal.classList.add('hidden');
     if (modalTempoNote) modalTempoNote.classList.add('hidden');
     currentSectionKey = sectionKey;
@@ -1071,6 +1167,21 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
         lastFrameTime = performance.now();
         setPlayingState(Boolean(autoPlay));
         updateSongStatusUI();
+    } else if (mode === 'church') {
+        waitingForFirstNote = false;
+        const startBeat = BACKING_TRACK.sectionStartBeats[sectionKey] ?? 0;
+        playheadBeat = startBeat;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+        lastFrameTime = performance.now();
+        if (autoPlay) {
+            churchSync.forceStart(startBeat);
+            setPlayingState(true);
+        } else {
+            churchSync.arm(startBeat);
+            isPlaying = false;
+            playPauseBtn.textContent = '▶ Play';
+            updateChurchStatusUI();
+        }
     } else if (mode === 'tempo') {
         // Tempo Mode waits on the first note right at the blue vertical line until played
         waitingForFirstNote = true;
@@ -1199,6 +1310,38 @@ function renderStaff(now) {
                 if (!lastNote || playheadBeat >= lastNote.endBeat + 2.5) {
                     songFinishTriggered = true;
                     backingTrack.pause();
+                    showCelebration();
+                }
+            }
+        }
+    } else if (mode === 'church' && !isDemoPlaying) {
+        if (churchSync.state === 'locked') {
+            playheadBeat = churchSync.getSmoothBeat(now);
+            const currBeatInt = Math.floor(playheadBeat);
+            if (currBeatInt > lastClickedBeatInt) {
+                lastClickedBeatInt = currBeatInt;
+                triggerBeatClick(currBeatInt);
+            }
+
+            let missedAny = false;
+            while (currentIndex < notes.length && playheadBeat > notes[currentIndex].startBeat + getTimingMargin().late) {
+                streak = 0;
+                missedAny = true;
+                currentIndex++;
+            }
+            if (missedAny) {
+                showToast('Missed!', 'try');
+                updateHud();
+                if (currentIndex < notes.length) {
+                    updateKeyboardHighlight();
+                }
+            }
+
+            if (currentIndex >= notes.length && !churchFinishTriggered) {
+                const lastNote = notes[notes.length - 1];
+                if (!lastNote || playheadBeat >= lastNote.endBeat + 2.5) {
+                    churchFinishTriggered = true;
+                    churchSync.pause();
                     showCelebration();
                 }
             }
@@ -1356,7 +1499,38 @@ function renderStaff(now) {
     ctx.closePath();
     ctx.fill();
 
-    // Count-in, First-Note Waiting, or Play-with-Song interlude prompt on canvas
+    // Count-in, First-Note Waiting, Play-with-Song, or Church Sync interlude prompt on canvas
+    const drawInterludeCue = () => {
+        const interlude = BACKING_TRACK.interludes.find(
+            (seg) => playheadBeat >= seg.startBeat && playheadBeat < seg.endBeat
+        );
+        const beatsLeft = Math.max(1, Math.ceil(targetNote.startBeat - playheadBeat));
+        const baseLabel = interlude ? interlude.label : '🎵 Rest — Get Ready!';
+        const nextName = interlude && interlude.nextLabel ? interlude.nextLabel : 'Next note';
+        const cueText = `${baseLabel} • ${nextName} in ${beatsLeft} ${beatsLeft === 1 ? 'beat' : 'beats'}`;
+
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        const textW = ctx.measureText(cueText).width;
+        const pillW = Math.min(w - 40, textW + 28);
+        const pillH = 28;
+        const pillX = (w - pillW) / 2;
+        const pillY = 12;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 99);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cueText, w / 2, pillY + pillH / 2 + 0.5);
+        ctx.restore();
+    };
+
     if (mode === 'song' && !isDemoPlaying) {
         if (!isPlaying && currentIndex === 0) {
             ctx.fillStyle = '#4ade80';
@@ -1365,34 +1539,23 @@ function renderStaff(now) {
             const promptX = Math.min(w - 190, playheadX + 210);
             ctx.fillText('🎵 Tap ▶ Play to jam with Little Drummer Boy!', promptX, staffPosToY(4, h));
         } else if (isPlaying && targetNote && targetNote.startBeat - playheadBeat > 2.2) {
-            const interlude = BACKING_TRACK.interludes.find(
-                (seg) => playheadBeat >= seg.startBeat && playheadBeat < seg.endBeat
-            );
-            const beatsLeft = Math.max(1, Math.ceil(targetNote.startBeat - playheadBeat));
-            const baseLabel = interlude ? interlude.label : '🎵 Rest — Get Ready!';
-            const nextName = interlude && interlude.nextLabel ? interlude.nextLabel : 'Next note';
-            const cueText = `${baseLabel} • ${nextName} in ${beatsLeft} ${beatsLeft === 1 ? 'beat' : 'beats'}`;
-
-            ctx.save();
-            ctx.font = '700 13px system-ui, sans-serif';
-            const textW = ctx.measureText(cueText).width;
-            const pillW = Math.min(w - 40, textW + 28);
-            const pillH = 28;
-            const pillX = (w - pillW) / 2;
-            const pillY = 12;
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.roundRect(pillX, pillY, pillW, pillH, 99);
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle = '#e0f2fe';
+            drawInterludeCue();
+        }
+    } else if (mode === 'church' && !isDemoPlaying) {
+        if (churchSync.state === 'calibrating') {
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = '800 19px system-ui, sans-serif';
             ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(cueText, w / 2, pillY + pillH / 2 + 0.5);
-            ctx.restore();
+            const promptX = Math.min(w - 190, playheadX + 220);
+            ctx.fillText('⛪ Measuring room noise (1s)...', promptX, staffPosToY(4, h));
+        } else if (churchSync.state === 'armed') {
+            ctx.fillStyle = '#fde047';
+            ctx.font = '800 17px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            const promptX = Math.min(w - 220, playheadX + 250);
+            ctx.fillText('⛪ Armed! Listening for church band... (or tap ▶ V1 / Tap Beat)', promptX, staffPosToY(4, h));
+        } else if (churchSync.state === 'locked' && targetNote && targetNote.startBeat - playheadBeat > 2.2) {
+            drawInterludeCue();
         }
     } else if (mode === 'tempo' && waitingForFirstNote && !isDemoPlaying && currentIndex === 0 && targetNote) {
         const firstInfo = KEY_MAP[targetNote.note];
@@ -1707,7 +1870,7 @@ playPauseBtn.addEventListener('click', () => {
         resetSection(currentSectionKey, true);
         return;
     }
-    if (mode === 'song') {
+    if (mode === 'song' || mode === 'church') {
         setPlayingState(!isPlaying);
         return;
     }
@@ -1729,6 +1892,29 @@ function updateModeButtons() {
     modeTempoBtn.classList.toggle('active', mode === 'tempo');
     if (modeSongBtn) modeSongBtn.classList.toggle('active', mode === 'song');
     modeWaitBtn.classList.toggle('active', mode === 'wait');
+    if (churchSyncBtn) {
+        const isChurch = mode === 'church';
+        churchSyncBtn.classList.toggle('active', isChurch);
+        churchSyncBtn.textContent = isChurch ? '⛪ Church Sync: ON' : '⛪ Sync to Church';
+    }
+}
+
+function restoreBeatClickAfterExternalMode() {
+    if (preExternalBeatClickEnabled !== null) {
+        beatClickEnabled = preExternalBeatClickEnabled;
+        preExternalBeatClickEnabled = null;
+        beatToggleBtn.textContent = beatClickEnabled ? '🥁 Beat: ON' : '🥁 Beat: OFF';
+        beatToggleBtn.classList.toggle('beat-on', beatClickEnabled);
+    }
+}
+
+function muteBeatClickForExternalMode() {
+    if (preExternalBeatClickEnabled === null) {
+        preExternalBeatClickEnabled = beatClickEnabled;
+    }
+    beatClickEnabled = false;
+    beatToggleBtn.textContent = '🥁 Beat: OFF';
+    beatToggleBtn.classList.remove('beat-on');
 }
 
 function switchMode(nextMode) {
@@ -1737,25 +1923,20 @@ function switchMode(nextMode) {
 
     if (prevMode === 'song' && nextMode !== 'song') {
         backingTrack.pause();
-        if (preSongBeatClickEnabled !== null) {
-            beatClickEnabled = preSongBeatClickEnabled;
-            preSongBeatClickEnabled = null;
-            beatToggleBtn.textContent = beatClickEnabled ? '🥁 Beat: ON' : '🥁 Beat: OFF';
-            beatToggleBtn.classList.toggle('beat-on', beatClickEnabled);
-        }
         if (songStatusPill) songStatusPill.classList.add('hidden');
-        mode = nextMode;
-        updateModeButtons();
-        resetSection(currentSectionKey, nextMode === 'wait');
-        return;
+        if (nextMode !== 'church') restoreBeatClickAfterExternalMode();
+    }
+
+    if (prevMode === 'church' && nextMode !== 'church') {
+        churchSync.stop();
+        audio.setAudioFrameCallback(null);
+        if (churchSyncBar) churchSyncBar.classList.add('hidden');
+        if (nextMode !== 'song') restoreBeatClickAfterExternalMode();
     }
 
     if (nextMode === 'song') {
         audio.ensureAudioContext();
-        preSongBeatClickEnabled = beatClickEnabled;
-        beatClickEnabled = false;
-        beatToggleBtn.textContent = '🥁 Beat: OFF';
-        beatToggleBtn.classList.remove('beat-on');
+        muteBeatClickForExternalMode();
         if (songStatusPill) songStatusPill.classList.remove('hidden');
         mode = 'song';
         updateModeButtons();
@@ -1766,8 +1947,31 @@ function switchMode(nextMode) {
         return;
     }
 
+    if (nextMode === 'church') {
+        stopDemo();
+        backingTrack.pause();
+        muteBeatClickForExternalMode();
+        if (churchSyncBar) churchSyncBar.classList.remove('hidden');
+        mode = 'church';
+        updateModeButtons();
+        audio.setAudioFrameCallback((frame) => churchSync.processFrame(frame));
+        resetSection(currentSectionKey, false);
+        if (!micActive) {
+            autoMicPendingGesture = false;
+            audio.startMicrophone(handleMicPitch, handleMicStateChange).catch(() => {
+                showToast('Allow microphone access to sync with church audio', 'try');
+            });
+        }
+        showToast('⛪ Sync to Church armed — listening for band!', 'good');
+        return;
+    }
+
     mode = nextMode;
     updateModeButtons();
+    if (prevMode === 'song' || prevMode === 'church') {
+        resetSection(currentSectionKey, nextMode === 'wait');
+        return;
+    }
     if (nextMode === 'wait') {
         waitingForFirstNote = false;
         setPlayingState(true);
@@ -1791,6 +1995,74 @@ function switchMode(nextMode) {
 modeWaitBtn.addEventListener('click', () => switchMode('wait'));
 modeTempoBtn.addEventListener('click', () => switchMode('tempo'));
 if (modeSongBtn) modeSongBtn.addEventListener('click', () => switchMode('song'));
+
+function jumpChurchToVerse(verseBeat, label) {
+    if (mode !== 'church') return;
+    if (currentSectionKey !== 'full') {
+        currentSectionKey = 'full';
+        sectionSelect.value = 'full';
+        notes = prepareSectionNotes('full');
+    }
+    let idx = notes.findIndex((n) => n.startBeat >= verseBeat - 0.05);
+    if (idx < 0) idx = 0;
+    currentIndex = idx;
+    hits = 0;
+    streak = 0;
+    bestStreak = 0;
+    churchFinishTriggered = false;
+    playheadBeat = verseBeat;
+    lastClickedBeatInt = Math.floor(verseBeat) - 1;
+    churchSync.jumpToBeat(verseBeat);
+    isPlaying = true;
+    playPauseBtn.textContent = '⏸ Pause';
+    updateKeyboardHighlight();
+    updateHud();
+    updateChurchStatusUI();
+    showToast(`⛪ Synced to ${label}!`, 'good');
+}
+
+if (churchSyncBtn) {
+    churchSyncBtn.addEventListener('click', () => switchMode(mode === 'church' ? 'tempo' : 'church'));
+}
+if (churchExitBtn) {
+    churchExitBtn.addEventListener('click', () => switchMode('tempo'));
+}
+if (churchReArmBtn) {
+    churchReArmBtn.addEventListener('click', () => resetSection(currentSectionKey, false));
+}
+if (churchJumpV1Btn) {
+    churchJumpV1Btn.addEventListener('click', () => jumpChurchToVerse(16, 'Verse 1'));
+}
+if (churchJumpV2Btn) {
+    churchJumpV2Btn.addEventListener('click', () => jumpChurchToVerse(120, 'Verse 2'));
+}
+if (churchJumpV3Btn) {
+    churchJumpV3Btn.addEventListener('click', () => jumpChurchToVerse(224, 'Verse 3'));
+}
+if (churchTapBeatBtn) {
+    churchTapBeatBtn.addEventListener('click', () => {
+        if (mode !== 'church') return;
+        churchSync.tapTempo();
+        playheadBeat = churchSync.getSmoothBeat();
+        isPlaying = churchSync.state === 'locked';
+        playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+        updateChurchStatusUI();
+    });
+}
+if (churchNudgeBackBtn) {
+    churchNudgeBackBtn.addEventListener('click', () => {
+        churchSync.nudgeBeats(-0.25);
+        playheadBeat = churchSync.getSmoothBeat();
+        showToast('Sync nudged -¼ beat', 'good');
+    });
+}
+if (churchNudgeFwdBtn) {
+    churchNudgeFwdBtn.addEventListener('click', () => {
+        churchSync.nudgeBeats(0.25);
+        playheadBeat = churchSync.getSmoothBeat();
+        showToast('Sync nudged +¼ beat', 'good');
+    });
+}
 
 if (songVolumeSlider) {
     songVolumeSlider.addEventListener('input', (e) => {

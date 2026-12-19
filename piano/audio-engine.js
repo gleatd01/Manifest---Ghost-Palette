@@ -199,6 +199,7 @@ export class PianoAudioEngine {
         this.rafId = null;
         this.onPitchCallback = null;
         this.onStateChangeCallback = null;
+        this.onAudioFrameCallback = null;
         this.prevRms = 0;
         this.zeroSignalFrames = 0;
         this.lastClickTimestamp = 0;
@@ -450,6 +451,10 @@ export class PianoAudioEngine {
         if (this.gainBoostNode && this.audioCtx) {
             this.gainBoostNode.gain.setValueAtTime(this.sensitivity, this.audioCtx.currentTime);
         }
+    }
+
+    setAudioFrameCallback(cb) {
+        this.onAudioFrameCallback = typeof cb === 'function' ? cb : null;
     }
 
     ensureAudioContext() {
@@ -840,6 +845,17 @@ export class PianoAudioEngine {
             if (this.isCalibrating) {
                 this.rafId = requestAnimationFrame(loop);
                 return;
+            }
+
+            if (this.onAudioFrameCallback && this.analyser && this.freqData) {
+                this.analyser.getFloatFrequencyData(this.freqData);
+                this.onAudioFrameCallback({
+                    rms,
+                    freqData: this.freqData,
+                    sampleRate: ctx.sampleRate,
+                    fftSize: this.analyser.fftSize,
+                    nowMs: performance.now()
+                });
             }
 
             let rejectedReason = null;

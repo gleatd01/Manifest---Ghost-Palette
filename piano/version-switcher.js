@@ -2,8 +2,8 @@
     const VERSIONS = [
         {
             id: 'latest',
-            label: 'v5 (Latest) — Play with Song, Settings, Adaptive BPM',
-            shortNote: 'Play with Song MP3 sync, settings modal, adaptive BPM, auto-mic',
+            label: 'v5 (Latest) — Church Mic Sync, Play with Song, Settings',
+            shortNote: 'Church Mic Sync, Play with Song MP3, settings modal, adaptive BPM',
             path: '/piano/'
         },
         {

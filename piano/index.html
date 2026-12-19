@@ -34,6 +34,8 @@
                     <button id="modeWaitBtn" class="mode-btn" title="Scrolls at tempo and pauses at the line until you play each note">🎯 Wait</button>
                 </div>
 
+                <button id="churchSyncBtn" class="pill-btn secondary church-btn" title="Listen through the microphone and sync scrolling notes to live church audio">⛪ Sync to Church</button>
+
                 <button id="playPauseBtn" class="pill-btn primary" title="Start or pause scrolling at tempo">▶ Play</button>
 
                 <button id="beatToggleBtn" class="pill-btn secondary" title="Play steady metronome beat click">🥁 Beat: ON</button>
@@ -68,6 +70,26 @@
                 </div>
                 <div class="score-pill">🔥 Streak: <strong id="streakVal">0</strong></div>
                 <div class="score-pill">⭐ Hits: <strong id="progressVal">0 / 192</strong></div>
+            </div>
+        </section>
+
+        <!-- Live Church Mic Sync Strip (shown only when Sync to Church is active) -->
+        <section class="church-sync-bar hidden" id="churchSyncBar" aria-label="Church Live Mic Sync Controls">
+            <div class="church-sync-status">
+                <span class="church-pulse-dot" id="churchPulseDot"></span>
+                <span id="churchSyncStatusText">⛪ Armed — listening for church band...</span>
+            </div>
+            <div class="church-sync-controls">
+                <button id="churchReArmBtn" class="pill-btn secondary compact-btn" title="Re-arm to listen for the band to start">🥁 Re-Arm</button>
+                <button id="churchJumpV1Btn" class="pill-btn secondary compact-btn" title="Snap immediately to Verse 1 (Come, they told me)">▶ V1</button>
+                <button id="churchJumpV2Btn" class="pill-btn secondary compact-btn" title="Snap immediately to Verse 2 (Little Baby)">▶ V2</button>
+                <button id="churchJumpV3Btn" class="pill-btn secondary compact-btn" title="Snap immediately to Verse 3 (Mary nodded)">▶ V3</button>
+                <button id="churchTapBeatBtn" class="pill-btn primary compact-btn" title="Tap along with the church drummer to lock BPM & beat instantly">👆 Tap Beat</button>
+                <div class="sync-nudge-group" title="Nudge notes earlier or later for church PA delay">
+                    <button id="churchNudgeBackBtn" class="pill-btn secondary compact-btn" type="button">-¼b</button>
+                    <button id="churchNudgeFwdBtn" class="pill-btn secondary compact-btn" type="button">+¼b</button>
+                </div>
+                <button id="churchExitBtn" class="pill-btn secondary compact-btn" title="Turn off Church Sync">✕ Off</button>
             </div>
         </section>
 
