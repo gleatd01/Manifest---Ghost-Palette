@@ -353,10 +353,12 @@ export interface DerivedCultivationStats {
   methodQiBonusPct: number;
   methodPowerBonusPct: number;
   methodBreakthroughBonus: number;
+  methodDiscipleQiPct: number;
   discipleCap: number;
   grandDiscipleCapPerElder: number;
   discipleEffectivePowers: Record<string, number>;
   discipleTributePowerById: Record<string, number>;
+  discipleTributeQiById: Record<string, number>;
   discipleTributePower: number;
   discipleTributeQiPerSec: number;
   discipleStonePerMin: number;

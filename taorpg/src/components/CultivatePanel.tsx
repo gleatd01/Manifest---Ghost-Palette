@@ -1,5 +1,15 @@
 import { useState, MouseEvent } from 'react';
-import { BookMarked, Flame, FlaskConical, Lock, Sparkles, Swords, Users, Zap } from 'lucide-react';
+import {
+  BookMarked,
+  Flame,
+  FlaskConical,
+  HelpCircle,
+  Lock,
+  Sparkles,
+  Swords,
+  Users,
+  Zap
+} from 'lucide-react';
 import { AlchemyPill, DerivedCultivationStats, FloatingText, GameState } from '../types/game';
 import { ALCHEMY_PILLS } from '../data/events';
 import {
@@ -20,6 +30,7 @@ interface CultivatePanelProps {
   onUpgradeMethod: (methodId: string) => void;
   onBuyPill: (pill: AlchemyPill) => void;
   onOpenNextGeneration: () => void;
+  onOpenHelp: () => void;
 }
 
 export function CultivatePanel({
@@ -30,7 +41,8 @@ export function CultivatePanel({
   onUnlockOrEquipMethod,
   onUpgradeMethod,
   onBuyPill,
-  onOpenNextGeneration
+  onOpenNextGeneration,
+  onOpenHelp
 }: CultivatePanelProps) {
   const [floats, setFloats] = useState<FloatingText[]>([]);
 
@@ -59,6 +71,15 @@ export function CultivatePanel({
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
       {/* Meditation Altar */}
       <section className="parchment-panel rounded-2xl p-3.5 text-center relative overflow-hidden">
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          className="absolute top-2.5 right-2.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+          title="How to advance & Combat Power guide"
+          aria-label="Cultivate Help"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+        </button>
         <div className="mb-1 flex items-center justify-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-jade-600">
           <Sparkles className="h-3.5 w-3.5" />
           <span>Dantian Meditation Altar</span>
@@ -133,6 +154,13 @@ export function CultivatePanel({
           </div>
         </div>
 
+        {!stats.canBreakthrough && stats.nextRealm && (
+          <p className="mt-2 text-[10px] text-ink-600">
+            Gather Qi (passively or tap <strong>Meditate</strong>) to 100% to advance to{' '}
+            <strong>{stats.nextRealm.name}</strong>.
+          </p>
+        )}
+
         {stats.nextRealm ? (
           <button
             type="button"
@@ -169,6 +197,15 @@ export function CultivatePanel({
           <div className="flex items-center gap-1.5">
             <Swords className="h-4 w-4 text-cinnabar-500" />
             <h3 className="font-serif text-sm font-bold text-ink-900">Combat Power Breakdown</h3>
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+              title="Why Combat Power changes"
+              aria-label="Combat Power Help"
+            >
+              <HelpCircle className="h-3 w-3" />
+            </button>
           </div>
           <span className="font-serif text-base font-black text-cinnabar-600">
             {pb.totalPower.toLocaleString()}

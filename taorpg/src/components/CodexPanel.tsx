@@ -1,5 +1,5 @@
 import { useState, ChangeEvent, useRef } from 'react';
-import { Download, Lock, RotateCcw, Upload } from 'lucide-react';
+import { Download, HelpCircle, Lock, RotateCcw, Upload } from 'lucide-react';
 import { GameState } from '../types/game';
 import { ELEMENTS, REALMS } from '../data/realms';
 import { PHYSIQUES, RARITY_STYLES } from '../data/physiques';
@@ -10,6 +10,7 @@ interface CodexPanelProps {
   onImportSave: (json: string) => boolean;
   onResetSave: () => void;
   onToast: (msg: string, tone?: 'jade' | 'gold' | 'crimson' | 'mythic') => void;
+  onOpenHelp: () => void;
 }
 
 type CodexSubTab = 'physiques' | 'realms' | 'save';
@@ -19,7 +20,8 @@ export function CodexPanel({
   onExportSave,
   onImportSave,
   onResetSave,
-  onToast
+  onToast,
+  onOpenHelp
 }: CodexPanelProps) {
   const [subTab, setSubTab] = useState<CodexSubTab>('physiques');
   const [pasteText, setPasteText] = useState('');
@@ -71,28 +73,39 @@ export function CodexPanel({
 
   return (
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-      {/* Sub-tabs */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
-        {(
-          [
-            { id: 'physiques', label: `Physiques (${discoveredSet.size}/${PHYSIQUES.length})` },
-            { id: 'realms', label: 'Realms & Cycle' },
-            { id: 'save', label: 'Save Scroll' }
-          ] as { id: CodexSubTab; label: string }[]
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setSubTab(tab.id)}
-            className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
-              subTab === tab.id
-                ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
-                : 'text-ink-500 hover:text-ink-900'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Sub-tabs + Help button */}
+      <div className="flex items-center gap-1.5">
+        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+          {(
+            [
+              { id: 'physiques', label: `Physiques (${discoveredSet.size}/${PHYSIQUES.length})` },
+              { id: 'realms', label: 'Realms & Cycle' },
+              { id: 'save', label: 'Save Scroll' }
+            ] as { id: CodexSubTab; label: string }[]
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+                subTab === tab.id
+                  ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
+                  : 'text-ink-500 hover:text-ink-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+          title="Codex & Save Scroll Help"
+          aria-label="Codex Help"
+        >
+          <HelpCircle className="h-4 w-4" />
+        </button>
       </div>
 
       {subTab === 'physiques' && (

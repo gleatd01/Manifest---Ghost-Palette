@@ -15,6 +15,7 @@ import { SectPanel } from './components/SectPanel';
 import { CodexPanel } from './components/CodexPanel';
 import { GenerationModal } from './components/GenerationModal';
 import { BreakthroughModal } from './components/BreakthroughModal';
+import { HelpModal } from './components/HelpModal';
 import { SettingsModal } from './components/SettingsModal';
 import { EventModal } from './components/EventModal';
 import { ToastContainer } from './components/ToastContainer';
@@ -31,6 +32,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
   const [genModalOpen, setGenModalOpen] = useState(false);
   const [btModalOpen, setBtModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpTopic, setHelpTopic] = useState<NavTab | null>(null);
 
   // PWA Service Worker & Install Prompt state
   const [swReg, setSwReg] = useState<ServiceWorkerRegistration | null>(null);
@@ -150,6 +152,10 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           stats={game.stats}
           user={user}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenHelp={() => setHelpTopic(activeTab)}
+          onOpenBreakthrough={() => setBtModalOpen(true)}
+          onGoCultivate={() => setActiveTab('cultivate')}
+          onOpenNextGeneration={() => setGenModalOpen(true)}
         />
 
         <main className="relative flex flex-1 flex-col overflow-hidden">
@@ -161,6 +167,9 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onSelectCultivator={setSelectedCultivator}
               onOpenNextGeneration={() => setGenModalOpen(true)}
               onOpenDisciplesTab={() => setActiveTab('disciples')}
+              onOpenHelp={() => setHelpTopic('lineage')}
+              onGoCultivate={() => setActiveTab('cultivate')}
+              onOpenBreakthrough={() => setBtModalOpen(true)}
             />
           )}
 
@@ -174,6 +183,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onUpgradeMethod={game.upgradeMethod}
               onBuyPill={game.buyPill}
               onOpenNextGeneration={() => setGenModalOpen(true)}
+              onOpenHelp={() => setHelpTopic('cultivate')}
             />
           )}
 
@@ -185,6 +195,8 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onSetAssignment={game.setDiscipleAssignment}
               onPromoteDisciple={game.promoteDisciple}
               onDismissDisciple={game.dismissDisciple}
+              onOpenHelp={() => setHelpTopic('disciples')}
+              onGoCultivate={() => setActiveTab('cultivate')}
             />
           )}
 
@@ -196,6 +208,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               lastTrialResult={game.lastTrialResult}
               onChallengeTrial={game.challengeSectTrial}
               onSeekEncounter={game.triggerManualEncounter}
+              onOpenHelp={() => setHelpTopic('sect')}
             />
           )}
 
@@ -206,6 +219,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onImportSave={game.importSave}
               onResetSave={game.resetSave}
               onToast={game.pushToast}
+              onOpenHelp={() => setHelpTopic('codex')}
             />
           )}
         </main>
@@ -222,6 +236,10 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
         <AncestorDrawer
           cultivator={selectedCultivator}
           activeResonances={game.stats.activeResonances}
+          stats={game.stats}
+          qi={game.state.qi}
+          onGoCultivate={() => setActiveTab('cultivate')}
+          onOpenBreakthrough={() => setBtModalOpen(true)}
           onClose={() => setSelectedCultivator(null)}
         />
 
@@ -259,6 +277,17 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           onImportSave={game.importSave}
           onResetSave={game.resetSave}
           onToast={game.pushToast}
+        />
+
+        <HelpModal
+          open={helpTopic !== null}
+          initialTopic={helpTopic || activeTab}
+          currentTab={activeTab}
+          onClose={() => setHelpTopic(null)}
+          onNavigateTab={(tab) => {
+            setActiveTab(tab);
+            setHelpTopic(null);
+          }}
         />
 
         <EventModal

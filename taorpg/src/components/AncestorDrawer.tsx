@@ -1,5 +1,5 @@
-import { Sparkles, X } from 'lucide-react';
-import { Cultivator, ResonanceBonus } from '../types/game';
+import { Flame, Sparkles, X, Zap } from 'lucide-react';
+import { Cultivator, DerivedCultivationStats, ResonanceBonus } from '../types/game';
 import { ELEMENTS, SECT_RANKS, getRealmByIndex } from '../data/realms';
 import { PHYSIQUE_MAP, RARITY_STYLES } from '../data/physiques';
 import { CultivatorPortrait } from './CultivatorPortrait';
@@ -7,12 +7,20 @@ import { CultivatorPortrait } from './CultivatorPortrait';
 interface AncestorDrawerProps {
   cultivator: Cultivator | null;
   activeResonances: ResonanceBonus[];
+  stats?: DerivedCultivationStats;
+  qi?: number;
+  onGoCultivate?: () => void;
+  onOpenBreakthrough?: () => void;
   onClose: () => void;
 }
 
 export function AncestorDrawer({
   cultivator,
   activeResonances,
+  stats,
+  qi,
+  onGoCultivate,
+  onOpenBreakthrough,
   onClose
 }: AncestorDrawerProps) {
   if (!cultivator) return null;
@@ -161,6 +169,49 @@ export function AncestorDrawer({
             })}
           </div>
         </div>
+
+        {/* Self advancement shortcut */}
+        {cultivator.isSelf && stats && (
+          <div className="mt-3 rounded-xl border border-jade-500/40 bg-jade-100/50 p-2.5">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-jade-800">
+              <span>Advance Your Main Character</span>
+              <span>
+                {Math.floor(qi || 0).toLocaleString()} / {stats.realm.qiRequired.toLocaleString()} Qi
+              </span>
+            </div>
+            {stats.nextRealm ? (
+              stats.canBreakthrough ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenBreakthrough?.();
+                  }}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-imperial-500 to-cinnabar-500 py-2 text-xs font-bold text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-[0.98]"
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>Open Breakthrough Ritual → {stats.nextRealm.shortTag}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onGoCultivate?.();
+                  }}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-jade-500 to-jade-600 py-2 text-xs font-bold text-parchment-50 shadow-sm hover:brightness-105 active:scale-[0.98]"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>Go to Cultivate Tab (Meditate &amp; Advance)</span>
+                </button>
+              )
+            ) : (
+              <p className="mt-1 text-[10.5px] font-semibold text-imperial-600">
+                Apex Celestial Sovereignty reached!
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Passed-down blessing summary */}
         {!cultivator.isSelf && (

@@ -10,6 +10,8 @@ export const DISCIPLE_ASSIGNMENTS: Record<
     label: string;
     shortLabel: string;
     hint: string;
+    summary: string;
+    bestFor: string;
     selfQiMult: number;
     tributePowerRatio: number;
     tributeQiRatio: number;
@@ -20,17 +22,21 @@ export const DISCIPLE_ASSIGNMENTS: Record<
     id: 'cultivate',
     label: 'Cultivate',
     shortLabel: 'Cultivate',
-    hint: 'Fastest personal growth (+100% Qi) • feeds 22% Power upward',
+    hint: 'Fastest personal growth (1.8× Qi) • feeds 25% Power & 15% Qi upward',
+    summary: '1.8× personal Qi speed • feeds 25% Power ↑ & 15% Qi ↑',
+    bestFor: 'Leveling disciples to Qi Refining I to unlock Grand-Disciples',
     selfQiMult: 1.8,
-    tributePowerRatio: 0.22,
-    tributeQiRatio: 0.14,
+    tributePowerRatio: 0.25,
+    tributeQiRatio: 0.15,
     stoneYieldMult: 0
   },
   tribute: {
     id: 'tribute',
     label: 'Tribute',
     shortLabel: 'Tribute',
-    hint: 'Max upward feed to Master (+55% Power & +50% Qi channel + Breakthrough aid)',
+    hint: 'Max upward feed to Master (55% Power & 50% Qi channel + Breakthrough aid)',
+    summary: 'Feeds 55% Power ↑, 50% Qi ↑ & +2.5% Breakthrough aid to Master',
+    bestFor: 'Max Combat Power before Sect Trials or Breakthroughs',
     selfQiMult: 0.85,
     tributePowerRatio: 0.55,
     tributeQiRatio: 0.50,
@@ -40,20 +46,24 @@ export const DISCIPLE_ASSIGNMENTS: Record<
     id: 'mine',
     label: 'Mine Stones',
     shortLabel: 'Mine',
-    hint: 'Harvests Spirit Stones every second • feeds 16% Power upward',
+    hint: 'Harvests Spirit Stones every second • feeds 25% Power & 10% Qi upward',
+    summary: 'Mines passive Spirit Stones every second • feeds 25% Power ↑',
+    bestFor: 'Funding Cultivation Methods, Alchemy Pills & Recruiting',
     selfQiMult: 0.75,
-    tributePowerRatio: 0.16,
-    tributeQiRatio: 0.08,
+    tributePowerRatio: 0.25,
+    tributeQiRatio: 0.10,
     stoneYieldMult: 1.0
   },
   raid: {
     id: 'raid',
     label: 'Raid Peak',
     shortLabel: 'Raid',
-    hint: 'Sieges selected RTS Spirit Territory • feeds 20% Power upward',
+    hint: 'Sieges selected RTS Spirit Territory + minor Stones • feeds 25% Power upward',
+    summary: 'Sieges selected RTS Peak + minor Stones • feeds 25% Power ↑',
+    bestFor: 'Conquering permanent sect-wide Power, Qi & Stone peaks',
     selfQiMult: 1.05,
-    tributePowerRatio: 0.20,
-    tributeQiRatio: 0.10,
+    tributePowerRatio: 0.25,
+    tributeQiRatio: 0.12,
     stoneYieldMult: 0.2
   }
 };
@@ -171,6 +181,13 @@ export function getDisciplePersonalPower(realmIndex: number, potential: number, 
   return Math.round(realm.powerBase * 0.62 * potential * progressFactor);
 }
 
+export function getDiscipleStoneRatePerMin(disciple: Disciple): number {
+  const assign = DISCIPLE_ASSIGNMENTS[disciple.assignment] || DISCIPLE_ASSIGNMENTS.cultivate;
+  if (assign.stoneYieldMult <= 0) return 0;
+  const base = disciple.tier === 1 ? 10 + disciple.realmIndex * 11 : 6 + disciple.realmIndex * 7;
+  return base * disciple.potential * assign.stoneYieldMult;
+}
+
 export function getDiscipleQiGainPerSec(
   disciple: Disciple,
   methodDiscipleQiPct: number,
@@ -231,6 +248,7 @@ export function generateDiscipleCandidate(
 export interface DisciplePyramidResult {
   discipleEffectivePowers: Record<string, number>;
   discipleTributePowerById: Record<string, number>;
+  discipleTributeQiById: Record<string, number>;
   discipleTributePower: number;
   discipleTributeQiPerSec: number;
   discipleStonePerMin: number;
@@ -251,6 +269,7 @@ export function computeDisciplePyramid(
 ): DisciplePyramidResult {
   const effectivePowers: Record<string, number> = {};
   const tributePowerById: Record<string, number> = {};
+  const tributeQiById: Record<string, number> = {};
   const grandTributePowerByMaster: Record<string, number> = {};
   const grandTributeQiByMaster: Record<string, number> = {};
   const territorySquadPowers: Record<string, number> = {};
@@ -264,20 +283,19 @@ export function computeDisciplePyramid(
     if (d.tier !== 2) continue;
     const assign = DISCIPLE_ASSIGNMENTS[d.assignment] || DISCIPLE_ASSIGNMENTS.cultivate;
     const loyaltyMult = 0.7 + (d.loyalty / 100) * 0.3;
-    const ownPower = getDisciplePersonalPower(d.realmIndex, d.potential, d.qi);
+    const ownPower = Math.max(d.power, getDisciplePersonalPower(d.realmIndex, d.potential, d.qi));
     const qiRate = getDiscipleQiGainPerSec(d, methodDiscipleQiPct, territoryDiscipleQiPct);
 
     effectivePowers[d.id] = ownPower;
     const upPower = Math.round(ownPower * assign.tributePowerRatio * loyaltyMult * tributeAmp);
     const upQi = qiRate * assign.tributeQiRatio * loyaltyMult * tributeAmp;
     tributePowerById[d.id] = upPower;
+    tributeQiById[d.id] = Number(upQi.toFixed(2));
 
     grandTributePowerByMaster[d.masterId] = (grandTributePowerByMaster[d.masterId] || 0) + upPower;
     grandTributeQiByMaster[d.masterId] = (grandTributeQiByMaster[d.masterId] || 0) + upQi;
 
-    if (assign.stoneYieldMult > 0) {
-      discipleStonePerMin += (6 + d.realmIndex * 7) * d.potential * assign.stoneYieldMult;
-    }
+    discipleStonePerMin += getDiscipleStoneRatePerMin(d);
     if (d.assignment === 'raid' && d.assignedTerritoryId) {
       territorySquadPowers[d.assignedTerritoryId] =
         (territorySquadPowers[d.assignedTerritoryId] || 0) + ownPower;
@@ -293,7 +311,7 @@ export function computeDisciplePyramid(
     if (d.tier !== 1) continue;
     const assign = DISCIPLE_ASSIGNMENTS[d.assignment] || DISCIPLE_ASSIGNMENTS.tribute;
     const loyaltyMult = 0.7 + (d.loyalty / 100) * 0.3;
-    const ownPower = getDisciplePersonalPower(d.realmIndex, d.potential, d.qi);
+    const ownPower = Math.max(d.power, getDisciplePersonalPower(d.realmIndex, d.potential, d.qi));
     const grandBoost = grandTributePowerByMaster[d.id] || 0;
     const effPower = ownPower + grandBoost;
     const ownQiRate = getDiscipleQiGainPerSec(d, methodDiscipleQiPct, territoryDiscipleQiPct);
@@ -303,13 +321,12 @@ export function computeDisciplePyramid(
     const upPower = Math.round(effPower * assign.tributePowerRatio * loyaltyMult * tributeAmp);
     const upQi = effQiRate * assign.tributeQiRatio * loyaltyMult * tributeAmp;
     tributePowerById[d.id] = upPower;
+    tributeQiById[d.id] = Number(upQi.toFixed(2));
 
     totalUpPower += upPower;
     totalUpQi += upQi;
 
-    if (assign.stoneYieldMult > 0) {
-      discipleStonePerMin += (10 + d.realmIndex * 11) * d.potential * assign.stoneYieldMult;
-    }
+    discipleStonePerMin += getDiscipleStoneRatePerMin(d);
     if (d.assignment === 'raid' && d.assignedTerritoryId) {
       territorySquadPowers[d.assignedTerritoryId] =
         (territorySquadPowers[d.assignedTerritoryId] || 0) + effPower;
@@ -322,6 +339,7 @@ export function computeDisciplePyramid(
   return {
     discipleEffectivePowers: effectivePowers,
     discipleTributePowerById: tributePowerById,
+    discipleTributeQiById: tributeQiById,
     discipleTributePower: Math.round(totalUpPower),
     discipleTributeQiPerSec: Number(totalUpQi.toFixed(1)),
     discipleStonePerMin: Math.round(discipleStonePerMin),

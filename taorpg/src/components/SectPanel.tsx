@@ -1,4 +1,4 @@
-import { Compass, Shield, Swords, Trophy } from 'lucide-react';
+import { Compass, HelpCircle, Shield, Swords, Trophy } from 'lucide-react';
 import {
   DerivedCultivationStats,
   GameState,
@@ -15,6 +15,7 @@ interface SectPanelProps {
   lastTrialResult: LastTrialResult | null;
   onChallengeTrial: (trial: SectTrialOpponent) => LastTrialResult;
   onSeekEncounter: () => void;
+  onOpenHelp: () => void;
 }
 
 export function SectPanel({
@@ -23,7 +24,8 @@ export function SectPanel({
   trials,
   lastTrialResult,
   onChallengeTrial,
-  onSeekEncounter
+  onSeekEncounter,
+  onOpenHelp
 }: SectPanelProps) {
   const selfElement = stats.self.roots[0] || 'wood';
 
@@ -31,7 +33,16 @@ export function SectPanel({
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
       {/* Sect Mountain Banner */}
       <section className="parchment-panel rounded-2xl p-3.5 relative overflow-hidden">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onOpenHelp}
+          className="absolute top-2.5 right-2.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+          title="Sect Trials & Elemental Counters Help"
+          aria-label="Sect Help"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+        </button>
+        <div className="flex items-center gap-3 pr-7">
           <svg width="56" height="56" viewBox="0 0 80 80" className="shrink-0" aria-hidden="true">
             <circle cx="40" cy="40" r="36" fill="#ece7dc" stroke="#1f2421" strokeWidth="1.8" />
             <path d="M12 56 L30 28 L42 44 L54 24 L68 56 Z" fill="#2d332f" opacity="0.88" />

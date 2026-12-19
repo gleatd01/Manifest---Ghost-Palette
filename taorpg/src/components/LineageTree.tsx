@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Sparkles, Users } from 'lucide-react';
+import { ArrowUpRight, Flame, HelpCircle, Sparkles, Users, Zap } from 'lucide-react';
 import { Cultivator, DerivedCultivationStats, Disciple, ResonanceBonus } from '../types/game';
 import { ELEMENTS, getRealmByIndex } from '../data/realms';
 import { CultivatorNode } from './CultivatorNode';
@@ -12,6 +12,9 @@ interface LineageTreeProps {
   onSelectCultivator: (cultivator: Cultivator) => void;
   onOpenNextGeneration: () => void;
   onOpenDisciplesTab: () => void;
+  onOpenHelp: () => void;
+  onGoCultivate: () => void;
+  onOpenBreakthrough: () => void;
 }
 
 interface TreeEdge {
@@ -32,7 +35,10 @@ export function LineageTree({
   stats,
   onSelectCultivator,
   onOpenNextGeneration,
-  onOpenDisciplesTab
+  onOpenDisciplesTab,
+  onOpenHelp,
+  onGoCultivate,
+  onOpenBreakthrough
 }: LineageTreeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const nodeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -224,24 +230,58 @@ export function LineageTree({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenNextGeneration}
-          disabled={!stats.canFoundNextGeneration}
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition-all ${
-            stats.canFoundNextGeneration
-              ? 'bg-gradient-to-r from-imperial-500 to-imperial-600 text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-95'
-              : 'bg-parchment-300 text-ink-400 border border-ink-700/15 cursor-not-allowed'
-          }`}
-          title={
-            stats.canFoundNextGeneration
-              ? 'Enshrine current cultivator and found the next generation'
-              : 'Reach Foundation Establishment or near end of lifespan to found next generation'
-          }
-        >
-          <Users className="h-3 w-3" />
-          <span>{stats.canFoundNextGeneration ? 'Next Gen' : 'Foundation+'}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {stats.canBreakthrough ? (
+            <button
+              type="button"
+              onClick={onOpenBreakthrough}
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gradient-to-r from-imperial-500 to-cinnabar-500 px-2 py-1 text-[9.5px] font-bold text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-95"
+              title="Open Breakthrough Ritual"
+            >
+              <Flame className="h-3 w-3" />
+              <span>Break Through</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onGoCultivate}
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-jade-500/40 bg-jade-100/85 px-2 py-1 text-[9.5px] font-bold text-jade-700 hover:bg-jade-100 active:scale-95"
+              title="Open Cultivate tab to meditate and advance"
+            >
+              <Zap className="h-3 w-3" />
+              <span>Cultivate</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenNextGeneration}
+            disabled={!stats.canFoundNextGeneration}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-bold transition-all ${
+              stats.canFoundNextGeneration
+                ? 'bg-gradient-to-r from-imperial-500 to-imperial-600 text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-95'
+                : 'bg-parchment-300 text-ink-400 border border-ink-700/15 cursor-not-allowed'
+            }`}
+            title={
+              stats.canFoundNextGeneration
+                ? 'Enshrine current cultivator and found the next generation'
+                : 'Reach Foundation Establishment or near end of lifespan to found next generation'
+            }
+          >
+            <Users className="h-3 w-3" />
+            <span>{stats.canFoundNextGeneration ? 'Next Gen' : 'Fndn+'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+            title="Lineage Help"
+            aria-label="Lineage Help"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Scrollable/pannable tree canvas */}

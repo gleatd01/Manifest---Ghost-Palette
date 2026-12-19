@@ -49,7 +49,8 @@ import {
   getDisciplePersonalPower,
   getDiscipleQiGainPerSec,
   getDiscipleQiRequired,
-  getDiscipleRecruitCost
+  getDiscipleRecruitCost,
+  getDiscipleStoneRatePerMin
 } from '../data/disciples';
 
 const MAX_OFFLINE_SECONDS = 8 * 3600;
@@ -57,6 +58,15 @@ const AUTO_EVENT_INTERVAL_MS = 55 * 1000;
 
 export function getSaveKey(userId: string | number): string {
   return `taorpg_lineage_save_v1_${String(userId)}`;
+}
+
+export function computeNextSelfCultivationPower(
+  currentPower: number,
+  realmPowerBase: number,
+  totalQiEarned: number
+): number {
+  const baseline = Math.round(realmPowerBase + Math.log10(Math.max(10, totalQiEarned)) * 38);
+  return Math.max(currentPower, baseline);
 }
 
 function makeId(prefix: string): string {
@@ -308,10 +318,12 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     methodQiBonusPct: methodEval.qiBonusPct,
     methodPowerBonusPct: methodEval.powerBonusPct,
     methodBreakthroughBonus: methodEval.breakthroughBonus,
+    methodDiscipleQiPct: methodEval.discipleQiPct,
     discipleCap,
     grandDiscipleCapPerElder,
     discipleEffectivePowers: pyramid.discipleEffectivePowers,
     discipleTributePowerById: pyramid.discipleTributePowerById,
+    discipleTributeQiById: pyramid.discipleTributeQiById,
     discipleTributePower: pyramid.discipleTributePower,
     discipleTributeQiPerSec: pyramid.discipleTributeQiPerSec,
     discipleStonePerMin: pyramid.discipleStonePerMin,
@@ -364,7 +376,7 @@ function loadStateForUser(userId: string | number): { state: GameState; offlineG
             return {
               ...d,
               qi: nextQi,
-              power: getDisciplePersonalPower(d.realmIndex, d.potential, nextQi)
+              power: Math.max(d.power, getDisciplePersonalPower(d.realmIndex, d.potential, nextQi))
             };
           });
           const updated: GameState = {
@@ -484,8 +496,10 @@ export function useGameState(userId: string | number) {
           return {
             ...c,
             age: nextAge,
-            cultivationPower: Math.round(
-              s.realm.powerBase + Math.log10(Math.max(10, prev.totalQiEarned + qiGain)) * 38
+            cultivationPower: computeNextSelfCultivationPower(
+              c.cultivationPower,
+              s.realm.powerBase,
+              prev.totalQiEarned + qiGain
             )
           };
         });
@@ -514,7 +528,7 @@ export function useGameState(userId: string | number) {
             ...d,
             qi: nextQi,
             realmIndex: nextRealm,
-            power: getDisciplePersonalPower(nextRealm, d.potential, nextQi)
+            power: Math.max(d.power, getDisciplePersonalPower(nextRealm, d.potential, nextQi))
           };
         });
 
@@ -726,12 +740,17 @@ export function useGameState(userId: string | number) {
       const s = computeCultivationStats(curr);
 
       if (curr.unlockedMethodIds.includes(methodId)) {
+        if (curr.activeMethodId === methodId) return;
+        const afterStats = computeCultivationStats({ ...curr, activeMethodId: methodId });
+        const delta = afterStats.combatPower - s.combatPower;
         setState((prev) => ({
           ...prev,
           activeMethodId: methodId,
           chronicle: appendChronicle(prev, `Switched cultivation manual to ${method.name}.`, 'normal')
         }));
-        pushToast(`Equipped ${method.name}`, 'jade');
+        const deltaSuffix =
+          delta !== 0 ? ` (Power ${delta > 0 ? '+' : ''}${delta.toLocaleString()})` : '';
+        pushToast(`Equipped ${method.name}${deltaSuffix}`, delta < 0 ? 'gold' : 'jade');
         return;
       }
 
@@ -853,26 +872,70 @@ export function useGameState(userId: string | number) {
 
   const setDiscipleAssignment = useCallback(
     (discipleId: string, assignment: DiscipleAssignment, territoryId?: string) => {
-      setState((prev) => {
-        const firstOpenTerr =
-          prev.territories.find((t) => !t.conquered)?.id || prev.territories[0]?.id;
-        return {
-          ...prev,
-          disciples: prev.disciples.map((d) => {
-            if (d.id !== discipleId) return d;
-            if (assignment === 'raid') {
-              return {
+      const curr = stateRef.current;
+      const target = curr.disciples.find((d) => d.id === discipleId);
+      if (!target) return;
+
+      const firstOpenTerr =
+        curr.territories.find((t) => !t.conquered)?.id || curr.territories[0]?.id;
+      const nextTerritoryId =
+        assignment === 'raid' ? territoryId || target.assignedTerritoryId || firstOpenTerr : undefined;
+
+      if (target.assignment === assignment && target.assignedTerritoryId === nextTerritoryId) {
+        return;
+      }
+
+      const updatedTarget = {
+        ...target,
+        assignment,
+        assignedTerritoryId: nextTerritoryId
+      };
+      const nextDisciples = curr.disciples.map((d) => (d.id === discipleId ? updatedTarget : d));
+      const beforeStats = computeCultivationStats(curr);
+      const afterStats = computeCultivationStats({ ...curr, disciples: nextDisciples });
+      const powerDelta = afterStats.combatPower - beforeStats.combatPower;
+
+      setState((prev) => ({
+        ...prev,
+        disciples: prev.disciples.map((d) =>
+          d.id === discipleId
+            ? {
                 ...d,
                 assignment,
-                assignedTerritoryId: territoryId || d.assignedTerritoryId || firstOpenTerr
-              };
-            }
-            return { ...d, assignment, assignedTerritoryId: undefined };
-          })
-        };
-      });
+                assignedTerritoryId: nextTerritoryId
+              }
+            : d
+        )
+      }));
+
+      let actionNote = '';
+      if (assignment === 'tribute') {
+        actionNote = 'Tribute (55% Power ↑)';
+      } else if (assignment === 'cultivate') {
+        actionNote = 'Cultivate (1.8× Qi growth)';
+      } else if (assignment === 'mine') {
+        const stoneRate = Math.round(getDiscipleStoneRatePerMin(updatedTarget));
+        actionNote = `Mine (+${stoneRate} Stones/m)`;
+      } else {
+        const terrName =
+          curr.territories.find((t) => t.id === nextTerritoryId)?.name || 'RTS Peak';
+        actionNote = `Raid ${terrName}`;
+      }
+
+      const deltaText =
+        powerDelta > 0
+          ? `Power +${powerDelta.toLocaleString()}`
+          : powerDelta < 0
+            ? `Power ${powerDelta.toLocaleString()}${
+                target.assignment === 'tribute' && assignment !== 'tribute'
+                  ? ' (off Tribute aura)'
+                  : ''
+              }`
+            : 'Power steady';
+
+      pushToast(`${target.name} → ${actionNote} • ${deltaText}`, powerDelta < 0 ? 'gold' : 'jade');
     },
-    []
+    [pushToast]
   );
 
   const promoteDisciple = useCallback(
@@ -899,7 +962,10 @@ export function useGameState(userId: string | number) {
                 ...d,
                 qi: Math.max(0, d.qi - req),
                 realmIndex: nextRealmIdx,
-                power: getDisciplePersonalPower(nextRealmIdx, d.potential, Math.max(0, d.qi - req))
+                power: Math.max(
+                  d.power,
+                  getDisciplePersonalPower(nextRealmIdx, d.potential, Math.max(0, d.qi - req))
+                )
               }
             : d
         ),

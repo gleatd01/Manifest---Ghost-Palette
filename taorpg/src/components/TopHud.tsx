@@ -1,4 +1,14 @@
-import { ArrowLeft, Coins, Hourglass, Settings, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import {
+  ArrowLeft,
+  Coins,
+  Flame,
+  HelpCircle,
+  Hourglass,
+  Settings,
+  Sparkles,
+  Swords,
+  TrendingUp
+} from 'lucide-react';
 import { DerivedCultivationStats, GameState, ManifestUser } from '../types/game';
 
 interface TopHudProps {
@@ -6,6 +16,10 @@ interface TopHudProps {
   stats: DerivedCultivationStats;
   user: ManifestUser;
   onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  onOpenBreakthrough: () => void;
+  onGoCultivate: () => void;
+  onOpenNextGeneration: () => void;
 }
 
 function formatNum(value: number): string {
@@ -14,7 +28,16 @@ function formatNum(value: number): string {
   return Math.floor(value).toLocaleString();
 }
 
-export function TopHud({ state, stats, user, onOpenSettings }: TopHudProps) {
+export function TopHud({
+  state,
+  stats,
+  user,
+  onOpenSettings,
+  onOpenHelp,
+  onOpenBreakthrough,
+  onGoCultivate,
+  onOpenNextGeneration
+}: TopHudProps) {
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
   const agePct = Math.min(100, (stats.self.age / Math.max(1, stats.self.maxLifespan)) * 100);
 
@@ -46,6 +69,15 @@ export function TopHud({ state, stats, user, onOpenSettings }: TopHudProps) {
           <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[9.5px] font-semibold text-parchment-100">
             {stats.sectRank.name}
           </span>
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+            title="Open Dao Guide & Help for this page"
+            aria-label="Open Help"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -119,23 +151,54 @@ export function TopHud({ state, stats, user, onOpenSettings }: TopHudProps) {
         </div>
       </div>
 
-      {/* Slim Qi progress track */}
-      <div className="mt-1.5 flex items-center gap-2">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-parchment-300 border border-ink-700/15">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${qiPct}%`,
-              background:
-                qiPct >= 100
-                  ? 'linear-gradient(90deg, #1f7a5c, #d6a442)'
-                  : 'linear-gradient(90deg, #2da079, #1f7a5c)'
-            }}
-          />
-        </div>
-        <span className="shrink-0 text-[9px] font-bold text-ink-500">
-          {Math.round(qiPct)}%
-        </span>
+      {/* Interactive Advancement Bar */}
+      <div className="mt-1.5">
+        {stats.lifespanExhausted ? (
+          <button
+            type="button"
+            onClick={onOpenNextGeneration}
+            className="w-full flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-cinnabar-600 to-cinnabar-500 py-1 px-2.5 text-[9.5px] font-bold text-parchment-50 shadow-sm hover:brightness-105 active:scale-[0.99]"
+          >
+            <Hourglass className="h-3 w-3 shrink-0" />
+            <span className="truncate">Lifespan Ended — Tap to Found Next Generation</span>
+          </button>
+        ) : stats.canBreakthrough && stats.nextRealm ? (
+          <button
+            type="button"
+            onClick={onOpenBreakthrough}
+            className="w-full flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-imperial-500 to-cinnabar-500 py-1 px-2.5 text-[9.5px] font-bold text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-[0.99] animate-pulse"
+          >
+            <Flame className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              Break Through Ready → {stats.nextRealm.shortTag} (Tap!)
+            </span>
+          </button>
+        ) : stats.nextRealm ? (
+          <button
+            type="button"
+            onClick={onGoCultivate}
+            className="w-full flex items-center gap-2 rounded-full bg-parchment-200/70 px-1.5 py-0.5 hover:bg-parchment-300/80 transition-colors"
+            title="Tap to open Cultivate tab and advance your Main Character"
+          >
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-parchment-300 border border-ink-700/15">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${qiPct}%`,
+                  background: 'linear-gradient(90deg, #2da079, #1f7a5c)'
+                }}
+              />
+            </div>
+            <span className="shrink-0 text-[9px] font-bold text-jade-700">
+              Advance → {stats.nextRealm.shortTag} • {Math.round(qiPct)}%
+            </span>
+          </button>
+        ) : (
+          <div className="flex items-center justify-center gap-1 rounded-full bg-imperial-100/85 border border-imperial-400/50 py-0.5 text-[9px] font-bold text-imperial-600">
+            <Sparkles className="h-2.5 w-2.5" />
+            <span>Celestial Sovereign • Max Realm</span>
+          </div>
+        )}
       </div>
     </header>
   );

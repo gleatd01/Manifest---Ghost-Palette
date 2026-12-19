@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Coins,
   Flag,
+  HelpCircle,
   Pickaxe,
   Plus,
   Swords,
@@ -20,8 +21,10 @@ import {
 import { ELEMENTS, getRealmByIndex } from '../data/realms';
 import {
   DISCIPLE_ASSIGNMENTS,
+  getDiscipleQiGainPerSec,
   getDiscipleQiRequired,
-  getDiscipleRecruitCost
+  getDiscipleRecruitCost,
+  getDiscipleStoneRatePerMin
 } from '../data/disciples';
 import { CultivatorPortrait } from './CultivatorPortrait';
 
@@ -32,6 +35,8 @@ interface DisciplesPanelProps {
   onSetAssignment: (discipleId: string, assignment: DiscipleAssignment, territoryId?: string) => void;
   onPromoteDisciple: (discipleId: string) => void;
   onDismissDisciple: (discipleId: string) => void;
+  onOpenHelp: () => void;
+  onGoCultivate: () => void;
 }
 
 type SubTab = 'pyramid' | 'territories';
@@ -44,10 +49,13 @@ export function DisciplesPanel({
   onRecruitDisciple,
   onSetAssignment,
   onPromoteDisciple,
-  onDismissDisciple
+  onDismissDisciple,
+  onOpenHelp,
+  onGoCultivate
 }: DisciplesPanelProps) {
   const [subTab, setSubTab] = useState<SubTab>('pyramid');
   const [expandedMasters, setExpandedMasters] = useState<Record<string, boolean>>({});
+  const [showActionGuide, setShowActionGuide] = useState(true);
 
   const directDisciples = state.disciples.filter((d) => d.tier === 1);
   const grandDisciples = state.disciples.filter((d) => d.tier === 2);
@@ -59,35 +67,74 @@ export function DisciplesPanel({
     setExpandedMasters((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const renderAssignmentButtons = (disc: Disciple) => (
-    <div className="mt-2 grid grid-cols-4 gap-1">
-      {ASSIGN_ORDER.map((asgnId) => {
-        const meta = DISCIPLE_ASSIGNMENTS[asgnId];
-        const active = disc.assignment === asgnId;
-        return (
-          <button
-            key={asgnId}
-            type="button"
-            onClick={() => onSetAssignment(disc.id, asgnId)}
-            title={meta.hint}
-            className={`rounded-lg py-1 text-[9.5px] font-bold border transition-all ${
-              active
-                ? asgnId === 'tribute'
-                  ? 'border-imperial-500 bg-imperial-100 text-imperial-600'
-                  : asgnId === 'raid'
-                    ? 'border-cinnabar-500 bg-cinnabar-100 text-cinnabar-600'
-                    : asgnId === 'mine'
-                      ? 'border-amber-500 bg-amber-100 text-amber-900'
-                      : 'border-jade-500 bg-jade-100 text-jade-700'
-                : 'border-ink-700/15 bg-parchment-200/70 text-ink-600 hover:bg-parchment-300'
-            }`}
-          >
-            {meta.shortLabel}
-          </button>
-        );
-      })}
-    </div>
-  );
+  const renderAssignmentButtons = (disc: Disciple) => {
+    const tribPower = stats.discipleTributePowerById[disc.id] || 0;
+    const tribQi = stats.discipleTributeQiById[disc.id] || 0;
+    const qiRate = getDiscipleQiGainPerSec(
+      disc,
+      stats.methodDiscipleQiPct,
+      stats.territoryDiscipleQiPct
+    );
+    const stoneRate = Math.round(getDiscipleStoneRatePerMin(disc));
+    const terr = disc.assignedTerritoryId
+      ? state.territories.find((t) => t.id === disc.assignedTerritoryId)
+      : undefined;
+
+    let activeCaption = '';
+    if (disc.assignment === 'tribute') {
+      activeCaption = `Channeling max Tribute: ↑ +${tribPower.toLocaleString()} Pwr (55%) • ↑ +${tribQi.toFixed(1)}/s Qi • +${disc.tier === 1 ? '2.5' : '1.25'}% BT`;
+    } else if (disc.assignment === 'cultivate') {
+      activeCaption = `Cultivating +${qiRate.toFixed(1)}/s (1.8× speed) • ↑ +${tribPower.toLocaleString()} Pwr (25%) • ↑ +${tribQi.toFixed(1)}/s Qi`;
+    } else if (disc.assignment === 'mine') {
+      activeCaption = `Mining +${stoneRate} Stones/min • ↑ +${tribPower.toLocaleString()} Pwr (25%)`;
+    } else {
+      activeCaption = `Sieging ${terr ? `${terr.name} (${Math.round(terr.progress)}%)` : 'RTS Peak'} • ↑ +${tribPower.toLocaleString()} Pwr (25%)`;
+    }
+
+    const captionTone =
+      disc.assignment === 'tribute'
+        ? 'bg-imperial-100/55 text-imperial-700 border-imperial-500/30'
+        : disc.assignment === 'raid'
+          ? 'bg-cinnabar-100/50 text-cinnabar-700 border-cinnabar-500/25'
+          : disc.assignment === 'mine'
+            ? 'bg-amber-100/55 text-amber-900 border-amber-500/25'
+            : 'bg-jade-100/55 text-jade-700 border-jade-500/25';
+
+    return (
+      <>
+        <div className="mt-2 grid grid-cols-4 gap-1">
+          {ASSIGN_ORDER.map((asgnId) => {
+            const meta = DISCIPLE_ASSIGNMENTS[asgnId];
+            const active = disc.assignment === asgnId;
+            return (
+              <button
+                key={asgnId}
+                type="button"
+                onClick={() => onSetAssignment(disc.id, asgnId)}
+                title={meta.hint}
+                className={`rounded-lg py-1 text-[9.5px] font-bold border transition-all ${
+                  active
+                    ? asgnId === 'tribute'
+                      ? 'border-imperial-500 bg-imperial-100 text-imperial-600'
+                      : asgnId === 'raid'
+                        ? 'border-cinnabar-500 bg-cinnabar-100 text-cinnabar-600'
+                        : asgnId === 'mine'
+                          ? 'border-amber-500 bg-amber-100 text-amber-900'
+                          : 'border-jade-500 bg-jade-100 text-jade-700'
+                    : 'border-ink-700/15 bg-parchment-200/70 text-ink-600 hover:bg-parchment-300'
+                }`}
+              >
+                {meta.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+        <p className={`mt-1.5 rounded-lg border px-2 py-1 text-[9px] font-semibold leading-snug ${captionTone}`}>
+          {activeCaption}
+        </p>
+      </>
+    );
+  };
 
   return (
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
@@ -103,23 +150,34 @@ export function DisciplesPanel({
               Disciples Feed Upward
             </h2>
           </div>
-          <button
-            type="button"
-            disabled={!canRecruitT1}
-            onClick={() => onRecruitDisciple('self', 1)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-[10.5px] font-bold transition-all ${
-              canRecruitT1
-                ? 'bg-gradient-to-r from-jade-500 to-jade-600 text-parchment-50 shadow-sm hover:brightness-105 active:scale-95'
-                : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>
-              {directDisciples.length >= stats.discipleCap
-                ? 'Cap Full'
-                : `Recruit (${recruitCostT1})`}
-            </span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
+              title="Disciple Actions & RTS Pyramid Help"
+              aria-label="Disciples Help"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!canRecruitT1}
+              onClick={() => onRecruitDisciple('self', 1)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-[10.5px] font-bold transition-all ${
+                canRecruitT1
+                  ? 'bg-gradient-to-r from-jade-500 to-jade-600 text-parchment-50 shadow-sm hover:brightness-105 active:scale-95'
+                  : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>
+                {directDisciples.length >= stats.discipleCap
+                  ? 'Cap Full'
+                  : `Recruit (${recruitCostT1})`}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[10px]">
@@ -184,6 +242,39 @@ export function DisciplesPanel({
           RTS Peaks ({conqueredCount}/{state.territories.length})
         </button>
       </div>
+
+      {subTab === 'pyramid' && (
+        <section className="rounded-xl border border-ink-700/15 bg-parchment-50/90 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-600">
+              Disciple Action Guide
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowActionGuide((prev) => !prev)}
+              className="rounded-full border border-ink-700/15 bg-parchment-200 px-2 py-0.5 text-[9px] font-bold text-ink-600 hover:bg-parchment-300"
+            >
+              {showActionGuide ? 'Hide' : 'Actions?'}
+            </button>
+          </div>
+          {showActionGuide && (
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[9px] leading-snug">
+              <div className="rounded-lg border border-imperial-500/40 bg-imperial-100/65 px-2 py-1 text-ink-800">
+                <strong className="text-imperial-700">Tribute:</strong> 55% Pwr↑ / 50% Qi↑ / +BT aid
+              </div>
+              <div className="rounded-lg border border-jade-500/35 bg-jade-100/60 px-2 py-1 text-ink-800">
+                <strong className="text-jade-700">Cultivate:</strong> 1.8× growth / 25% Pwr↑
+              </div>
+              <div className="rounded-lg border border-amber-500/35 bg-amber-100/65 px-2 py-1 text-ink-800">
+                <strong className="text-amber-900">Mine:</strong> Spirit Stones/m / 25% Pwr↑
+              </div>
+              <div className="rounded-lg border border-cinnabar-500/35 bg-cinnabar-100/60 px-2 py-1 text-ink-800">
+                <strong className="text-cinnabar-700">Raid:</strong> Siege RTS Peaks / 25% Pwr↑
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {subTab === 'pyramid' ? (
         directDisciples.length === 0 ? (
@@ -267,6 +358,15 @@ export function DisciplesPanel({
                             className="shrink-0 rounded bg-imperial-500 px-1.5 py-px text-[8.5px] font-bold text-parchment-50 hover:bg-imperial-600"
                           >
                             Advance!
+                          </button>
+                        ) : disc.qi >= qiReq && disc.realmIndex >= stats.self.realmIndex ? (
+                          <button
+                            type="button"
+                            onClick={onGoCultivate}
+                            className="shrink-0 rounded bg-cinnabar-600 px-1.5 py-px text-[8.5px] font-bold text-parchment-50 hover:bg-cinnabar-500"
+                            title="Advance your Main Character on Cultivate tab so this disciple can break through"
+                          >
+                            Master Cap ↑
                           </button>
                         ) : (
                           <span className="shrink-0 text-[8.5px] font-semibold text-ink-500">

@@ -1,0 +1,330 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  Coins,
+  Flame,
+  HelpCircle,
+  Pickaxe,
+  Shield,
+  Sparkles,
+  Swords,
+  Users,
+  X,
+  Zap
+} from 'lucide-react';
+import { NavTab } from '../types/game';
+import { DISCIPLE_ASSIGNMENTS } from '../data/disciples';
+
+interface HelpModalProps {
+  open: boolean;
+  initialTopic: NavTab;
+  currentTab: NavTab;
+  onClose: () => void;
+  onNavigateTab: (tab: NavTab) => void;
+}
+
+const TOPICS: { id: NavTab; label: string }[] = [
+  { id: 'lineage', label: 'Lineage' },
+  { id: 'cultivate', label: 'Cultivate' },
+  { id: 'disciples', label: 'Disciples' },
+  { id: 'sect', label: 'Sect' },
+  { id: 'codex', label: 'Codex' }
+];
+
+export function HelpModal({
+  open,
+  initialTopic,
+  currentTab,
+  onClose,
+  onNavigateTab
+}: HelpModalProps) {
+  const [topic, setTopic] = useState<NavTab>(initialTopic);
+
+  useEffect(() => {
+    if (open) {
+      setTopic(initialTopic);
+    }
+  }, [open, initialTopic]);
+
+  if (!open) return null;
+
+  const activeTopicLabel = TOPICS.find((t) => t.id === topic)?.label || topic;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-900/50 backdrop-blur-[2px] p-2 sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        className="animate-slide-up parchment-panel ink-brush-border flex max-h-[88dvh] w-full max-w-[440px] flex-col rounded-2xl p-4 text-ink-900"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Dao Guide & Help"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-2 border-b border-ink-700/15 pb-2.5 shrink-0">
+          <div>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-jade-600">
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Dao Guide &amp; Help</span>
+            </div>
+            <h2 className="font-serif text-lg font-bold text-ink-900">
+              {activeTopicLabel} Scroll
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full border border-ink-700/20 bg-parchment-200 p-1 text-ink-700 hover:bg-parchment-300"
+            aria-label="Close help"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Topic Switcher */}
+        <div className="mt-2.5 grid grid-cols-5 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1 shrink-0">
+          {TOPICS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTopic(t.id)}
+              className={`rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
+                topic === t.id
+                  ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
+                  : 'text-ink-500 hover:text-ink-900'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="scroll-paper mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 text-[11px] leading-relaxed text-ink-700">
+          {topic === 'cultivate' && (
+            <>
+              <section className="rounded-xl border border-jade-500/35 bg-jade-100/40 p-2.5">
+                <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-jade-800">
+                  <Flame className="h-3.5 w-3.5 text-cinnabar-500" />
+                  <span>How to Advance Your Main Character (“Self”)</span>
+                </h3>
+                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-ink-800">
+                  <li>
+                    <strong>Gather Qi:</strong> Qi fills automatically every second (and offline!). Tap{' '}
+                    <strong>Meditate / Gather Qi</strong> on the Cultivate tab for active Qi bursts and extra Cultivation Power.
+                  </li>
+                  <li>
+                    <strong>Reach 100% Qi &amp; Break Through:</strong> Once the Qi bar is full, tap the glowing{' '}
+                    <strong>Break Through Ready!</strong> bar at the top of <em>any</em> screen or open{' '}
+                    <strong>Breakthrough Ritual</strong> on the Cultivate tab.
+                  </li>
+                  <li>
+                    <strong>Pick a Tribulation Stance:</strong> Choose <strong>Guarded</strong> (+10% odds, costs Stones),{' '}
+                    <strong>Balanced</strong> (free), or <strong>Heaven-Defying</strong> (-10% odds, +25% bonus Power &amp; 2× Stones).
+                    Failed attempts still keep <strong>45–75% Qi</strong> and grant permanent <strong>+6–10% Insight</strong>.
+                  </li>
+                  <li>
+                    <strong>Upgrade Methods &amp; Pills:</strong> Unlock/advance <strong>Cultivation Methods</strong> and drink{' '}
+                    <strong>Alchemy Pills</strong> below to multiply Qi speed, Power, and breakthrough odds.
+                  </li>
+                </ol>
+              </section>
+
+              <section className="rounded-xl border border-cinnabar-500/30 bg-parchment-50/95 p-2.5">
+                <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                  <Swords className="h-3.5 w-3.5 text-cinnabar-500" />
+                  <span>Combat Power Formula &amp; Why Power Changes</span>
+                </h3>
+                <p className="mt-1 text-ink-700">
+                  <strong>Total Power</strong> = (<em>Realm Base + Cultivation Power</em>) × (<em>Method + Physiques + Sect Rank + RTS Peaks + Resonance</em>) + <strong>Upward Disciple Tribute</strong>.
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                  <li>
+                    <strong>Fixed bug:</strong> Previously, the background tick reset your bonus Power from Meditating, Sect Trials, and Breakthroughs. Your Cultivation Power now <strong>never drops</strong> during passive ticks.
+                  </li>
+                  <li>
+                    <strong>Switching a disciple off Tribute:</strong> Disciples on <strong>Tribute</strong> channel <strong>55%</strong> of their Power upward; switching them to Cultivate, Mine, or Raid lowers that temporary Tribute Aura to <strong>25%</strong> (switch back to Tribute anytime before a trial!).
+                  </li>
+                  <li>
+                    <strong>Switching Manuals / New Generation:</strong> Equipping a weaker Method changes its bonus immediately. Founding a Next Generation starts the heir at Realm 0 while keeping Disciples, Methods, RTS Peaks &amp; adding permanent Ancestral Qi.
+                  </li>
+                </ul>
+              </section>
+            </>
+          )}
+
+          {topic === 'disciples' && (
+            <>
+              <section className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2.5">
+                <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                  <ArrowUpRight className="h-3.5 w-3.5 text-imperial-600" />
+                  <span>What Every Disciple Action Does</span>
+                </h3>
+                <p className="mt-0.5 text-[10.5px] text-ink-600">
+                  Every disciple always feeds at least <strong>25%</strong> of their Power upward into their master. Choose an action per disciple:
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  <div className="rounded-lg border border-imperial-500/50 bg-imperial-100/75 p-2">
+                    <div className="flex items-center gap-1.5 font-bold text-imperial-700">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Tribute — Max Power &amp; Qi Channel</span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] text-ink-800">{DISCIPLE_ASSIGNMENTS.tribute.summary}.</p>
+                    <p className="text-[9.5px] text-ink-600">Best for: {DISCIPLE_ASSIGNMENTS.tribute.bestFor}.</p>
+                  </div>
+
+                  <div className="rounded-lg border border-jade-500/45 bg-jade-100/65 p-2">
+                    <div className="flex items-center gap-1.5 font-bold text-jade-700">
+                      <Zap className="h-3.5 w-3.5" />
+                      <span>Cultivate — Fast Personal Growth</span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] text-ink-800">{DISCIPLE_ASSIGNMENTS.cultivate.summary}.</p>
+                    <p className="text-[9.5px] text-ink-600">Best for: {DISCIPLE_ASSIGNMENTS.cultivate.bestFor}.</p>
+                  </div>
+
+                  <div className="rounded-lg border border-amber-500/45 bg-amber-100/70 p-2">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>Mine — Spirit Stone Income</span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] text-ink-800">{DISCIPLE_ASSIGNMENTS.mine.summary}.</p>
+                    <p className="text-[9.5px] text-ink-600">Best for: {DISCIPLE_ASSIGNMENTS.mine.bestFor}.</p>
+                  </div>
+
+                  <div className="rounded-lg border border-cinnabar-500/45 bg-cinnabar-100/65 p-2">
+                    <div className="flex items-center gap-1.5 font-bold text-cinnabar-700">
+                      <Pickaxe className="h-3.5 w-3.5" />
+                      <span>Raid — Conquer RTS Spirit Peaks</span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] text-ink-800">{DISCIPLE_ASSIGNMENTS.raid.summary}.</p>
+                    <p className="text-[9.5px] text-ink-600">
+                      Best for: {DISCIPLE_ASSIGNMENTS.raid.bestFor}. Raiders auto-return to Tribute once a peak is conquered!
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-2.5">
+                <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                  <Users className="h-3.5 w-3.5 text-jade-600" />
+                  <span>Upward Pyramid &amp; Master Realm Cap</span>
+                </h3>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-ink-700">
+                  <li>
+                    <strong>Two-Tier Pyramid:</strong> Once a Direct Disciple reaches <strong>Qi Refining I</strong>, they can recruit up to 2 <strong>Grand-Disciples</strong> who feed Power &amp; Qi upward into them — multiplying what flows into <em>you</em>.
+                  </li>
+                  <li>
+                    <strong>Master Cap ↑:</strong> Disciples cannot surpass your Main Character&apos;s realm. When you see <strong>Master Cap ↑</strong>, break through on Self first to unlock their next realm.
+                  </li>
+                  <li>
+                    <strong>Auto-Advance:</strong> Toggle automatic disciple breakthroughs in <strong>⚙️ Settings</strong>.
+                  </li>
+                </ul>
+              </section>
+            </>
+          )}
+
+          {topic === 'lineage' && (
+            <>
+              <section className="rounded-xl border border-jade-500/30 bg-parchment-50/95 p-2.5">
+                <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                  <Sparkles className="h-3.5 w-3.5 text-imperial-500" />
+                  <span>Reading Your Lineage Tree</span>
+                </h3>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-ink-700">
+                  <li>
+                    <strong>Flow ↓ (Ancestors → Self):</strong> Ancestors above you pass down permanent Qi multipliers and breakthrough blessings.
+                  </li>
+                  <li>
+                    <strong>Flow ↑ (Disciples → Self):</strong> Direct disciples beneath you channel golden Tribute Power &amp; Qi upward into you.
+                  </li>
+                  <li>
+                    <strong>Wu Xing Links:</strong> Matching generating elements across generations (<strong>Water → Wood → Fire → Earth → Metal</strong>) spark glowing +14–18% Resonance bonuses.
+                  </li>
+                  <li>
+                    <strong>Tap any Cultivator:</strong> Open their detail drawer to inspect roots, physiques, and legacy bonuses. Tap <strong>Self</strong> (or the <strong>Cultivate</strong> / <strong>Break Through</strong> button above the tree) to advance!
+                  </li>
+                </ul>
+              </section>
+
+              <section className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2.5">
+                <h3 className="font-serif text-[12.5px] font-bold text-ink-900">
+                  Founding Next Generation (Prestige)
+                </h3>
+                <p className="mt-1 text-ink-700">
+                  Unlocks at <strong>Foundation Establishment I</strong> or when nearing your lifespan limit. Choose a Dao Companion to bear an heir with mixed Spirit Roots, possible mutated Physiques, and permanent ancestral Qi. Your <strong>Disciples, Cultivation Methods, and RTS Peaks stay loyal</strong> to the new heir.
+                </p>
+              </section>
+            </>
+          )}
+
+          {topic === 'sect' && (
+            <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-2.5">
+              <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                <Shield className="h-3.5 w-3.5 text-ink-800" />
+                <span>Sect Trials &amp; Random Encounters</span>
+              </h3>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                <li>
+                  <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top Disciple → Elder</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
+                </li>
+                <li>
+                  <strong>Elemental Advantage (+20%):</strong> Wood overcomes Earth, Earth overcomes Water, Water overcomes Fire, Fire overcomes Metal, Metal overcomes Wood.
+                </li>
+                <li>
+                  <strong>Need more Power?</strong> Temporarily set your disciples to <strong>Tribute</strong> (55% Power ↑), equip your strongest Cultivation Method, or advance Self&apos;s realm!
+                </li>
+                <li>
+                  <strong>Roam Mountain Peaks:</strong> Triggers an instant cultivation event with choices for Qi, Stones, lifespan, or rare Physiques.
+                </li>
+              </ul>
+            </section>
+          )}
+
+          {topic === 'codex' && (
+            <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-2.5">
+              <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                <BookOpen className="h-3.5 w-3.5 text-jade-600" />
+                <span>Physiques, Realms &amp; Save Scrolls</span>
+              </h3>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                <li>
+                  <strong>Physiques:</strong> Discover and mutate rare bloodlines across generations or through random events for massive Qi, Power, Breakthrough, and Lifespan boosts.
+                </li>
+                <li>
+                  <strong>Realms &amp; Cycle:</strong> View all <strong>16 Cultivation Realms</strong> (up to Celestial Sovereign) and the Wu Xing generating/overcoming star chart.
+                </li>
+                <li>
+                  <strong>Save Scroll &amp; Offline App:</strong> Auto-saves continuously in browser storage. Export/import JSON backups here or inside <strong>⚙️ Settings</strong>, where you can also install TaoRPG as an offline Home Screen app (PWA).
+                </li>
+              </ul>
+            </section>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="mt-3 flex items-center justify-end gap-2 border-t border-ink-700/15 pt-2.5 shrink-0">
+          {topic !== currentTab && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab(topic)}
+              className="rounded-xl border border-jade-500/45 bg-jade-100/80 px-3 py-1.5 text-[11px] font-bold text-jade-700 hover:bg-jade-100"
+            >
+              Jump to {activeTopicLabel}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-ink-900 px-4 py-1.5 text-[11px] font-bold text-parchment-100 hover:bg-ink-700"
+          >
+            Got It
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
