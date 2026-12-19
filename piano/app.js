@@ -1,5 +1,5 @@
 import { PIANO_KEYS, ALL_PIANO_KEYS, KEY_MAP, SECTIONS, SONG_META } from './song-data.js';
-import { PianoAudioEngine } from './audio-engine.js';
+import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
 
 const audio = new PianoAudioEngine();
 
@@ -131,6 +131,9 @@ const micStatusText = document.getElementById('micStatusText');
 const micMeterFill = document.getElementById('micMeterFill');
 const micGainSelect = document.getElementById('micGainSelect');
 const timingMarginSelect = document.getElementById('timingMarginSelect');
+const audioModeSelect = document.getElementById('audioModeSelect');
+const calibrateNoiseBtn = document.getElementById('calibrateNoiseBtn');
+let lastFilterStatusTime = 0;
 const octaveFlexCheck = document.getElementById('octaveFlexCheck');
 const showFingersCheck = document.getElementById('showFingersCheck');
 const streakVal = document.getElementById('streakVal');
@@ -490,14 +493,78 @@ function findMatchingDetectedNote(targetNote, noteInfo, spectralNoteInfo, active
     return null;
 }
 
-function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack }) {
+function handleMidiStatus(status) {
+    if (!status) return;
+    if (status.devices && status.devices.length > 0) {
+        micStatusText.textContent = `🎹 MIDI ready: ${status.devices[0]}`;
+        micDot.classList.remove('warn');
+        micDot.classList.add('live');
+    } else if (audio.inputMode === 'line_in' && !micActive) {
+        micStatusText.textContent = status.supported
+            ? 'Line-In / MIDI ready — plug cable & turn on input'
+            : 'Line-In ready (iPad Safari uses audio cable; Web MIDI needs wrapper app)';
+    }
+}
+
+function handleMidiNoteOn(noteInfo) {
+    if (!noteInfo) return;
+    micStatusText.textContent = `🎹 MIDI: ${noteInfo.note} (${noteInfo.freq} Hz)`;
+    if (isDemoPlaying || currentIndex >= notes.length) return;
+
+    const target = notes[currentIndex];
+    const matched = pitchMatchesTarget(noteInfo.note, target.note);
+
+    if (!isPlaying) {
+        if (matched) setPlayingState(true);
+        return;
+    }
+
+    const timing = getNoteTimingState(target);
+    if (timing.status !== 'in_zone') {
+        if (matched && timing.status === 'early') {
+            const nowEarly = performance.now();
+            if (nowEarly - lastTooEarlyToastTime > 700) {
+                lastTooEarlyToastTime = nowEarly;
+                showToast('Wait for the blue line!', 'try');
+            }
+        }
+        return;
+    }
+
+    if (matched) {
+        lastMatchedTime = performance.now();
+        lastMatchedPitchClass = noteInfo.pitchClass;
+        silentFramesSinceHit = 0;
+        advanceNote(true);
+    } else {
+        if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
+            lastWrongNote = noteInfo.note;
+            flashKey(noteInfo.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+    }
+}
+
+function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack, rejectedReason }) {
     const meterPct = Math.min(100, Math.round(rms * 1100));
     micMeterFill.style.width = `${meterPct}%`;
 
     const primaryHeard = noteInfo || spectralNoteInfo || (activeSpectralNotes && activeSpectralNotes[0]) || null;
     if (!primaryHeard || confidence < 0.55) {
         silentFramesSinceHit++;
-        if (silentFramesSinceHit > 6) {
+        const nowTs = performance.now();
+        if (rejectedReason === 'drum_noise') {
+            lastFilterStatusTime = nowTs;
+            micStatusText.textContent = '🥁 Filtered drum/noise';
+        } else if (rejectedReason === 'voice_glide') {
+            lastFilterStatusTime = nowTs;
+            micStatusText.textContent = '🗣️ Filtered voice/glide';
+        } else if (rejectedReason === 'room_gate') {
+            if (nowTs - lastFilterStatusTime > 600) {
+                micStatusText.textContent = 'Listening... (gated)';
+            }
+        } else if (silentFramesSinceHit > 6 && nowTs - lastFilterStatusTime > 550) {
             micStatusText.textContent = 'Listening... play your piano!';
         }
         return;
@@ -1217,6 +1284,57 @@ if (timingMarginSelect) {
     });
 }
 
+if (audioModeSelect) {
+    audioModeSelect.addEventListener('change', async (e) => {
+        const nextMode = e.target.value || 'piano_filter';
+        await audio.setInputMode(nextMode);
+        const cfg = INPUT_MODES[nextMode];
+        if (micGainSelect && cfg) {
+            if (nextMode === 'line_in') micGainSelect.value = '1.3';
+            else if (nextMode === 'church_noisy') micGainSelect.value = '4.5';
+            else micGainSelect.value = '2.4';
+            audio.setSensitivity(cfg.defaultGain);
+        }
+        if (nextMode === 'line_in') {
+            const midiStatus = await audio.connectMidi(handleMidiNoteOn, handleMidiStatus);
+            if (!midiStatus.supported || midiStatus.devices.length === 0) {
+                showToast('Line-In mode active (cable or MIDI)', 'good');
+            } else {
+                showToast(`MIDI connected: ${midiStatus.devices[0]}`, 'good');
+            }
+        } else if (nextMode === 'church_noisy') {
+            showToast('Church / Noisy filter active (AGC off)', 'good');
+        } else {
+            showToast('Piano Only filter active', 'good');
+        }
+    });
+}
+
+if (calibrateNoiseBtn) {
+    calibrateNoiseBtn.addEventListener('click', async () => {
+        try {
+            if (!micActive) {
+                micStatusText.textContent = 'Starting mic for calibration...';
+                await audio.startMicrophone(handleMicPitch, handleMicStateChange);
+            }
+            calibrateNoiseBtn.disabled = true;
+            calibrateNoiseBtn.textContent = '⏳ Quiet...';
+            const res = await audio.calibrateRoomNoise(2500, (pct) => {
+                const remain = Math.max(0.1, 2.5 * (1 - pct)).toFixed(1);
+                micStatusText.textContent = `Measuring room noise... keep quiet (${remain}s)`;
+            });
+            showToast(`Room gate calibrated (${Math.round(res.noiseFloorBandDb)} dB)`, 'good');
+            micStatusText.textContent = `Room calibrated! Gate @ ${(res.noiseFloorRms * 2).toFixed(3)} RMS`;
+        } catch (err) {
+            showToast(err.message || 'Calibration failed', 'try');
+            micStatusText.textContent = `Calibration error: ${err.message}`;
+        } finally {
+            calibrateNoiseBtn.disabled = false;
+            calibrateNoiseBtn.textContent = '🎛️ Calibrate';
+        }
+    });
+}
+
 octaveFlexCheck.addEventListener('change', (e) => { octaveFlex = e.target.checked; });
 showFingersCheck.addEventListener('change', (e) => {
     showFingers = e.target.checked;
@@ -1240,4 +1358,5 @@ tempoBpmVal.textContent = String(getEffectiveBpm());
 buildKeyboard();
 resizeCanvas();
 resetSection('v1');
+audio.connectMidi(handleMidiNoteOn, handleMidiStatus).catch(() => {});
 requestAnimationFrame(renderStaff);

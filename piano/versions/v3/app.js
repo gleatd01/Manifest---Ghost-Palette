@@ -1,0 +1,1243 @@
+import { PIANO_KEYS, ALL_PIANO_KEYS, KEY_MAP, SECTIONS, SONG_META } from './song-data.js';
+import { PianoAudioEngine } from './audio-engine.js';
+
+const audio = new PianoAudioEngine();
+
+// --- App State ---
+let currentSectionKey = 'v1';
+let notes = [];
+let currentIndex = 0;
+let mode = 'tempo'; // Default: Continuous Tempo Scroll ('tempo' | 'wait')
+let isPlaying = false; // User taps Play (or hits first note / turns on mic) to start scrolling!
+let includeLeftHand = false; // Toggle for 2-Hand Mode (Grand Staff + Bass Clef + Left Hand keys)
+let tempoPercent = 75;
+let beatClickEnabled = true;
+let octaveFlex = true;
+let showFingers = true;
+
+let streak = 0;
+let bestStreak = 0;
+let hits = 0;
+let isDemoPlaying = false;
+let demoTimeout = null;
+
+// Real-time beat timeline state (SimplyPiano-style approaching playhead)
+let playheadBeat = -2.0; // Starts 2 beats before note 0 so the first note visibly glides into the line!
+let lastFrameTime = performance.now();
+let lastClickedBeatInt = -999;
+let waitPulseTimer = null;
+let waitPulseBeat = 0;
+let particles = [];
+
+// Timing margin-of-error presets around the blue vertical playhead line (in beats)
+const TIMING_MARGINS = {
+    tight:   { early: 0.22, late: 0.28 },
+    normal:  { early: 0.35, late: 0.40 },
+    relaxed: { early: 0.50, late: 0.55 }
+};
+let timingMarginKey = 'normal';
+let lastTooEarlyToastTime = 0;
+
+function getTimingMargin() {
+    return TIMING_MARGINS[timingMarginKey] || TIMING_MARGINS.normal;
+}
+
+function getNoteTimingState(target) {
+    // delta < 0 means early (note is right of blue line); delta > 0 means late (note passed blue line)
+    const delta = playheadBeat - target.startBeat;
+    const { early, late } = getTimingMargin();
+    if (delta < -early) return { status: 'early', delta };
+    if (delta > late) return { status: 'late', delta };
+    return { status: 'in_zone', delta };
+}
+
+// Microphone validation & repeated-note debounce state
+let micActive = false;
+let wakeLockSentinel = null;
+let lastMatchedTime = 0;
+let lastMatchedPitchClass = null;
+let silentFramesSinceHit = 0;
+let lastWrongNote = null;
+let wrongFlashTimer = null;
+
+async function requestScreenWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+        if (!wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+                wakeLockSentinel = null;
+            });
+        }
+    } catch (e) {}
+}
+
+function handleMicStateChange(status) {
+    if (status.state === 'off') {
+        micActive = false;
+        micBtn.textContent = '🎤 Turn On Mic';
+        micBtn.classList.remove('active', 'warn');
+        micBtn.classList.add('pulse');
+        micDot.classList.remove('live', 'warn');
+        micStatusText.textContent = 'Mic off — tap "Turn On Mic" or tap keys below';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'recovering') {
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'Reconnecting iPad microphone...';
+    } else if (status.state === 'interrupted') {
+        micActive = true;
+        micBtn.textContent = '🎤 Resume Mic';
+        micBtn.classList.remove('active');
+        micBtn.classList.add('warn', 'pulse');
+        micDot.classList.remove('live');
+        micDot.classList.add('warn');
+        micStatusText.textContent = 'iPad paused mic — tap anywhere to resume listening!';
+        micMeterFill.style.width = '0%';
+    } else if (status.state === 'listening') {
+        micActive = true;
+        micBtn.textContent = '🎤 Mic On';
+        micBtn.classList.add('active');
+        micBtn.classList.remove('warn', 'pulse');
+        micDot.classList.remove('warn');
+        micDot.classList.add('live');
+        micStatusText.textContent = 'Listening... play your piano!';
+        requestScreenWakeLock();
+    }
+}
+
+// --- DOM References ---
+const canvas = document.getElementById('staffCanvas');
+const ctx = canvas.getContext('2d');
+const keyboardEl = document.getElementById('pianoKeyboard');
+const sectionSelect = document.getElementById('sectionSelect');
+const modeWaitBtn = document.getElementById('modeWaitBtn');
+const modeTempoBtn = document.getElementById('modeTempoBtn');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const tempoSlider = document.getElementById('tempoSlider');
+const tempoVal = document.getElementById('tempoVal');
+const tempoBpmVal = document.getElementById('tempoBpmVal');
+const leftHandToggleBtn = document.getElementById('leftHandToggleBtn');
+const beatToggleBtn = document.getElementById('beatToggleBtn');
+const beatDotEls = Array.from(document.querySelectorAll('.beat-dot'));
+const lhCalloutGroup = document.getElementById('lhCalloutGroup');
+const calloutLhNote = document.getElementById('calloutLhNote');
+const calloutLhHint = document.getElementById('calloutLhHint');
+const demoBtn = document.getElementById('demoBtn');
+const restartBtn = document.getElementById('restartBtn');
+const micBtn = document.getElementById('micBtn');
+const micDot = document.getElementById('micDot');
+const micStatusText = document.getElementById('micStatusText');
+const micMeterFill = document.getElementById('micMeterFill');
+const micGainSelect = document.getElementById('micGainSelect');
+const timingMarginSelect = document.getElementById('timingMarginSelect');
+const octaveFlexCheck = document.getElementById('octaveFlexCheck');
+const showFingersCheck = document.getElementById('showFingersCheck');
+const streakVal = document.getElementById('streakVal');
+const progressVal = document.getElementById('progressVal');
+const progressBarFill = document.getElementById('progressBarFill');
+const calloutNote = document.getElementById('calloutNote');
+const calloutLyric = document.getElementById('calloutLyric');
+const calloutHint = document.getElementById('calloutHint');
+const feedbackToast = document.getElementById('feedbackToast');
+const celebrationModal = document.getElementById('celebrationModal');
+const modalStars = document.getElementById('modalStars');
+const modalTitle = document.getElementById('modalTitle');
+const modalSummary = document.getElementById('modalSummary');
+const modalReplayBtn = document.getElementById('modalReplayBtn');
+const modalNextBtn = document.getElementById('modalNextBtn');
+
+const FINGER_NAMES = {
+    1: 'Finger 1 (Thumb)',
+    2: 'Finger 2 (Index)',
+    3: 'Finger 3 (Middle)',
+    4: 'Finger 4 (Ring)',
+    5: 'Finger 5 (Pinky)'
+};
+
+function getEffectiveBpm() {
+    return Math.round((SONG_META.bpm * tempoPercent) / 100);
+}
+
+/**
+ * Assign exact beat positions (`startBeat`) to every note in the selected section
+ * so notes scroll smoothly by musical time toward the SimplyPiano playhead line.
+ */
+function prepareSectionNotes(sectionKey) {
+    const raw = SECTIONS[sectionKey].notes;
+    let cursorBeat = 0;
+    return raw.map((item, idx) => {
+        // Add a 1-beat breath rest between musical phrases (matches lead sheet breathing)
+        if (idx > 0 && item.phrase !== raw[idx - 1].phrase) {
+            cursorBeat += 1;
+        }
+        const entry = {
+            ...item,
+            startBeat: cursorBeat,
+            endBeat: cursorBeat + item.beats,
+            hit: false
+        };
+        cursorBeat += item.beats;
+        return entry;
+    });
+}
+
+// --- Beat Dots & Metronome Pulse ---
+function highlightBeatDot(beatInMeasure) {
+    const idx = ((beatInMeasure % 4) + 4) % 4;
+    beatDotEls.forEach((el, i) => {
+        el.classList.toggle('active', i === idx);
+    });
+}
+
+function triggerBeatClick(beatInt) {
+    const beatInMeasure = ((beatInt % 4) + 4) % 4;
+    highlightBeatDot(beatInMeasure);
+    if (beatClickEnabled) {
+        audio.playClick(beatInMeasure === 0);
+    }
+}
+
+function stopWaitPulse() {
+    if (waitPulseTimer) {
+        clearInterval(waitPulseTimer);
+        waitPulseTimer = null;
+    }
+}
+
+function setPlayingState(playing) {
+    isPlaying = playing;
+    playPauseBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+    if (isPlaying) {
+        audio.ensureAudioContext();
+        if (micActive) audio.ensureMicrophoneAlive();
+        requestScreenWakeLock();
+        lastFrameTime = performance.now();
+    }
+    syncWaitPulse();
+}
+
+function syncWaitPulse() {
+    stopWaitPulse();
+    // In Wait Mode, if Beat is ON and playing (not demo), tick softly at exact tempo
+    if (mode === 'wait' && isPlaying && beatClickEnabled && !isDemoPlaying) {
+        const beatMs = 60000 / getEffectiveBpm();
+        waitPulseTimer = setInterval(() => {
+            if (mode !== 'wait' || !isPlaying || !beatClickEnabled || isDemoPlaying) return;
+            waitPulseBeat = (waitPulseBeat + 1) % 4;
+            highlightBeatDot(waitPulseBeat);
+            if (audio.audioCtx && audio.audioCtx.state === 'running') {
+                audio.playClick(waitPulseBeat === 0);
+            }
+        }, beatMs);
+    }
+}
+
+// --- Build Interactive Piano Keyboard (1-Hand C4..D5 OR 2-Hand C3..D5) ---
+let keyElements = {};
+
+function buildKeyboard() {
+    keyboardEl.innerHTML = '';
+    keyElements = {};
+    const activeKeys = includeLeftHand ? ALL_PIANO_KEYS : PIANO_KEYS;
+    keyboardEl.classList.toggle('two-hand', includeLeftHand);
+
+    const whiteKeys = activeKeys.filter(k => !k.isBlack);
+    const blackKeys = activeKeys.filter(k => k.isBlack);
+    const whiteCount = whiteKeys.length;
+    const blackOffsetPct = includeLeftHand ? 2.15 : 3.7;
+
+    whiteKeys.forEach((k) => {
+        const btn = document.createElement('button');
+        btn.className = 'white-key';
+        btn.dataset.note = k.note;
+        btn.style.setProperty('--key-color', k.color);
+        btn.innerHTML = `
+            <span class="key-label">${k.label}</span>
+            <span class="key-sub">${k.note}</span>
+        `;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleManualKeyPress(k);
+        });
+        keyboardEl.appendChild(btn);
+        keyElements[k.note] = btn;
+    });
+
+    const whiteIndexByMidi = {};
+    whiteKeys.forEach((wk, i) => { whiteIndexByMidi[wk.midi] = i; });
+
+    blackKeys.forEach((k) => {
+        const leftWhiteIdx = whiteIndexByMidi[k.midi - 1];
+        if (leftWhiteIdx === undefined) return;
+        const leftPercent = ((leftWhiteIdx + 1) / whiteCount) * 100 - blackOffsetPct;
+        const btn = document.createElement('button');
+        btn.className = 'black-key';
+        btn.dataset.note = k.note;
+        btn.style.left = `${leftPercent}%`;
+        btn.style.setProperty('--key-color', k.color);
+        btn.innerHTML = `<span class="key-label">${k.label}</span>`;
+        btn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleManualKeyPress(k);
+        });
+        keyboardEl.appendChild(btn);
+        keyElements[k.note] = btn;
+    });
+}
+
+function updateKeyboardHighlight() {
+    Object.values(keyElements).forEach(el => {
+        el.classList.remove('target', 'lh-target');
+        const oldBadge = el.querySelector('.finger-badge');
+        if (oldBadge) oldBadge.remove();
+    });
+
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    // Right Hand target key
+    const el = keyElements[target.note];
+    const keyInfo = KEY_MAP[target.note];
+    if (el) {
+        el.classList.add('target');
+        if (showFingers && target.finger) {
+            const badge = document.createElement('div');
+            badge.className = 'finger-badge';
+            badge.textContent = String(target.finger);
+            el.appendChild(badge);
+        }
+    }
+
+    // Left Hand bass target key (when 2-Hand mode is enabled)
+    if (includeLeftHand && target.lhNote) {
+        const lhEl = keyElements[target.lhNote];
+        const lhInfo = KEY_MAP[target.lhNote];
+        if (lhEl) {
+            lhEl.classList.add('lh-target');
+            if (showFingers && target.lhFinger) {
+                const lhBadge = document.createElement('div');
+                lhBadge.className = 'finger-badge lh-finger';
+                lhBadge.textContent = `L${target.lhFinger}`;
+                lhEl.appendChild(lhBadge);
+            }
+        }
+        lhCalloutGroup.classList.remove('hidden');
+        calloutLhNote.textContent = lhInfo ? lhInfo.label : target.lhNote;
+        calloutLhNote.style.background = lhInfo ? lhInfo.color : '#6366f1';
+        calloutLhHint.textContent = `LH ${target.lhFinger} (${target.chord})`;
+    } else {
+        lhCalloutGroup.classList.add('hidden');
+    }
+
+    calloutNote.textContent = keyInfo ? keyInfo.label : target.note;
+    calloutNote.style.background = keyInfo ? keyInfo.color : '#38bdf8';
+    calloutLyric.textContent = `"${target.lyric}"`;
+    calloutHint.textContent = target.natural
+        ? `C Natural! (White key) • ${FINGER_NAMES[target.finger] || ''}`
+        : (FINGER_NAMES[target.finger] || target.note);
+}
+
+function updateHud() {
+    streakVal.textContent = String(streak);
+    progressVal.textContent = `${hits} / ${notes.length}`;
+    const pct = notes.length > 0 ? Math.min(100, (currentIndex / notes.length) * 100) : 0;
+    progressBarFill.style.width = `${pct}%`;
+}
+
+let toastTimer = null;
+function showToast(text, kind = 'good') {
+    feedbackToast.textContent = text;
+    feedbackToast.className = `feedback-toast show ${kind}`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        feedbackToast.classList.remove('show');
+    }, 650);
+}
+
+function spawnSparkles(x, y, color) {
+    for (let i = 0; i < 16; i++) {
+        const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+        const speed = 1.8 + Math.random() * 3.8;
+        particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.2,
+            life: 1.0,
+            color: i % 2 === 0 ? '#fde047' : color,
+            size: 3 + Math.random() * 3.5
+        });
+    }
+}
+
+// --- Note Matching Logic (Used by both iPad Mic and On-Screen Touch) ---
+function pitchMatchesTarget(detectedNote, targetNote) {
+    if (!detectedNote || !targetNote) return false;
+    if (detectedNote === targetNote) return true;
+    if (octaveFlex) {
+        const detPitchClass = detectedNote.replace(/[0-9]/g, '');
+        const tgtPitchClass = targetNote.replace(/[0-9]/g, '');
+        return detPitchClass === tgtPitchClass;
+    }
+    return false;
+}
+
+function flashKey(noteName, className) {
+    const el = keyElements[noteName];
+    if (!el) return;
+    el.classList.add(className);
+    setTimeout(() => el.classList.remove(className), 220);
+}
+
+function advanceNote(viaMic = false) {
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    target.hit = true;
+    hits++;
+    streak++;
+    if (streak > bestStreak) bestStreak = streak;
+
+    const rect = canvas.getBoundingClientRect();
+    const keyInfo = KEY_MAP[target.note];
+    const playheadX = Math.min(185, Math.max(115, rect.width * 0.23));
+    const staffY = staffPosToY(keyInfo ? keyInfo.staffPos : 0, rect.height);
+    spawnSparkles(playheadX, staffY, keyInfo ? keyInfo.color : '#22c55e');
+
+    flashKey(target.note, 'heard-right');
+
+    // Timing feedback when scrolling in Tempo Mode
+    const delta = playheadBeat - target.startBeat;
+    if (streak > 0 && streak % 8 === 0) {
+        showToast(`🔥 ${streak} in a row!`, 'good');
+    } else if (mode === 'tempo') {
+        if (Math.abs(delta) <= 0.16) {
+            showToast(`🎯 Perfect! ${keyInfo.label}`, 'good');
+        } else if (delta < -0.16) {
+            showToast(`⚡ Early (${keyInfo.label})`, 'good');
+        } else {
+            showToast(`✓ Good! ${keyInfo.label}`, 'good');
+        }
+    } else {
+        showToast(viaMic ? `✓ ${keyInfo.label}!` : `✓ ${keyInfo.label}`, 'good');
+    }
+
+    currentIndex++;
+    updateHud();
+
+    if (currentIndex >= notes.length) {
+        // In Tempo Mode, let the last note's duration finish scrolling before showing celebration
+        if (mode === 'tempo') {
+            setTimeout(() => {
+                if (currentIndex >= notes.length) showCelebration();
+            }, 900);
+        } else {
+            showCelebration();
+        }
+    } else {
+        updateKeyboardHighlight();
+    }
+}
+
+function handleManualKeyPress(keyInfo) {
+    stopDemo();
+    audio.ensureAudioContext();
+    audio.playNote(keyInfo.freq, 0.55);
+    if (!isPlaying) setPlayingState(true);
+    const target = notes[currentIndex];
+    if (!target) return;
+
+    // If user taps the Left Hand bass key directly, give a nice green flash without penalizing RH streak!
+    if (includeLeftHand && keyInfo.hand === 'L') {
+        if (keyInfo.note === target.lhNote) {
+            flashKey(keyInfo.note, 'heard-right');
+        }
+        return;
+    }
+
+    // Require the note to be within the margin of error around the blue vertical line to be counted
+    const timing = getNoteTimingState(target);
+    if (timing.status === 'early') {
+        showToast('Wait for the blue line!', 'try');
+        return;
+    }
+    if (timing.status === 'late') {
+        showToast('Too late — missed line!', 'try');
+        return;
+    }
+
+    if (pitchMatchesTarget(keyInfo.note, target.note)) {
+        advanceNote(false);
+    } else {
+        streak = 0;
+        updateHud();
+        flashKey(keyInfo.note, 'heard-wrong');
+        const tgtInfo = KEY_MAP[target.note];
+        showToast(`Try ${tgtInfo ? tgtInfo.label : target.note}`, 'try');
+    }
+}
+
+function findMatchingDetectedNote(targetNote, noteInfo, spectralNoteInfo, activeSpectralNotes) {
+    if (!targetNote) return null;
+    if (noteInfo && pitchMatchesTarget(noteInfo.note, targetNote)) return noteInfo;
+    if (spectralNoteInfo && pitchMatchesTarget(spectralNoteInfo.note, targetNote)) return spectralNoteInfo;
+    if (Array.isArray(activeSpectralNotes)) {
+        for (const cand of activeSpectralNotes) {
+            if (cand && pitchMatchesTarget(cand.note, targetNote)) return cand;
+        }
+    }
+    return null;
+}
+
+function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack }) {
+    const meterPct = Math.min(100, Math.round(rms * 1100));
+    micMeterFill.style.width = `${meterPct}%`;
+
+    const primaryHeard = noteInfo || spectralNoteInfo || (activeSpectralNotes && activeSpectralNotes[0]) || null;
+    if (!primaryHeard || confidence < 0.55) {
+        silentFramesSinceHit++;
+        if (silentFramesSinceHit > 6) {
+            micStatusText.textContent = 'Listening... play your piano!';
+        }
+        return;
+    }
+
+    if (isDemoPlaying || currentIndex >= notes.length) {
+        micStatusText.textContent = `Hearing: ${primaryHeard.note} (${primaryHeard.freq} Hz)`;
+        return;
+    }
+
+    const target = notes[currentIndex];
+    const matchedInfo = findMatchingDetectedNote(target.note, noteInfo, spectralNoteInfo, activeSpectralNotes);
+    const displayInfo = matchedInfo || primaryHeard;
+    micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
+
+    // If paused at the start (or paused mid-song), playing the target note starts scrolling (without teleporting or counting early)
+    if (!isPlaying) {
+        if (matchedInfo) {
+            setPlayingState(true);
+        }
+        return;
+    }
+
+    // Require the note to be within the margin of error around the blue vertical line to be counted
+    const timing = getNoteTimingState(target);
+    if (timing.status !== 'in_zone') {
+        if (matchedInfo && timing.status === 'early') {
+            const nowEarly = performance.now();
+            if (nowEarly - lastTooEarlyToastTime > 700) {
+                lastTooEarlyToastTime = nowEarly;
+                showToast('Wait for the blue line!', 'try');
+            }
+        }
+        return;
+    }
+
+    const now = performance.now();
+    if (matchedInfo) {
+        const isSameNoteAsLastHit = lastMatchedPitchClass === matchedInfo.pitchClass;
+        const hasFreshOnset = isAttack || !!matchedInfo.isOnset || silentFramesSinceHit >= 2;
+        if (isSameNoteAsLastHit && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - Math.min(0.15, getTimingMargin().early)) {
+            return;
+        }
+        const minCooldown = isSameNoteAsLastHit ? (hasFreshOnset ? 165 : 540) : 115;
+
+        if (now - lastMatchedTime >= minCooldown) {
+            lastMatchedTime = now;
+            lastMatchedPitchClass = matchedInfo.pitchClass;
+            silentFramesSinceHit = 0;
+            advanceNote(true);
+        }
+    } else {
+        silentFramesSinceHit = 0;
+        // Ignore residual ringing of the note we literally just hit so it doesn't flash yellow on the next note!
+        if (primaryHeard.pitchClass === lastMatchedPitchClass && now - lastMatchedTime < 900) {
+            return;
+        }
+        if (keyElements[primaryHeard.note] && primaryHeard.note !== lastWrongNote) {
+            lastWrongNote = primaryHeard.note;
+            flashKey(primaryHeard.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+    }
+}
+
+// --- Demo Playback ("Listen First") ---
+function stopDemo() {
+    isDemoPlaying = false;
+    if (demoTimeout) {
+        clearTimeout(demoTimeout);
+        demoTimeout = null;
+    }
+    demoBtn.textContent = '🔊 Demo';
+    syncWaitPulse();
+}
+
+function startDemo() {
+    if (isDemoPlaying) {
+        stopDemo();
+        return;
+    }
+    stopWaitPulse();
+    audio.ensureAudioContext();
+    isDemoPlaying = true;
+    demoBtn.textContent = '⏹ Stop';
+
+    if (currentIndex >= notes.length) {
+        currentIndex = 0;
+        playheadBeat = -1.0;
+    } else {
+        playheadBeat = notes[currentIndex].startBeat;
+    }
+    lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+
+    const playStep = () => {
+        if (!isDemoPlaying || currentIndex >= notes.length) {
+            stopDemo();
+            return;
+        }
+        const item = notes[currentIndex];
+        const keyInfo = KEY_MAP[item.note];
+        const beatMs = 60000 / getEffectiveBpm();
+        const nextItem = notes[currentIndex + 1];
+        const stepBeats = nextItem ? (nextItem.startBeat - item.startBeat) : item.beats;
+        const durMs = Math.max(180, stepBeats * beatMs);
+
+        updateKeyboardHighlight();
+        if (keyInfo) {
+            audio.playNote(keyInfo.freq, (item.beats * beatMs) / 1000, 0.3);
+            flashKey(item.note, 'heard-right');
+        }
+        if (includeLeftHand && item.lhAttack && item.lhNote) {
+            const lhInfo = KEY_MAP[item.lhNote];
+            if (lhInfo) {
+                audio.playNote(lhInfo.freq, (2.5 * beatMs) / 1000, 0.22);
+                flashKey(item.lhNote, 'heard-right');
+            }
+        }
+
+        demoTimeout = setTimeout(() => {
+            if (!isDemoPlaying) return;
+            currentIndex++;
+            updateHud();
+            if (currentIndex >= notes.length) {
+                stopDemo();
+                resetSection(currentSectionKey);
+            } else {
+                playStep();
+            }
+        }, durMs);
+    };
+
+    playStep();
+}
+
+// --- Celebration Modal ---
+function showCelebration() {
+    stopDemo();
+    stopWaitPulse();
+    const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
+    modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
+    modalTitle.textContent = pct >= 90 ? 'Sunday Ready! 🎉' : 'Great Practice! 🎹';
+    modalSummary.textContent = `You finished ${SECTIONS[currentSectionKey].name} with ${hits}/${notes.length} notes hit and a best streak of ${bestStreak}!`;
+
+    const order = ['v1', 'v2', 'v3', 'full'];
+    const nextIdx = order.indexOf(currentSectionKey) + 1;
+    if (nextIdx < order.length) {
+        modalNextBtn.classList.remove('hidden');
+        modalNextBtn.textContent = `Try ${SECTIONS[order[nextIdx]].name.split(' ')[0]} ${SECTIONS[order[nextIdx]].name.split(' ')[1] || ''} →`;
+    } else {
+        modalNextBtn.classList.add('hidden');
+    }
+
+    celebrationModal.classList.remove('hidden');
+}
+
+function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
+    stopDemo();
+    celebrationModal.classList.add('hidden');
+    currentSectionKey = sectionKey;
+    sectionSelect.value = sectionKey;
+    notes = prepareSectionNotes(sectionKey);
+    currentIndex = 0;
+    hits = 0;
+    streak = 0;
+    bestStreak = 0;
+
+    // Count-in: 4 beats in Tempo Mode, 1.5-beat smooth glide in Wait Mode
+    playheadBeat = mode === 'tempo' ? -4.0 : -1.5;
+    lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    lastFrameTime = performance.now();
+
+    setPlayingState(autoPlay);
+    updateKeyboardHighlight();
+    updateHud();
+}
+
+// --- Scrolling Musical Staff Renderer (60fps SimplyPiano Beat Timeline + Optional Grand Staff) ---
+function getStaffMetrics(canvasHeight) {
+    if (includeLeftHand) {
+        const lineSpacing = Math.min(16, Math.max(10, canvasHeight * 0.052));
+        return {
+            lineSpacing,
+            trebleBottomY: canvasHeight * 0.37,
+            bassBottomY: canvasHeight * 0.80
+        };
+    }
+    const lineSpacing = Math.min(24, Math.max(15, canvasHeight * 0.085));
+    return {
+        lineSpacing,
+        trebleBottomY: canvasHeight * 0.56,
+        bassBottomY: canvasHeight * 0.85
+    };
+}
+
+function staffPosToY(staffPos, canvasHeight) {
+    const { lineSpacing, trebleBottomY } = getStaffMetrics(canvasHeight);
+    return trebleBottomY - staffPos * (lineSpacing / 2);
+}
+
+function bassPosToY(bassPos, canvasHeight) {
+    const { lineSpacing, bassBottomY } = getStaffMetrics(canvasHeight);
+    return bassBottomY - bassPos * (lineSpacing / 2);
+}
+
+function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function renderStaff(now) {
+    const dtSec = Math.min(0.08, Math.max(0, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    const beatsPerSec = getEffectiveBpm() / 60;
+    const targetNote = notes[currentIndex];
+
+    // --- Advance Playhead Beat strictly at exact tempo (never jumps on note hit!) ---
+    if (isDemoPlaying) {
+        playheadBeat += dtSec * beatsPerSec;
+        const currBeatInt = Math.floor(playheadBeat);
+        if (currBeatInt > lastClickedBeatInt) {
+            lastClickedBeatInt = currBeatInt;
+            triggerBeatClick(currBeatInt);
+        }
+    } else if (isPlaying && mode === 'tempo' && currentIndex < notes.length) {
+        // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
+        playheadBeat += dtSec * beatsPerSec;
+        const currBeatInt = Math.floor(playheadBeat);
+        if (currBeatInt > lastClickedBeatInt) {
+            lastClickedBeatInt = currBeatInt;
+            triggerBeatClick(currBeatInt);
+        }
+
+        // If a note passes past the late margin-of-error cutoff, count it as missed and advance
+        if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
+            streak = 0;
+            showToast('Missed!', 'try');
+            currentIndex++;
+            updateHud();
+            if (currentIndex >= notes.length) {
+                showCelebration();
+            } else {
+                updateKeyboardHighlight();
+            }
+        }
+    } else if (isPlaying && mode === 'wait' && targetNote) {
+        // Smooth Wait Mode: scrolls strictly at 1.0x tempo until the next note reaches the Playhead Line, then waits!
+        if (playheadBeat < targetNote.startBeat) {
+            playheadBeat = Math.min(targetNote.startBeat, playheadBeat + dtSec * beatsPerSec);
+        }
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const { lineSpacing } = getStaffMetrics(h);
+    const playheadX = Math.min(185, Math.max(115, w * 0.23));
+    const pixelsPerBeat = Math.min(115, Math.max(76, w * 0.115));
+
+    // 1. Draw Scrolling Vertical Beat Grid Lines & Measure Barlines (SimplyPiano style!)
+    const firstVisibleBeat = Math.floor(playheadBeat - 2);
+    const lastVisibleBeat = Math.ceil(playheadBeat + (w - playheadX) / pixelsPerBeat + 1);
+    const topStaffY = staffPosToY(8, h);
+    const botStaffY = includeLeftHand ? bassPosToY(0, h) : staffPosToY(0, h);
+
+    for (let b = firstVisibleBeat; b <= lastVisibleBeat; b++) {
+        const bx = playheadX + (b - playheadBeat) * pixelsPerBeat;
+        if (bx < 96 || bx > w - 12) continue;
+
+        const isMeasureLine = ((b % 4) + 4) % 4 === 0;
+        ctx.strokeStyle = isMeasureLine
+            ? 'rgba(148, 163, 184, 0.34)'
+            : 'rgba(148, 163, 184, 0.11)';
+        ctx.lineWidth = isMeasureLine ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, topStaffY - 12);
+        ctx.lineTo(bx, botStaffY + 10);
+        ctx.stroke();
+
+        // Subtle beat numbers (1, 2, 3, 4) along top of grid
+        const beatLabel = (((b % 4) + 4) % 4) + 1;
+        ctx.fillStyle = isMeasureLine ? 'rgba(251, 191, 36, 0.55)' : 'rgba(148, 163, 184, 0.32)';
+        ctx.font = `bold ${isMeasureLine ? 11 : 10}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(beatLabel), bx, topStaffY - 20);
+    }
+
+    // 2. Draw 5 Treble Staff Lines (and 5 Bass Staff Lines when 2-Hand mode is ON)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.lineWidth = 1.4;
+    for (let line = 0; line < 5; line++) {
+        const y = staffPosToY(line * 2, h);
+        ctx.beginPath();
+        ctx.moveTo(16, y);
+        ctx.lineTo(w - 16, y);
+        ctx.stroke();
+    }
+
+    if (includeLeftHand) {
+        // Grand Staff connecting bar on left
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(16, staffPosToY(8, h));
+        ctx.lineTo(16, bassPosToY(0, h));
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+        ctx.lineWidth = 1.4;
+        for (let line = 0; line < 5; line++) {
+            const by = bassPosToY(line * 2, h);
+            ctx.beginPath();
+            ctx.moveTo(16, by);
+            ctx.lineTo(w - 16, by);
+            ctx.stroke();
+        }
+    }
+
+    // 3. Treble Clef (+ Bass Clef in 2-Hand mode) & Key of D Signature (F#, C#)
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.font = `${Math.round(lineSpacing * 3.8)}px Georgia, serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('𝄞', 22, staffPosToY(3.4, h));
+
+    ctx.font = `bold ${Math.round(lineSpacing * 1.15)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#eab308';
+    ctx.fillText('♯', 64, staffPosToY(8, h));
+    ctx.fillText('♯', 76, staffPosToY(5, h));
+
+    if (includeLeftHand) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+        ctx.font = `${Math.round(lineSpacing * 3.2)}px Georgia, serif`;
+        ctx.fillText('𝄢', 24, bassPosToY(5.2, h));
+
+        ctx.font = `bold ${Math.round(lineSpacing * 1.15)}px system-ui, sans-serif`;
+        ctx.fillStyle = '#eab308';
+        ctx.fillText('♯', 64, bassPosToY(6, h)); // F#3
+        ctx.fillText('♯', 76, bassPosToY(3, h)); // C#3
+    }
+
+    // 4. SimplyPiano Approaching Playhead Line & Margin-of-Error Hit Band
+    const { early, late } = getTimingMargin();
+    const earlyPx = early * pixelsPerBeat;
+    const latePx = late * pixelsPerBeat;
+    const targetInZone = Boolean(targetNote && getNoteTimingState(targetNote).status === 'in_zone');
+
+    // Translucent hit zone spanning [playheadX - latePx, playheadX + earlyPx]
+    ctx.fillStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.16)'
+        : 'rgba(56, 189, 248, 0.10)';
+    ctx.fillRect(playheadX - latePx, 16, latePx + earlyPx, h - 30);
+
+    // Subtle dashed boundaries marking exact margin-of-error window
+    ctx.save();
+    ctx.strokeStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.55)'
+        : 'rgba(56, 189, 248, 0.38)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(playheadX - latePx, 16);
+    ctx.lineTo(playheadX - latePx, h - 14);
+    ctx.moveTo(playheadX + earlyPx, 16);
+    ctx.lineTo(playheadX + earlyPx, h - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    const beatPulsePhase = 1 - (Math.abs(playheadBeat - Math.round(playheadBeat)) * 2);
+    const glowAlpha = 0.14 + Math.max(0, beatPulsePhase) * 0.12;
+    const grad = ctx.createLinearGradient(playheadX - 28, 0, playheadX + 28, 0);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    grad.addColorStop(0.5, targetInZone ? `rgba(34, 197, 94, ${glowAlpha + 0.08})` : `rgba(56, 189, 248, ${glowAlpha})`);
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(playheadX - 28, 10, 56, h - 20);
+
+    // Bright vertical Playhead Line
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(playheadX, 16);
+    ctx.lineTo(playheadX, h - 14);
+    ctx.stroke();
+
+    // Small diamond/triangle playhead cap at top
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(playheadX - 7, 8);
+    ctx.lineTo(playheadX + 7, 8);
+    ctx.lineTo(playheadX, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Count-in or Ready prompt on canvas
+    if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Tap ▶ Play to scroll with the beat!', playheadX + 195, staffPosToY(4, h));
+    } else if (mode === 'tempo' && isPlaying && playheadBeat < 0) {
+        const countNum = Math.min(4, Math.max(1, 5 + Math.floor(playheadBeat)));
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '900 32px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Ready... ${countNum}`, playheadX + 95, staffPosToY(4, h));
+    }
+
+    // 5. Draw Notes positioned accurately on the Beat Timeline
+    for (let i = 0; i < notes.length; i++) {
+        const item = notes[i];
+        const x = playheadX + (item.startBeat - playheadBeat) * pixelsPerBeat;
+        if (x < 92 || x > w + 90) continue;
+
+        const keyInfo = KEY_MAP[item.note];
+        const y = staffPosToY(keyInfo ? keyInfo.staffPos : 0, h);
+        const isPast = i < currentIndex;
+        const isCurrent = i === currentIndex;
+        const color = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.45)' : (keyInfo ? keyInfo.color : '#38bdf8');
+
+        // Chord symbol above staff on chord change
+        if (i === 0 || item.chord !== notes[i - 1].chord) {
+            ctx.fillStyle = isPast ? 'rgba(148,163,184,0.35)' : '#38bdf8';
+            ctx.font = 'bold 13px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(item.chord, x, staffPosToY(10.6, h));
+        }
+
+        // Duration Ribbon Tail for held notes (>= 1.5 beats, like "Come," = 3 beats or "told" = 2 beats)
+        if (item.beats >= 1.5) {
+            const tailWidth = Math.max(20, item.beats * pixelsPerBeat - 22);
+            ctx.fillStyle = item.hit ? 'rgba(34, 197, 94, 0.22)' : 'rgba(255, 255, 255, 0.10)';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(x, y - lineSpacing * 0.32, tailWidth, lineSpacing * 0.64, 8);
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        const radiusX = isCurrent ? lineSpacing * 0.64 : lineSpacing * 0.52;
+        const radiusY = isCurrent ? lineSpacing * 0.48 : lineSpacing * 0.39;
+
+        // Pulsing ring when the active note is inside the valid margin-of-error hit window
+        if (isCurrent) {
+            const distBeats = Math.abs(item.startBeat - playheadBeat);
+            const inWindow = getNoteTimingState(item).status === 'in_zone';
+            const ringScale = inWindow ? 10 : distBeats < early + 0.25 ? 8 : 6;
+            ctx.beginPath();
+            ctx.arc(x, y, radiusX + ringScale, 0, Math.PI * 2);
+            ctx.fillStyle = inWindow ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255, 255, 255, 0.12)';
+            ctx.fill();
+        }
+
+        // Stem
+        const stemUp = (keyInfo ? keyInfo.staffPos : 0) < 4;
+        ctx.strokeStyle = isPast && !item.hit ? 'rgba(148,163,184,0.4)' : color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (stemUp) {
+            ctx.moveTo(x + radiusX - 1, y);
+            ctx.lineTo(x + radiusX - 1, y - lineSpacing * 2.4);
+        } else {
+            ctx.moveTo(x - radiusX + 1, y);
+            ctx.lineTo(x - radiusX + 1, y + lineSpacing * 2.4);
+        }
+        ctx.stroke();
+
+        // Eighth-note flag
+        if (item.beats <= 0.5) {
+            ctx.beginPath();
+            if (stemUp) {
+                ctx.moveTo(x + radiusX - 1, y - lineSpacing * 2.4);
+                ctx.quadraticCurveTo(x + radiusX + 12, y - lineSpacing * 1.9, x + radiusX + 8, y - lineSpacing * 1.1);
+            } else {
+                ctx.moveTo(x - radiusX + 1, y + lineSpacing * 2.4);
+                ctx.quadraticCurveTo(x - radiusX + 12, y + lineSpacing * 1.9, x - radiusX + 8, y + lineSpacing * 1.1);
+            }
+            ctx.stroke();
+        }
+
+        // Notehead
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-0.22);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+        if (item.beats >= 2) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.lineWidth = 3.2;
+            ctx.strokeStyle = color;
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // Dotted half dot
+        if (item.beats === 3) {
+            ctx.beginPath();
+            ctx.arc(x + radiusX + 7, y, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
+
+        // Natural accidental sign for C5
+        if (item.natural) {
+            ctx.fillStyle = '#c084fc';
+            ctx.font = `bold ${Math.round(lineSpacing * 1.1)}px system-ui, sans-serif`;
+            ctx.textAlign = 'right';
+            ctx.fillText('♮', x - radiusX - 4, y + 1);
+        }
+
+        // Note letter inside notehead
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${isCurrent ? 13 : 11}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(keyInfo ? keyInfo.label : item.note, x, y + 1);
+
+        // Lyric syllable (placed cleanly between staves in 2-hand mode, or below staff in 1-hand mode)
+        const lyricY = includeLeftHand
+            ? (staffPosToY(-2.4, h) + bassPosToY(9.2, h)) / 2
+            : staffPosToY(-3.3, h);
+        ctx.fillStyle = isCurrent ? '#ffffff' : isPast ? 'rgba(148,163,184,0.4)' : '#cbd5e1';
+        ctx.font = `${isCurrent ? '800 15px' : '600 13px'} system-ui, sans-serif`;
+        ctx.fillText(item.lyric, x, lyricY);
+
+        // Finger hint
+        if (showFingers && item.finger && !includeLeftHand) {
+            ctx.fillStyle = isCurrent ? '#fde047' : 'rgba(148,163,184,0.55)';
+            ctx.font = 'bold 11px system-ui, sans-serif';
+            ctx.fillText(`(${item.finger})`, x, lyricY + 17);
+        }
+
+        // Left-Hand Bass Note on Bass Clef (when 2-Hand mode is enabled and chord attacks!)
+        if (includeLeftHand && item.lhAttack && item.lhNote) {
+            const lhInfo = KEY_MAP[item.lhNote];
+            const by = bassPosToY(lhInfo ? lhInfo.bassPos : 4, h);
+            const lhColor = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.4)' : (lhInfo ? lhInfo.color : '#6366f1');
+
+            // Compute held duration until next LH attack
+            let holdBeats = 3;
+            for (let j = i + 1; j < notes.length; j++) {
+                if (notes[j].lhAttack) {
+                    holdBeats = Math.max(1, notes[j].startBeat - item.startBeat);
+                    break;
+                }
+            }
+            const lhTailW = Math.max(28, holdBeats * pixelsPerBeat - 20);
+            ctx.fillStyle = 'rgba(99, 102, 241, 0.16)';
+            ctx.strokeStyle = lhColor;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(x, by - lineSpacing * 0.42, lhTailW, lineSpacing * 0.84, 7);
+            ctx.fill();
+            ctx.stroke();
+
+            // Bass notehead
+            ctx.beginPath();
+            ctx.ellipse(x, by, lineSpacing * 0.65, lineSpacing * 0.5, -0.2, 0, Math.PI * 2);
+            ctx.fillStyle = lhColor;
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(lhInfo ? lhInfo.label : item.lhNote, x, by + 1);
+
+            if (showFingers && item.lhFinger) {
+                ctx.fillStyle = '#a5b4fc';
+                ctx.font = 'bold 10px system-ui, sans-serif';
+                ctx.fillText(`L${item.lhFinger}`, x, by + lineSpacing * 1.15);
+            }
+        }
+    }
+
+    // 6. Celebration sparkles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life -= 0.035;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+        }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(renderStaff);
+}
+
+// --- Event Listeners ---
+micBtn.addEventListener('click', async () => {
+    const health = audio.getHealthStatus();
+    if (micActive && health.state === 'listening') {
+        audio.stopMicrophone();
+        return;
+    }
+
+    try {
+        micStatusText.textContent = 'Requesting iPad microphone permission...';
+        await audio.startMicrophone(handleMicPitch, handleMicStateChange);
+    } catch (err) {
+        micStatusText.textContent = `Mic blocked: ${err.message}`;
+        alert('Could not access the microphone. On iPad Safari, make sure Microphone access is allowed in Settings → Safari.');
+    }
+});
+
+// Auto-revive iPadOS Safari microphone & AudioContext whenever returning to tab or tapping anywhere
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        if (micActive) audio.ensureMicrophoneAlive();
+        if (isPlaying || micActive) requestScreenWakeLock();
+    }
+});
+
+window.addEventListener('pageshow', () => {
+    if (micActive) audio.ensureMicrophoneAlive();
+});
+
+document.addEventListener('pointerdown', (e) => {
+    // Don't interfere with the mic button's own toggle handler
+    if (e.target && e.target.closest && e.target.closest('#micBtn')) return;
+    if (micActive) {
+        audio.ensureMicrophoneAlive();
+    }
+}, { passive: true });
+
+leftHandToggleBtn.addEventListener('click', () => {
+    includeLeftHand = !includeLeftHand;
+    leftHandToggleBtn.textContent = includeLeftHand ? '🎹 Left Hand: ON' : '🎹 Left Hand: OFF';
+    leftHandToggleBtn.classList.toggle('lh-on', includeLeftHand);
+    buildKeyboard();
+    updateKeyboardHighlight();
+});
+
+beatToggleBtn.addEventListener('click', () => {
+    audio.ensureAudioContext();
+    beatClickEnabled = !beatClickEnabled;
+    beatToggleBtn.textContent = beatClickEnabled ? '🥁 Beat: ON' : '🥁 Beat: OFF';
+    beatToggleBtn.classList.toggle('beat-on', beatClickEnabled);
+    syncWaitPulse();
+});
+
+playPauseBtn.addEventListener('click', () => {
+    stopDemo();
+    if (currentIndex >= notes.length) {
+        resetSection(currentSectionKey, true);
+        return;
+    }
+    setPlayingState(!isPlaying);
+});
+
+sectionSelect.addEventListener('change', (e) => resetSection(e.target.value, false));
+restartBtn.addEventListener('click', () => resetSection(currentSectionKey, true));
+demoBtn.addEventListener('click', startDemo);
+
+modeWaitBtn.addEventListener('click', () => {
+    mode = 'wait';
+    modeWaitBtn.classList.add('active');
+    modeTempoBtn.classList.remove('active');
+    setPlayingState(true);
+});
+
+modeTempoBtn.addEventListener('click', () => {
+    audio.ensureAudioContext();
+    mode = 'tempo';
+    modeTempoBtn.classList.add('active');
+    modeWaitBtn.classList.remove('active');
+    stopWaitPulse();
+    if (currentIndex === 0) {
+        playheadBeat = -4.0;
+        lastClickedBeatInt = -5;
+    } else if (notes[currentIndex]) {
+        playheadBeat = notes[currentIndex].startBeat - 2.0;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    }
+    setPlayingState(true);
+});
+
+tempoSlider.addEventListener('input', (e) => {
+    tempoPercent = Number(e.target.value);
+    tempoVal.textContent = String(tempoPercent);
+    tempoBpmVal.textContent = String(getEffectiveBpm());
+    syncWaitPulse();
+});
+
+if (micGainSelect) {
+    audio.setSensitivity(Number(micGainSelect.value) || 2.4);
+    micGainSelect.addEventListener('change', (e) => {
+        audio.setSensitivity(Number(e.target.value) || 2.4);
+    });
+}
+
+if (timingMarginSelect) {
+    timingMarginKey = timingMarginSelect.value || 'normal';
+    timingMarginSelect.addEventListener('change', (e) => {
+        timingMarginKey = e.target.value || 'normal';
+    });
+}
+
+octaveFlexCheck.addEventListener('change', (e) => { octaveFlex = e.target.checked; });
+showFingersCheck.addEventListener('change', (e) => {
+    showFingers = e.target.checked;
+    updateKeyboardHighlight();
+});
+
+modalReplayBtn.addEventListener('click', () => resetSection(currentSectionKey, true));
+modalNextBtn.addEventListener('click', () => {
+    const order = ['v1', 'v2', 'v3', 'full'];
+    const nextIdx = order.indexOf(currentSectionKey) + 1;
+    if (nextIdx < order.length) {
+        resetSection(order[nextIdx], true);
+    }
+});
+
+window.addEventListener('resize', resizeCanvas);
+
+// --- Init ---
+beatToggleBtn.classList.add('beat-on');
+tempoBpmVal.textContent = String(getEffectiveBpm());
+buildKeyboard();
+resizeCanvas();
+resetSection('v1');
+requestAnimationFrame(renderStaff);

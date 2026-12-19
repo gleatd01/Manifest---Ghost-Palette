@@ -68,6 +68,12 @@
                     <option value="normal" selected>🎯 Margin: Normal (±0.35b)</option>
                     <option value="relaxed">🎯 Margin: Relaxed (±0.50b)</option>
                 </select>
+                <select id="audioModeSelect" class="pill-select compact-select" title="Filter out voices/drums or switch to direct Line-In/MIDI cable" aria-label="Audio Filter Mode">
+                    <option value="piano_filter" selected>🛡️ Filter: Piano Only</option>
+                    <option value="church_noisy">⛪ Filter: Church / Noisy</option>
+                    <option value="line_in">🔌 Input: Line-In / MIDI</option>
+                </select>
+                <button id="calibrateNoiseBtn" class="pill-btn secondary compact-btn" title="Measure ambient room noise for 2.5s so voices stay below the piano gate">🎛️ Calibrate</button>
                 <label class="checkbox-pill" title="Matches the right note letter even if played an octave higher or lower">
                     <input type="checkbox" id="octaveFlexCheck" checked />
                     <span>Any Octave</span>
@@ -137,5 +143,6 @@
     </div>
 
     <script type="module" src="./app.js"></script>
+    <script src="./version-switcher.js"></script>
 </body>
 </html>
