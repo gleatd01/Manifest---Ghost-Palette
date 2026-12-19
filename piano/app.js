@@ -208,6 +208,7 @@ const leftHandToggleBtn = document.getElementById('leftHandToggleBtn');
 const beatToggleBtn = document.getElementById('beatToggleBtn');
 const beatDotEls = Array.from(document.querySelectorAll('.beat-dot'));
 const lhCalloutGroup = document.getElementById('lhCalloutGroup');
+const rhCalloutLabel = document.getElementById('rhCalloutLabel');
 const calloutLhNote = document.getElementById('calloutLhNote');
 const calloutLhHint = document.getElementById('calloutLhHint');
 const demoBtn = document.getElementById('demoBtn');
@@ -449,11 +450,13 @@ function updateKeyboardHighlight() {
             }
         }
         lhCalloutGroup.classList.remove('hidden');
+        if (rhCalloutLabel) rhCalloutLabel.classList.remove('hidden');
         calloutLhNote.textContent = lhInfo ? lhInfo.label : target.lhNote;
         calloutLhNote.style.background = lhInfo ? lhInfo.color : '#6366f1';
         calloutLhHint.textContent = `${target.chord}`;
     } else {
         lhCalloutGroup.classList.add('hidden');
+        if (rhCalloutLabel) rhCalloutLabel.classList.add('hidden');
     }
 
     calloutNote.textContent = keyInfo ? keyInfo.label : target.note;
