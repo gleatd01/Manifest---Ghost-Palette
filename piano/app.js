@@ -121,7 +121,7 @@ const TIMING_MARGINS = {
     normal:  { early: 0.35, late: 0.40 },
     relaxed: { early: 0.50, late: 0.55 }
 };
-let timingMarginKey = 'normal';
+let timingMarginKey = 'tight';
 let lastTooEarlyToastTime = 0;
 
 function getTimingMargin() {
@@ -1538,9 +1538,9 @@ if (micGainSelect) {
 }
 
 if (timingMarginSelect) {
-    timingMarginKey = timingMarginSelect.value || 'normal';
+    timingMarginKey = timingMarginSelect.value || 'tight';
     timingMarginSelect.addEventListener('change', (e) => {
-        timingMarginKey = e.target.value || 'normal';
+        timingMarginKey = e.target.value || 'tight';
     });
 }
 
