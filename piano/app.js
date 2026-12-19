@@ -104,6 +104,34 @@ function evaluateAdaptiveTempoState(current, accuracyPct) {
 
 let adaptiveState = loadAdaptiveTempoState();
 
+// --- Disabled Notes (Simplify Song, persisted in localStorage) ---
+const DISABLED_NOTES_STORAGE_KEY = 'piano_disabled_notes_v1';
+const SONG_MELODY_NOTES = Array.from(
+    new Set(SECTIONS.full.notes.map((n) => n.note))
+).sort((a, b) => (KEY_MAP[a]?.midi || 0) - (KEY_MAP[b]?.midi || 0));
+
+function loadDisabledNotes() {
+    try {
+        const raw = localStorage.getItem(DISABLED_NOTES_STORAGE_KEY);
+        if (!raw) return new Set();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return new Set();
+        const valid = parsed.filter((n) => SONG_MELODY_NOTES.includes(n));
+        if (valid.length >= SONG_MELODY_NOTES.length) return new Set();
+        return new Set(valid);
+    } catch (e) {
+        return new Set();
+    }
+}
+
+function saveDisabledNotes(noteSet) {
+    try {
+        localStorage.setItem(DISABLED_NOTES_STORAGE_KEY, JSON.stringify(Array.from(noteSet)));
+    } catch (e) {}
+}
+
+const disabledNotes = loadDisabledNotes();
+
 // --- App State ---
 let currentSectionKey = 'full';
 let notes = [];
@@ -265,6 +293,9 @@ const settingsModal = document.getElementById('settingsModal');
 const settingsCloseBtn = document.getElementById('settingsCloseBtn');
 const adaptiveTempoStatus = document.getElementById('adaptiveTempoStatus');
 const resetAdaptiveBtn = document.getElementById('resetAdaptiveBtn');
+const disableNotesGrid = document.getElementById('disableNotesGrid');
+const disabledNotesSummary = document.getElementById('disabledNotesSummary');
+const enableAllNotesBtn = document.getElementById('enableAllNotesBtn');
 const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
@@ -461,8 +492,8 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
         return false;
     }
     waitingForFirstNote = false;
-    playheadBeat = 0;
-    lastClickedBeatInt = 0;
+    playheadBeat = target.startBeat;
+    lastClickedBeatInt = Math.floor(playheadBeat);
     highlightBeatDot(0);
     lastMatchedTime = performance.now();
     lastMatchedPitchClass = target.note.replace(/[0-9]/g, '');
@@ -472,35 +503,146 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
     return true;
 }
 
+function formatNoteDisplayLabel(noteName) {
+    const info = KEY_MAP[noteName];
+    const octave = noteName.replace(/[^0-9-]/g, '');
+    return info ? `${info.label}${octave}` : noteName;
+}
+
+function buildNoteStaffSvg(noteName, isDisabled) {
+    const info = KEY_MAP[noteName];
+    const staffPos = info ? info.staffPos : 0;
+    const cy = 42 - staffPos * 3.5;
+    const cx = 39;
+    const stemUp = staffPos < 4;
+    const noteColor = isDisabled ? '#64748b' : (info ? info.color : '#38bdf8');
+    const stemX = stemUp ? cx + 5.2 : cx - 5.2;
+    const stemY2 = stemUp ? cy - 20 : cy + 20;
+
+    let accidentalSvg = '';
+    if (noteName.includes('#')) {
+        accidentalSvg = `<text x="26" y="${cy + 4}" font-size="14" font-weight="800" fill="${isDisabled ? '#64748b' : '#eab308'}" font-family="system-ui, sans-serif">♯</text>`;
+    } else if (noteName === 'C5') {
+        accidentalSvg = `<text x="26" y="${cy + 4}" font-size="14" font-weight="800" fill="${isDisabled ? '#64748b' : '#c084fc'}" font-family="system-ui, sans-serif">♮</text>`;
+    }
+
+    const slashSvg = isDisabled
+        ? `<line x1="25" y1="${cy + 10}" x2="53" y2="${cy - 10}" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" />`
+        : '';
+
+    return `<svg class="note-toggle-svg" viewBox="0 0 64 56" aria-hidden="true">
+        <line x1="4" y1="14" x2="60" y2="14" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="21" x2="60" y2="21" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="28" x2="60" y2="28" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="35" x2="60" y2="35" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="42" x2="60" y2="42" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <text x="5" y="34" font-size="26" fill="rgba(226,232,240,0.55)" font-family="Georgia, serif">𝄞</text>
+        ${accidentalSvg}
+        <line x1="${stemX}" y1="${cy}" x2="${stemX}" y2="${stemY2}" stroke="${noteColor}" stroke-width="2" stroke-linecap="round" />
+        <ellipse cx="${cx}" cy="${cy}" rx="6.2" ry="4.4" transform="rotate(-18 ${cx} ${cy})" fill="${noteColor}" />
+        ${slashSvg}
+    </svg>`;
+}
+
+function updateDisabledNotesSummary() {
+    if (disabledNotesSummary) {
+        if (disabledNotes.size === 0) {
+            disabledNotesSummary.textContent = 'Tap a note to remove hard-to-reach keys while keeping song timing';
+        } else {
+            const labels = SONG_MELODY_NOTES.filter((n) => disabledNotes.has(n)).map(formatNoteDisplayLabel);
+            const rawCount = SECTIONS[currentSectionKey].notes.length;
+            const skippedCount = SECTIONS[currentSectionKey].notes.filter((n) => disabledNotes.has(n.note)).length;
+            disabledNotesSummary.textContent = `Skipping: ${labels.join(', ')} • ${skippedCount} ${skippedCount === 1 ? 'note' : 'notes'} hidden in ${SECTIONS[currentSectionKey].name} (${rawCount - skippedCount} left)`;
+        }
+    }
+    if (enableAllNotesBtn) {
+        enableAllNotesBtn.classList.toggle('hidden', disabledNotes.size === 0);
+    }
+}
+
+function renderDisableNotesUI() {
+    if (disableNotesGrid) {
+        disableNotesGrid.innerHTML = '';
+        SONG_MELODY_NOTES.forEach((noteName) => {
+            const isDisabled = disabledNotes.has(noteName);
+            const displayLabel = formatNoteDisplayLabel(noteName);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `note-toggle-btn${isDisabled ? ' disabled' : ''}`;
+            btn.setAttribute('aria-pressed', String(isDisabled));
+            btn.title = `${isDisabled ? 'Tap to re-enable' : 'Tap to disable'} ${displayLabel} (${noteName})`;
+            btn.innerHTML = `${buildNoteStaffSvg(noteName, isDisabled)}<span class="note-toggle-name">${displayLabel}</span><span class="note-toggle-state">${isDisabled ? '✕ Off' : 'Active'}</span>`;
+            btn.addEventListener('click', () => toggleDisabledNote(noteName));
+            disableNotesGrid.appendChild(btn);
+        });
+    }
+    updateDisabledNotesSummary();
+}
+
+function toggleDisabledNote(noteName) {
+    if (!disabledNotes.has(noteName)) {
+        const remainingInSection = SECTIONS[currentSectionKey].notes.filter(
+            (n) => n.note !== noteName && !disabledNotes.has(n.note)
+        ).length;
+        if (disabledNotes.size >= SONG_MELODY_NOTES.length - 1 || remainingInSection === 0) {
+            showToast('Keep at least 1 note enabled!', 'try');
+            return;
+        }
+        disabledNotes.add(noteName);
+    } else {
+        disabledNotes.delete(noteName);
+    }
+    saveDisabledNotes(disabledNotes);
+    renderDisableNotesUI();
+    buildKeyboard();
+    resetSection(currentSectionKey, false);
+    const label = formatNoteDisplayLabel(noteName);
+    showToast(
+        disabledNotes.has(noteName)
+            ? `Disabled ${label} (removed from song)`
+            : `Re-enabled ${label}`,
+        'good'
+    );
+}
+
 /**
  * Assign exact beat positions (`startBeat`) to every note in the selected section
- * so notes scroll smoothly by musical time toward the SimplyPiano playhead line.
+ * BEFORE filtering disabled notes so musical rhythm, rests, and song sync never drift.
  */
 function prepareSectionNotes(sectionKey) {
     const raw = SECTIONS[sectionKey].notes;
+    let positioned;
     if (mode === 'song' || mode === 'church') {
-        return raw.map((item) => ({
+        positioned = raw.map((item) => ({
             ...item,
             startBeat: item.trackBeat,
             endBeat: item.trackBeat + item.beats,
             hit: false
         }));
+    } else {
+        let cursorBeat = 0;
+        positioned = raw.map((item, idx) => {
+            // Add a 1-beat breath rest between musical phrases (matches lead sheet breathing)
+            if (idx > 0 && item.phrase !== raw[idx - 1].phrase) {
+                cursorBeat += 1;
+            }
+            const entry = {
+                ...item,
+                startBeat: cursorBeat,
+                endBeat: cursorBeat + item.beats,
+                hit: false
+            };
+            cursorBeat += item.beats;
+            return entry;
+        });
     }
-    let cursorBeat = 0;
-    return raw.map((item, idx) => {
-        // Add a 1-beat breath rest between musical phrases (matches lead sheet breathing)
-        if (idx > 0 && item.phrase !== raw[idx - 1].phrase) {
-            cursorBeat += 1;
-        }
-        const entry = {
-            ...item,
-            startBeat: cursorBeat,
-            endBeat: cursorBeat + item.beats,
-            hit: false
-        };
-        cursorBeat += item.beats;
-        return entry;
-    });
+
+    if (disabledNotes.size === 0) return positioned;
+    const filtered = positioned.filter((entry) => !disabledNotes.has(entry.note));
+    return filtered.map((entry, idx) => ({
+        ...entry,
+        lhAttack: idx === 0 || entry.chord !== filtered[idx - 1].chord || entry.phrase !== filtered[idx - 1].phrase
+    }));
 }
 
 // --- Beat Dots & Metronome Pulse ---
@@ -598,6 +740,9 @@ function buildKeyboard() {
     whiteKeys.forEach((k) => {
         const btn = document.createElement('button');
         btn.className = 'white-key';
+        if (k.hand === 'R' && disabledNotes.has(k.note)) {
+            btn.classList.add('disabled-key');
+        }
         btn.dataset.note = k.note;
         btn.style.setProperty('--key-color', k.color);
         btn.innerHTML = `
@@ -621,6 +766,9 @@ function buildKeyboard() {
         const leftPercent = ((leftWhiteIdx + 1) / whiteCount) * 100 - blackOffsetPct;
         const btn = document.createElement('button');
         btn.className = 'black-key';
+        if (k.hand === 'R' && disabledNotes.has(k.note)) {
+            btn.classList.add('disabled-key');
+        }
         btn.dataset.note = k.note;
         btn.style.left = `${leftPercent}%`;
         btn.style.setProperty('--key-color', k.color);
@@ -1185,18 +1333,21 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     } else if (mode === 'tempo') {
         // Tempo Mode waits on the first note right at the blue vertical line until played
         waitingForFirstNote = true;
-        playheadBeat = 0;
-        lastClickedBeatInt = 0;
+        const firstBeat = notes[0] ? notes[0].startBeat : 0;
+        playheadBeat = firstBeat;
+        lastClickedBeatInt = Math.floor(firstBeat);
         lastFrameTime = performance.now();
         setPlayingState(false);
     } else {
         waitingForFirstNote = false;
-        playheadBeat = -1.5;
+        const firstBeat = notes[0] ? notes[0].startBeat : 0;
+        playheadBeat = firstBeat - 1.5;
         lastClickedBeatInt = Math.floor(playheadBeat) - 1;
         lastFrameTime = performance.now();
         setPlayingState(autoPlay);
     }
 
+    updateDisabledNotesSummary();
     updateKeyboardHighlight();
     updateHud();
 }
@@ -1254,7 +1405,7 @@ function renderStaff(now) {
         }
     } else if (isPlaying && mode === 'tempo' && currentIndex < notes.length) {
         if (waitingForFirstNote && currentIndex === 0) {
-            playheadBeat = 0;
+            playheadBeat = targetNote ? targetNote.startBeat : 0;
         } else {
             // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
             playheadBeat += dtSec * beatsPerSec;
@@ -1843,6 +1994,7 @@ beatToggleBtn.addEventListener('click', () => {
 if (settingsBtn && settingsModal) {
     settingsBtn.addEventListener('click', () => {
         updateAdaptiveTempoStatusUI();
+        renderDisableNotesUI();
         settingsModal.classList.remove('hidden');
     });
     settingsModal.addEventListener('click', (e) => {
@@ -1852,6 +2004,16 @@ if (settingsBtn && settingsModal) {
 if (settingsCloseBtn && settingsModal) {
     settingsCloseBtn.addEventListener('click', () => {
         settingsModal.classList.add('hidden');
+    });
+}
+if (enableAllNotesBtn) {
+    enableAllNotesBtn.addEventListener('click', () => {
+        disabledNotes.clear();
+        saveDisabledNotes(disabledNotes);
+        renderDisableNotesUI();
+        buildKeyboard();
+        resetSection(currentSectionKey, false);
+        showToast('All notes enabled!', 'good');
     });
 }
 if (resetAdaptiveBtn) {
@@ -1876,8 +2038,9 @@ playPauseBtn.addEventListener('click', () => {
     }
     if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
         waitingForFirstNote = false;
-        playheadBeat = -2.0;
-        lastClickedBeatInt = -3;
+        const firstBeat = notes[0] ? notes[0].startBeat : 0;
+        playheadBeat = firstBeat - 2.0;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
         setPlayingState(true);
         return;
     }
@@ -1980,8 +2143,9 @@ function switchMode(nextMode) {
         stopWaitPulse();
         if (currentIndex === 0) {
             waitingForFirstNote = true;
-            playheadBeat = 0;
-            lastClickedBeatInt = 0;
+            const firstBeat = notes[0] ? notes[0].startBeat : 0;
+            playheadBeat = firstBeat;
+            lastClickedBeatInt = Math.floor(firstBeat);
             setPlayingState(false);
         } else if (notes[currentIndex]) {
             waitingForFirstNote = false;
@@ -2208,6 +2372,7 @@ beatToggleBtn.classList.add('beat-on');
 applyTempoPercent(adaptiveState.tempoPercent);
 syncSongSettingsUI();
 updateAdaptiveTempoStatusUI();
+renderDisableNotesUI();
 buildKeyboard();
 resizeCanvas();
 resetSection('full');
