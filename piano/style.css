@@ -765,6 +765,7 @@ html, body {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    max-width: 100%;
 }
 
 .settings-row.adaptive-row {
@@ -774,6 +775,12 @@ html, body {
 
 .settings-card .tempo-wrap input[type="range"] {
     width: 120px;
+}
+
+.settings-card .version-select {
+    max-width: 260px;
+    width: 100%;
+    cursor: pointer;
 }
 
 @media (max-width: 820px) {

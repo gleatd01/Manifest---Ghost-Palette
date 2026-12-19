@@ -104,24 +104,11 @@
 
     function mount() {
         if (document.getElementById('pianoVersionSelect')) return;
-        injectStyles();
 
         const current = detectCurrentVersion();
-        const bar = document.createElement('footer');
-        bar.className = 'piano-version-bar';
-        bar.setAttribute('aria-label', 'Piano Version Selector');
-
-        const left = document.createElement('div');
-        left.className = 'piano-version-left';
-
-        const label = document.createElement('label');
-        label.className = 'piano-version-label';
-        label.htmlFor = 'pianoVersionSelect';
-        label.textContent = '🧪 Dev Version:';
 
         const select = document.createElement('select');
         select.id = 'pianoVersionSelect';
-        select.className = 'piano-version-select';
         select.setAttribute('aria-label', 'Select Piano App Version');
 
         VERSIONS.forEach((v) => {
@@ -138,6 +125,32 @@
                 window.location.href = targetPath;
             }
         });
+
+        const inlineMount = document.getElementById('versionSwitcherMount');
+        if (inlineMount) {
+            select.className = 'pill-select compact-select version-select';
+            inlineMount.appendChild(select);
+            const noteEl = document.getElementById('versionSwitcherNote');
+            if (noteEl) {
+                noteEl.textContent = current.shortNote;
+            }
+            return;
+        }
+
+        injectStyles();
+        select.className = 'piano-version-select';
+
+        const bar = document.createElement('footer');
+        bar.className = 'piano-version-bar';
+        bar.setAttribute('aria-label', 'Piano Version Selector');
+
+        const left = document.createElement('div');
+        left.className = 'piano-version-left';
+
+        const label = document.createElement('label');
+        label.className = 'piano-version-label';
+        label.htmlFor = 'pianoVersionSelect';
+        label.textContent = '🧪 Dev Version:';
 
         left.appendChild(label);
         left.appendChild(select);
