@@ -16,9 +16,9 @@ import {
 export const MERIDIANS: MeridianDef[] = [
   {
     id: 'ren_mai',
-    name: 'Conception Vessel',
-    cnName: '任脉',
-    shortLabel: '任',
+    name: 'Core Vessel',
+    cnName: 'Channel I',
+    shortLabel: 'I',
     svgX: 90,
     svgY: 132,
     maxLevel: 5,
@@ -37,9 +37,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'du_mai',
-    name: 'Governing Vessel',
-    cnName: '督脉',
-    shortLabel: '督',
+    name: 'Spine Conduit',
+    cnName: 'Channel II',
+    shortLabel: 'II',
     svgX: 90,
     svgY: 66,
     maxLevel: 5,
@@ -58,9 +58,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'chong_mai',
-    name: 'Penetrating Vessel',
-    cnName: '冲脉',
-    shortLabel: '冲',
+    name: 'Heart Surge',
+    cnName: 'Channel III',
+    shortLabel: 'III',
     svgX: 90,
     svgY: 100,
     maxLevel: 5,
@@ -79,9 +79,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'dai_mai',
-    name: 'Belt Vessel',
-    cnName: '带脉',
-    shortLabel: '带',
+    name: 'Aura Girdle',
+    cnName: 'Channel IV',
+    shortLabel: 'IV',
     svgX: 90,
     svgY: 158,
     maxLevel: 5,
@@ -100,9 +100,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'yin_qiao',
-    name: 'Yin Heel Vessel',
-    cnName: '阴跷',
-    shortLabel: '阴跷',
+    name: 'Lunar Stride',
+    cnName: 'Channel V',
+    shortLabel: 'V',
     svgX: 60,
     svgY: 184,
     maxLevel: 5,
@@ -121,9 +121,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'yang_qiao',
-    name: 'Yang Heel Vessel',
-    cnName: '阳跷',
-    shortLabel: '阳跷',
+    name: 'Solar Stride',
+    cnName: 'Channel VI',
+    shortLabel: 'VI',
     svgX: 120,
     svgY: 184,
     maxLevel: 5,
@@ -142,9 +142,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'yin_wei',
-    name: 'Yin Linking Vessel',
-    cnName: '阴维',
-    shortLabel: '阴维',
+    name: 'Inner Seal',
+    cnName: 'Channel VII',
+    shortLabel: 'VII',
     svgX: 52,
     svgY: 112,
     maxLevel: 5,
@@ -163,9 +163,9 @@ export const MERIDIANS: MeridianDef[] = [
   },
   {
     id: 'yang_wei',
-    name: 'Yang Linking Vessel',
-    cnName: '阳维',
-    shortLabel: '阳维',
+    name: 'Aegis Ward',
+    cnName: 'Channel VIII',
+    shortLabel: 'VIII',
     svgX: 128,
     svgY: 112,
     maxLevel: 5,
@@ -243,7 +243,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'bamboo_sword',
     name: 'Green Bamboo Flying Sword',
-    cnName: '青竹飞剑',
+    cnName: 'Spirit Blade',
     rarity: 'spirit',
     minRealmIndex: 0,
     forgeStoneCost: 55,
@@ -264,7 +264,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'crimson_gourd',
     name: 'Crimson Spirit Gourd',
-    cnName: '赤炎葫芦',
+    cnName: 'Essence Vessel',
     rarity: 'spirit',
     minRealmIndex: 1,
     forgeStoneCost: 95,
@@ -285,7 +285,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'soul_bell',
     name: 'Soul-Calming Bronze Bell',
-    cnName: '定魂铜钟',
+    cnName: 'Ward Relic',
     rarity: 'earth',
     minRealmIndex: 3,
     forgeStoneCost: 220,
@@ -306,7 +306,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'mountain_cauldron',
     name: 'Mountain-River Cauldron',
-    cnName: '山河鼎',
+    cnName: 'Command Relic',
     rarity: 'earth',
     minRealmIndex: 4,
     forgeStoneCost: 380,
@@ -327,7 +327,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'spirit_pagoda',
     name: 'Nine-Heavens Pagoda',
-    cnName: '九天镇魂塔',
+    cnName: 'Storm Tower',
     rarity: 'heaven',
     minRealmIndex: 5,
     forgeStoneCost: 820,
@@ -348,7 +348,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'myriad_jade_slip',
     name: 'Myriad Laws Jade Slip',
-    cnName: '万法玉简',
+    cnName: 'Arcane Codex',
     rarity: 'heaven',
     minRealmIndex: 6,
     forgeStoneCost: 1350,
@@ -369,7 +369,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'void_halberd',
     name: 'Void-Severing Halberd',
-    cnName: '破虚戟',
+    cnName: 'Mythic Weapon',
     rarity: 'immortal',
     minRealmIndex: 8,
     forgeStoneCost: 3200,
@@ -390,7 +390,7 @@ export const SPIRIT_ARTIFACTS: SpiritArtifactDef[] = [
   {
     id: 'chaos_lotus',
     name: 'Chaos Green Lotus',
-    cnName: '混沌青莲',
+    cnName: 'Primordial Relic',
     rarity: 'immortal',
     minRealmIndex: 10,
     forgeStoneCost: 7500,
@@ -457,7 +457,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
   {
     id: 'azure_crane',
     name: 'Azure Spirit Crane',
-    cnName: '青灵鹤',
+    cnName: 'Scout Familiar',
     rarity: 'spirit',
     element: 'wood',
     minRealmIndex: 0,
@@ -478,7 +478,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
   {
     id: 'vermilion_fox',
     name: 'Vermilion Flame Fox',
-    cnName: '赤焰灵狐',
+    cnName: 'Striker Familiar',
     rarity: 'earth',
     element: 'fire',
     minRealmIndex: 2,
@@ -499,7 +499,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
   {
     id: 'black_tortoise',
     name: 'Black Tortoise Hatchling',
-    cnName: '玄武幼龟',
+    cnName: 'Bastion Familiar',
     rarity: 'earth',
     element: 'water',
     minRealmIndex: 4,
@@ -520,7 +520,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
   {
     id: 'jade_qilin',
     name: 'Auspicious Jade Qilin',
-    cnName: '玉麟兽',
+    cnName: 'Omen Familiar',
     rarity: 'heaven',
     element: 'earth',
     minRealmIndex: 6,
@@ -541,7 +541,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
   {
     id: 'golden_dragon',
     name: 'Golden Flood-Dragon',
-    cnName: '金蛟龙',
+    cnName: 'Apex Familiar',
     rarity: 'immortal',
     element: 'metal',
     minRealmIndex: 8,
@@ -557,7 +557,7 @@ export const SPIRIT_BEASTS: SpiritBeastDef[] = [
     baseTribResist: 16,
     tribResistPerStage: 5,
     lifespanPerStage: 45,
-    description: 'Sovereign sky-serpent radiating imperial thunder across nine thousand li.'
+    description: 'Sovereign sky-serpent radiating imperial thunder across the entire horizon.'
   }
 ];
 
@@ -608,7 +608,7 @@ export const SECRET_REALMS: SecretRealmDef[] = [
   {
     id: 'misty_herb_valley',
     name: 'Misty Herb Valley',
-    cnName: '雾灵药谷',
+    cnName: 'Rank F Rift',
     minRealmIndex: 0,
     recommendedPower: 180,
     entryStoneCost: 10,
@@ -622,7 +622,7 @@ export const SECRET_REALMS: SecretRealmDef[] = [
   {
     id: 'sunken_sword_abyss',
     name: 'Sunken Sword Abyss',
-    cnName: '沉剑深渊',
+    cnName: 'Rank D Rift',
     minRealmIndex: 2,
     recommendedPower: 520,
     entryStoneCost: 28,
@@ -636,7 +636,7 @@ export const SECRET_REALMS: SecretRealmDef[] = [
   {
     id: 'ancient_pill_ruins',
     name: 'Ancient Pill Ruins',
-    cnName: '古丹废墟',
+    cnName: 'Rank C Rift',
     minRealmIndex: 4,
     recommendedPower: 1500,
     entryStoneCost: 65,
@@ -650,7 +650,7 @@ export const SECRET_REALMS: SecretRealmDef[] = [
   {
     id: 'thunderclap_peak',
     name: 'Thunderclap Peak',
-    cnName: '落雷绝壁',
+    cnName: 'Rank B Rift',
     minRealmIndex: 6,
     recommendedPower: 4200,
     entryStoneCost: 160,
@@ -664,7 +664,7 @@ export const SECRET_REALMS: SecretRealmDef[] = [
   {
     id: 'immortal_sovereign_tomb',
     name: 'Immortal Sovereign Tomb',
-    cnName: '仙帝遗冢',
+    cnName: 'Rank S Rift',
     minRealmIndex: 8,
     recommendedPower: 12000,
     entryStoneCost: 420,
@@ -739,7 +739,7 @@ export const BREW_RECIPES: BrewRecipeDef[] = [
   {
     id: 'nine_turn_qi',
     name: 'Nine-Turn Qi Pill',
-    cnName: '九转聚气丹',
+    cnName: 'Elixir I',
     herbCost: 3,
     stoneCost: 8,
     kind: 'qi_pct',
@@ -750,7 +750,7 @@ export const BREW_RECIPES: BrewRecipeDef[] = [
   {
     id: 'ward_tribulation',
     name: 'Tribulation-Warding Elixir',
-    cnName: '护劫灵丹',
+    cnName: 'Elixir II',
     herbCost: 5,
     stoneCost: 16,
     kind: 'breakthrough_buff',
@@ -761,18 +761,18 @@ export const BREW_RECIPES: BrewRecipeDef[] = [
   {
     id: 'clear_heart_dew',
     name: 'Clear-Heart Lotus Dew',
-    cnName: '清心灵露',
+    cnName: 'Elixir III',
     herbCost: 4,
     stoneCost: 12,
     kind: 'dao_heart',
     baseValue: 20,
-    shortEffect: '+20 Dao Heart & +10y Span',
-    description: 'Calms heart-demon whispers, sharpens perception, and polishes the mirror of Dao Heart.'
+    shortEffect: '+20 Focus & +10y Span',
+    description: 'Calms shaky nerves, sharpens perception, and polishes your mental focus.'
   },
   {
     id: 'marrow_wash_pill',
     name: 'Marrow-Washing Pill',
-    cnName: '洗髓伐骨丹',
+    cnName: 'Elixir IV',
     herbCost: 7,
     stoneCost: 26,
     kind: 'marrow_wash',
@@ -793,57 +793,57 @@ export function rollPillGrade(
   const bonus = Math.max(0, alchemyBonusPct) * 0.6 + (daoHeart >= 85 ? 16 : daoHeart >= 60 ? 8 : 0);
   const roll = Math.random() * 100 + bonus;
   if (roll >= 112) {
-    return { grade: 'Heaven-Patterned', cnGrade: '丹纹', multiplier: 2.0 };
+    return { grade: 'Heaven-Patterned', cnGrade: '[Legendary]', multiplier: 2.0 };
   }
   if (roll >= 86) {
-    return { grade: 'Earth', cnGrade: '地品', multiplier: 1.5 };
+    return { grade: 'Earth', cnGrade: '[Rare]', multiplier: 1.5 };
   }
   if (roll >= 52) {
-    return { grade: 'Spirit', cnGrade: '灵品', multiplier: 1.2 };
+    return { grade: 'Spirit', cnGrade: '[Uncommon]', multiplier: 1.2 };
   }
-  return { grade: 'Mortal', cnGrade: '凡品', multiplier: 1.0 };
+  return { grade: 'Mortal', cnGrade: '[Common]', multiplier: 1.0 };
 }
 
 export function getDaoAlignment(karma: number): DaoAlignmentInfo {
   if (karma >= 25) {
     return {
       id: 'righteous',
-      name: 'Righteous Path',
-      cnName: '正道',
+      name: 'Paragon',
+      cnName: 'Order',
       pillClass: 'bg-jade-100 text-jade-800 border-jade-500/45',
       qiBonusPct: 6,
       powerBonusPct: 0,
       stoneBonusPct: 0,
       discipleTributePct: 10,
       breakthroughBonus: 0.04,
-      description: 'Favored by heaven & disciples: +4% BT, +10% Disciple Tribute, +6% Qi.'
+      description: 'Favored by Order & disciples: +4% BT, +10% Disciple Tribute, +6% Essence/s.'
     };
   }
   if (karma <= -25) {
     return {
       id: 'demonic',
-      name: 'Demonic Path',
-      cnName: '魔道',
+      name: 'Reaver',
+      cnName: 'Chaos',
       pillClass: 'bg-cinnabar-100 text-cinnabar-700 border-cinnabar-500/50',
       qiBonusPct: 6,
       powerBonusPct: 15,
       stoneBonusPct: 10,
       discipleTributePct: 0,
       breakthroughBonus: -0.03,
-      description: 'Fierce & unrestrained: +15% Power, +10% Stones, +6% Qi, -3% BT (fiercer lightning).'
+      description: 'Fierce & unrestrained: +15% Power, +10% Stones, +6% Essence/s, -3% BT (fiercer storms).'
     };
   }
   return {
     id: 'unfettered',
-    name: 'Unfettered Dao',
-    cnName: '逍遥',
+    name: 'Wayfarer',
+    cnName: 'Neutral',
     pillClass: 'bg-imperial-100 text-imperial-700 border-imperial-500/45',
     qiBonusPct: 8,
     powerBonusPct: 5,
     stoneBonusPct: 8,
     discipleTributePct: 0,
     breakthroughBonus: 0.01,
-    description: 'Walks freely between light and shadow: +8% Qi, +5% Power, +8% Stones, +1% BT.'
+    description: 'Walks freely between light and shadow: +8% Essence/s, +5% Power, +8% Stones, +1% BT.'
   };
 }
 
@@ -852,8 +852,8 @@ export function getDaoHeartState(daoHeart: number): DaoHeartState {
   if (value >= 85) {
     return {
       value,
-      label: 'Clear Mirror',
-      cnLabel: '道心通明',
+      label: 'Clear Focus',
+      cnLabel: 'Focus IV',
       colorClass: 'text-jade-700',
       qiBonusPct: 12,
       breakthroughBonus: 0.06,
@@ -864,7 +864,7 @@ export function getDaoHeartState(daoHeart: number): DaoHeartState {
     return {
       value,
       label: 'Steadfast',
-      cnLabel: '道心稳固',
+      cnLabel: 'Focus III',
       colorClass: 'text-imperial-600',
       qiBonusPct: 6,
       breakthroughBonus: 0.03,
@@ -874,8 +874,8 @@ export function getDaoHeartState(daoHeart: number): DaoHeartState {
   if (value >= 35) {
     return {
       value,
-      label: 'Restless',
-      cnLabel: '心绪微澜',
+      label: 'Unsteady',
+      cnLabel: 'Focus II',
       colorClass: 'text-amber-700',
       qiBonusPct: 0,
       breakthroughBonus: 0,
@@ -884,8 +884,8 @@ export function getDaoHeartState(daoHeart: number): DaoHeartState {
   }
   return {
     value,
-    label: 'Heart-Demon Whispers',
-    cnLabel: '心魔暗生',
+    label: 'Shaken',
+    cnLabel: 'Focus I',
     colorClass: 'text-cinnabar-600',
     qiBonusPct: 0,
     breakthroughBonus: -0.04,
@@ -896,56 +896,56 @@ export function getDaoHeartState(daoHeart: number): DaoHeartState {
 export function getTribulationInfo(nextRealmIndex: number): TribulationInfo | null {
   if (nextRealmIndex === 3) {
     return {
-      name: 'Minor Wind-Fire Tribulation',
-      cnName: '风火小劫',
+      name: 'Minor Wind-Fire Trial',
+      cnName: '3-Strike Trial',
       strikes: 3,
       severity: 'minor',
-      summary: 'Three gusts of cyan wind and earth-fire test whether your Qi can truly refine.'
+      summary: 'Three gusts of gale-wind and ember-fire test whether your Essence can truly refine.'
     };
   }
   if (nextRealmIndex === 5) {
     return {
-      name: 'Foundation Thunder Tribulation',
-      cnName: '筑基雷劫',
+      name: 'Foundation Storm Trial',
+      cnName: '3-Strike Storm',
       strikes: 3,
       severity: 'minor',
-      summary: 'Dark clouds gather over your peak as three violet bolts strike your newly cast foundation.'
+      summary: 'Dark clouds gather over your peak as three violet bolts strike your newly cast core.'
     };
   }
   if (nextRealmIndex === 7) {
     return {
-      name: 'Three-Nine Golden Core Lightning',
-      cnName: '三九金丹劫',
+      name: 'Six-Bolt Golden Core Trial',
+      cnName: '6-Strike Storm',
       strikes: 6,
       severity: 'major',
-      summary: 'Six roaring arcs descend from heaven to temper your Golden Core into perfection.'
+      summary: 'Six roaring arcs descend from above to temper your Golden Core into perfection.'
     };
   }
   if (nextRealmIndex === 9) {
     return {
-      name: 'Six-Nine Nascent Soul Tribulation',
-      cnName: '六九元婴劫',
+      name: 'Six-Bolt Soulfire Trial',
+      cnName: '6-Strike Wrath',
       strikes: 6,
       severity: 'major',
-      summary: 'Crimson-gold lightning shakes ten thousand li as your infant spirit emerges.'
+      summary: 'Crimson-gold lightning shakes the horizon as your awakened spirit emerges.'
     };
   }
   if (nextRealmIndex === 11) {
     return {
-      name: 'Nine-Nine Immortal Ascension Tribulation',
-      cnName: '九九飞升天劫',
+      name: 'Nine-Bolt Ascension Trial',
+      cnName: '9-Strike Judgment',
       strikes: 9,
       severity: 'celestial',
-      summary: 'The supreme celestial gate opens behind nine apocalyptic pillars of immortal thunder.'
+      summary: 'The supreme celestial gate opens behind nine apocalyptic pillars of storm thunder.'
     };
   }
   if (nextRealmIndex >= 12) {
     return {
-      name: 'Celestial Dao Tribulation',
-      cnName: '天道灭世劫',
+      name: 'Celestial Sovereign Judgment',
+      cnName: '9-Strike Apex',
       strikes: 9,
       severity: 'celestial',
-      summary: 'Heavenly law itself challenges an ascendant Sovereign across nine void-shattering waves.'
+      summary: 'Cosmic law itself challenges an ascendant Sovereign across nine void-shattering waves.'
     };
   }
   return null;

@@ -68,7 +68,7 @@ export function HelpModal({
           <div>
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-jade-600">
               <HelpCircle className="h-3.5 w-3.5" />
-              <span>Dao Guide &amp; Help</span>
+              <span>System Guide &amp; Help</span>
             </div>
             <h2 className="font-serif text-lg font-bold text-ink-900">
               {activeTopicLabel} Scroll
@@ -139,7 +139,7 @@ export function HelpModal({
                   <span>Combat Power Formula &amp; Why Power Changes</span>
                 </h3>
                 <p className="mt-1 text-ink-700">
-                  <strong>Total Power</strong> = (<em>Realm Base + Cultivation Power</em>) × (<em>Method + Physiques + Sect Rank + RTS Peaks + Meridians + Artifact + Beast + Dao Path + Resonance</em>) + <strong>Upward Disciple Tribute</strong>.
+                  <strong>Total Power</strong> = (<em>Realm Base + Cultivation Power</em>) × (<em>Manual + Physiques + Rank + Strongholds + Channels + Relic + Familiar + Alignment + Attributes + Class + Titles + Resonance</em>) + <strong>Upward Disciple Tribute</strong>.
                 </p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
                   <li>
@@ -156,14 +156,15 @@ export function HelpModal({
 
               <section className="rounded-xl border border-indigo-400/45 bg-indigo-50/70 p-2.5">
                 <h3 className="font-serif text-[12.5px] font-bold text-indigo-950">
-                  Classic Xianxia Paths Inside Cultivate
+                  Western LitRPG System &amp; Progression Paths
                 </h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-ink-700">
-                  <li><strong>Eight Meridians (奇经八脉):</strong> Use Spirit Stones + Refining Essence to unblock 8 vessels (Lv.0–5) for permanent Qi, Power, Tribute, Lifespan, Alchemy &amp; Tribulation Defense.</li>
-                  <li><strong>Dao Heart &amp; Karma:</strong> High Dao Heart (道心 85+) grants +12% Qi, +6% BT &amp; +15% Pill Quality. Karma tilts you between <em>Righteous (正道)</em>, <em>Unfettered (逍遥)</em>, and <em>Demonic (魔道)</em>.</li>
-                  <li><strong>Treasures (法宝 / 灵兽):</strong> Forge Natal Artifacts &amp; tame Guardian Spirit Beasts — both pass down across generations as clan heirlooms!</li>
-                  <li><strong>Cauldron Alchemy (炼丹炉):</strong> Brew Spirit Herbs into pills that roll <em>Mortal / Spirit / Earth / Heaven-Patterned (丹纹 2×)</em> grades.</li>
-                  <li><strong>Heavenly Tribulations (天劫):</strong> Major realm breakthroughs unleash named lightning tribulations mitigated by Tribulation Defense.</li>
+                  <li><strong>System Status Sheet (Status tab):</strong> Level up with XP from Meditating, Rifts, Trials, Alchemy &amp; Breakthroughs to earn <strong>+3 Stat Points/Lv</strong> (STR/SPI/CON/AGI/WIL), unlock an evolving <strong>Ascension Class</strong> at Lv.2/10/20, and earn permanent <strong>System Titles</strong>.</li>
+                  <li><strong>Astral Channels (Channels tab):</strong> Use Stones + Refining Essence to unblock 8 conduits (Lv.0–5) for permanent Essence, Power, Tribute, Lifespan, Alchemy &amp; Trial Defense.</li>
+                  <li><strong>Focus &amp; Alignment:</strong> High Focus (85+) grants +12% Essence/s, +6% BT &amp; +15% Alchemy. Alignment tilts between <em>Paragon (Order)</em>, <em>Wayfarer (Neutral)</em>, and <em>Reaver (Chaos)</em>.</li>
+                  <li><strong>Gear (Relics &amp; Familiars):</strong> Forge Soulbound Relics &amp; tame Bonded Familiars — both persist across generations as clan heirlooms!</li>
+                  <li><strong>Cauldron Alchemy:</strong> Brew Spirit Herbs into elixirs rolling <em>Common / Uncommon / Rare / Legendary (2×)</em> grades.</li>
+                  <li><strong>Lightning Trials:</strong> Major realm breakthroughs unleash multi-strike storm trials mitigated by Trial Defense (from Channels, Relics, Familiars, CON &amp; Warden class).</li>
                 </ul>
               </section>
             </>
@@ -255,7 +256,7 @@ export function HelpModal({
                     <strong>Flow ↑ (Disciples → Self):</strong> Direct disciples beneath you channel golden Tribute Power &amp; Qi upward into you.
                   </li>
                   <li>
-                    <strong>Wu Xing Links:</strong> Matching generating elements across generations (<strong>Water → Wood → Fire → Earth → Metal</strong>) spark glowing +14–18% Resonance bonuses.
+                    <strong>Elemental Links:</strong> Matching generating elements across generations (<strong>Water → Wood → Fire → Earth → Metal</strong>) spark glowing +14–18% Resonance bonuses.
                   </li>
                   <li>
                     <strong>Tap any Cultivator:</strong> Open their detail drawer to inspect roots, physiques, and legacy bonuses. Tap <strong>Self</strong> (or the <strong>Cultivate</strong> / <strong>Break Through</strong> button above the tree) to advance!
@@ -285,7 +286,7 @@ export function HelpModal({
                   <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top → Elder → Sect Patriarch</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
                 </li>
                 <li>
-                  <strong>Secret Realms (秘境历练):</strong> Send yourself into timed expeditions (progresses offline too!) to gather <strong>Spirit Herbs</strong> for Cauldron Alchemy &amp; Beasts, plus <strong>Refining Essence</strong> for Meridians &amp; Artifacts.
+                  <strong>Mystic Rifts:</strong> Send yourself into timed expeditions (accelerated by AGI and Spellblade speed, progressing offline too!) to gather <strong>Spirit Herbs</strong>, <strong>Refining Essence</strong>, Stones, and System XP.
                 </li>
                 <li>
                   <strong>Elemental Advantage (+20%):</strong> Wood overcomes Earth, Earth overcomes Water, Water overcomes Fire, Fire overcomes Metal, Metal overcomes Wood.
@@ -314,7 +315,7 @@ export function HelpModal({
                   <strong>Realms &amp; Cycle:</strong> View all <strong>16 Cultivation Realms</strong> (up to Celestial Sovereign) and the Wu Xing generating/overcoming star chart.
                 </li>
                 <li>
-                  <strong>Legacy &amp; Clan Heirlooms:</strong> Track your Eight Meridians, Natal Artifacts, Guardian Spirit Beasts, Secret Realms cleared, and Dao Path inside the <strong>Legacy</strong> sub-tab — all preserved across generations!
+                  <strong>Legacy &amp; Clan Heirlooms:</strong> Track your System Level, Titles, Astral Channels, Soulbound Relics, Bonded Familiars, Mystic Rifts cleared, and Alignment inside the <strong>Legacy</strong> sub-tab — all preserved across generations!
                 </li>
                 <li>
                   <strong>Save Scroll &amp; Offline App:</strong> Auto-saves continuously in browser storage. Export/import JSON backups here or inside <strong>⚙️ Settings</strong>, where you can also install TaoRPG as an offline Home Screen app (PWA).

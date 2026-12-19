@@ -17,7 +17,13 @@ export function SecretRealmsSection({
   const activeExp = state.activeExpedition;
   const activeRealm = activeExp ? SECRET_REALM_MAP[activeExp.secretRealmId] : null;
   const remainingSec = activeExp
-    ? Math.max(0, Math.ceil(((100 - activeExp.progress) / 100) * activeExp.durationSeconds))
+    ? Math.max(
+        0,
+        Math.ceil(
+          (((100 - activeExp.progress) / 100) * activeExp.durationSeconds) /
+            Math.max(1, 1 + stats.riftSpeedBonusPct / 100)
+        )
+      )
     : 0;
 
   return (
@@ -47,9 +53,9 @@ export function SecretRealmsSection({
             <div className="font-bold text-ink-900 text-xs">{state.completedExpeditions}</div>
           </div>
         </div>
-        {stats.activeBeastEval.herbYieldPct > 0 && (
+        {(stats.activeBeastEval.herbYieldPct > 0 || stats.riftSpeedBonusPct > 0 || stats.riftLootBonusPct > 0) && (
           <p className="mt-2 text-[9.5px] font-semibold text-jade-700">
-            {stats.activeBeast?.name} scouting bonus: +{stats.activeBeastEval.herbYieldPct}% Spirit Herbs!
+            Rift Bonuses: +{stats.riftSpeedBonusPct}% Speed • +{stats.activeBeastEval.herbYieldPct + stats.riftLootBonusPct}% Herbs &amp; Loot
           </p>
         )}
       </section>
@@ -60,7 +66,7 @@ export function SecretRealmsSection({
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[9.5px] font-bold uppercase tracking-wider text-jade-700">
-                Exploring Secret Realm (Progresses Offline!)
+                Clearing Mystic Rift (Progresses Offline!)
               </div>
               <h3 className="font-serif text-sm font-bold text-ink-900">
                 {activeRealm.name} <span className="text-[11px] font-normal text-ink-600">{activeRealm.cnName}</span>

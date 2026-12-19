@@ -90,8 +90,7 @@ export const CultivatorNode = forwardRef<HTMLButtonElement, CultivatorNodeProps>
                     key={root}
                     className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[8.5px] font-bold leading-tight ${el.bgClass} ${el.textClass} ${el.borderClass}`}
                   >
-                    <span>{el.cn}</span>
-                    {!compact && <span>{el.label}</span>}
+                    <span>{compact ? el.cn : el.label}</span>
                   </span>
                 );
               })}

@@ -72,14 +72,26 @@ function ArtifactIcon({ id }: { id: string }) {
   );
 }
 
-function BeastMedallion({ cnName, strokeHex }: { cnName: string; strokeHex: string }) {
+function BeastMedallion({ id, strokeHex }: { id: string; strokeHex: string }) {
   return (
     <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden="true">
       <circle cx="20" cy="20" r="18" fill="#f4f1ea" stroke={strokeHex} strokeWidth="2" />
       <circle cx="20" cy="20" r="14" fill="none" stroke="#d6a442" strokeWidth="0.9" strokeDasharray="3 2" />
-      <text x="20" y="24" textAnchor="middle" fontSize="11" fontWeight="700" fill={strokeHex}>
-        {cnName.slice(-1)}
-      </text>
+      {id === 'azure_crane' && (
+        <path d="M11 23 Q17 15 24 18 L29 14 L25 20 Q21 26 11 23 Z" fill={strokeHex} />
+      )}
+      {id === 'vermilion_fox' && (
+        <path d="M13 24 L15 13 L20 18 L25 13 L27 24 Q20 29 13 24 Z" fill={strokeHex} />
+      )}
+      {id === 'black_tortoise' && (
+        <path d="M11 24 Q20 12 29 24 Z M14 24 L13 28 M26 24 L27 28" fill={strokeHex} stroke={strokeHex} strokeWidth="1.6" />
+      )}
+      {id === 'jade_qilin' && (
+        <path d="M14 26 L16 14 L21 16 L24 11 L26 20 L25 26 Z" fill={strokeHex} />
+      )}
+      {id === 'golden_dragon' && (
+        <path d="M12 25 Q16 12 24 16 Q29 18 27 25 Q22 21 19 25 Q15 28 12 25 Z" fill={strokeHex} />
+      )}
     </svg>
   );
 }
@@ -115,7 +127,7 @@ export function ArtifactsBeastsPanel({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Shield className="h-4 w-4 text-cinnabar-500" />
-            <h3 className="font-serif text-sm font-bold text-ink-900">Natal Spirit Artifacts (本命法宝)</h3>
+            <h3 className="font-serif text-sm font-bold text-ink-900">Soulbound Relics</h3>
           </div>
           <span className="text-[9.5px] font-bold text-ink-500">
             Heirlooms kept across gens
@@ -182,7 +194,7 @@ export function ArtifactsBeastsPanel({
                     <>
                       <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-ink-500">
                         <Lock className="h-3 w-3" />
-                        {getRealmByIndex(art.minRealmIndex).shortTag} • {art.forgeStoneCost}靈 {art.forgeEssenceCost}材
+                        {getRealmByIndex(art.minRealmIndex).shortTag} • {art.forgeStoneCost} Stn • {art.forgeEssenceCost} Ess
                       </span>
                       <button
                         type="button"
@@ -223,7 +235,7 @@ export function ArtifactsBeastsPanel({
                               : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
                         }`}
                       >
-                        {lv >= art.maxLevel ? 'Maxed' : `Refine (${refineCost.stones}靈 ${refineCost.essence}材)`}
+                        {lv >= art.maxLevel ? 'Maxed' : `Refine (${refineCost.stones} Stn / ${refineCost.essence} Ess)`}
                       </button>
                     </>
                   )}
@@ -239,7 +251,7 @@ export function ArtifactsBeastsPanel({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Sparkles className="h-4 w-4 text-jade-600" />
-            <h3 className="font-serif text-sm font-bold text-ink-900">Guardian Spirit Beasts (护道灵兽)</h3>
+            <h3 className="font-serif text-sm font-bold text-ink-900">Bonded Familiars</h3>
           </div>
         </div>
 
@@ -274,7 +286,7 @@ export function ArtifactsBeastsPanel({
                 }`}
               >
                 <div className="flex items-start gap-2.5">
-                  <BeastMedallion cnName={beast.cnName} strokeHex={el.strokeHex} />
+                  <BeastMedallion id={beast.id} strokeHex={el.strokeHex} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-serif text-[12px] font-bold text-ink-900">{beast.name}</span>
@@ -301,7 +313,7 @@ export function ArtifactsBeastsPanel({
                     <>
                       <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-ink-500">
                         <Lock className="h-3 w-3" />
-                        {getRealmByIndex(beast.minRealmIndex).shortTag} • {beast.tameStoneCost}靈 {beast.tameHerbCost}草
+                        {getRealmByIndex(beast.minRealmIndex).shortTag} • {beast.tameStoneCost} Stn • {beast.tameHerbCost} Herbs
                       </span>
                       <button
                         type="button"
@@ -342,7 +354,7 @@ export function ArtifactsBeastsPanel({
                               : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
                         }`}
                       >
-                        {stage >= beast.maxStage ? 'Ancient' : `Feed (${feedCost.stones}靈 ${feedCost.herbs}草)`}
+                        {stage >= beast.maxStage ? 'Ancient' : `Feed (${feedCost.stones} Stn / ${feedCost.herbs} Herbs)`}
                       </button>
                     </>
                   )}

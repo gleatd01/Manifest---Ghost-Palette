@@ -27,7 +27,7 @@ export function MeridianMap({ state, stats, onCultivateMeridian }: MeridianMapPr
           <div>
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-jade-600">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>奇经八脉 • Eight Extraordinary Meridians</span>
+              <span>Astral Channels • Eight Inner Conduits</span>
             </div>
             <h3 className="font-serif text-base font-bold text-ink-900 mt-0.5">
               Channel Your Inner Vessels
@@ -45,7 +45,7 @@ export function MeridianMap({ state, stats, onCultivateMeridian }: MeridianMapPr
           </div>
           <div className="flex items-center gap-1.5 rounded-lg border border-mythic-500/35 bg-purple-100/55 px-2 py-1 font-bold text-purple-900">
             <Gem className="h-3.5 w-3.5 text-mythic-600" />
-            <span>{state.refiningEssence.toLocaleString()} Essence (灵材)</span>
+            <span>{state.refiningEssence.toLocaleString()} Essence</span>
           </div>
         </div>
 

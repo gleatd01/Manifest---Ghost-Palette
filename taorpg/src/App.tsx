@@ -9,7 +9,7 @@ import { TopHud } from './components/TopHud';
 import { BottomNav } from './components/BottomNav';
 import { LineageTree } from './components/LineageTree';
 import { AncestorDrawer } from './components/AncestorDrawer';
-import { CultivatePanel } from './components/CultivatePanel';
+import { CultivatePanel, CultivateSubTab } from './components/CultivatePanel';
 import { DisciplesPanel } from './components/DisciplesPanel';
 import { SectPanel } from './components/SectPanel';
 import { CodexPanel } from './components/CodexPanel';
@@ -28,6 +28,7 @@ interface BeforeInstallPromptEvent extends Event {
 function TaoGameShell({ user }: { user: ManifestUser }) {
   const game = useGameState(user.id);
   const [activeTab, setActiveTab] = useState<NavTab>('lineage');
+  const [cultivateSubTab, setCultivateSubTab] = useState<CultivateSubTab>('altar');
   const [selectedCultivator, setSelectedCultivator] = useState<Cultivator | null>(null);
   const [genModalOpen, setGenModalOpen] = useState(false);
   const [btModalOpen, setBtModalOpen] = useState(false);
@@ -155,6 +156,10 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           onOpenHelp={() => setHelpTopic(activeTab)}
           onOpenBreakthrough={() => setBtModalOpen(true)}
           onGoCultivate={() => setActiveTab('cultivate')}
+          onOpenStatusSheet={() => {
+            setActiveTab('cultivate');
+            setCultivateSubTab('status');
+          }}
           onOpenNextGeneration={() => setGenModalOpen(true)}
         />
 
@@ -177,6 +182,8 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
             <CultivatePanel
               state={game.state}
               stats={game.stats}
+              subTab={cultivateSubTab}
+              onChangeSubTab={setCultivateSubTab}
               onMeditate={game.meditate}
               onOpenBreakthrough={() => setBtModalOpen(true)}
               onUnlockOrEquipMethod={game.unlockOrEquipMethod}
@@ -190,6 +197,9 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onFeedBeast={game.feedBeast}
               onBrewCauldronPill={game.brewCauldronPill}
               onAttuneDaoHeart={game.attuneDaoHeart}
+              onAllocateAttribute={game.allocateAttribute}
+              onRespecAttributes={game.respecAttributes}
+              onSelectClass={game.selectClass}
               onOpenHelp={() => setHelpTopic('cultivate')}
             />
           )}
@@ -337,21 +347,27 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           </div>
           <div className="mt-2 space-y-0.5 text-[10px] text-ink-600">
             <div>
+              System: <strong className="text-ink-900">Lv.{game.state.level} {game.stats.rankBadge}</strong> • {game.stats.classEval.tierName}
+            </div>
+            <div>
+              Titles: <strong className="text-imperial-700">{game.state.unlockedTitleIds.length}</strong> • Crit: <strong>{game.stats.critChancePct}%</strong>
+            </div>
+            <div>
               Manual: <strong className="text-jade-700">{game.stats.activeMethod.name}</strong> Lv.
               {game.stats.activeMethodLevel}
             </div>
             <div>
-              Path: <strong className="text-ink-800">{game.stats.daoAlignment.cnName} {game.stats.daoAlignment.name}</strong> • 道心 {game.stats.daoHeartState.value}
+              Alignment: <strong className="text-ink-800">{game.stats.daoAlignment.name}</strong> • Focus {game.stats.daoHeartState.value}
             </div>
             <div>
-              Artifact: <strong className="text-imperial-700">{game.stats.equippedArtifact ? game.stats.equippedArtifact.name : 'None'}</strong>
+              Relic: <strong className="text-imperial-700">{game.stats.equippedArtifact ? game.stats.equippedArtifact.name : 'None'}</strong>
             </div>
             <div>
-              Beast: <strong className="text-jade-700">{game.stats.activeBeast ? `${game.stats.activeBeast.name} (S${game.stats.activeBeastEval.stage})` : 'None'}</strong>
+              Familiar: <strong className="text-jade-700">{game.stats.activeBeast ? `${game.stats.activeBeast.name} (S${game.stats.activeBeastEval.stage})` : 'None'}</strong>
             </div>
             {game.state.activeExpedition && (
               <div className="font-bold text-cinnabar-600">
-                Secret Realm Expedition: {Math.round(game.state.activeExpedition.progress)}%
+                Mystic Rift Expedition: {Math.round(game.state.activeExpedition.progress)}%
               </div>
             )}
           </div>
@@ -473,7 +489,7 @@ export default function App() {
             Manifest Login Required
           </span>
           <h1 className="mt-3 font-serif text-xl font-bold text-ink-900">
-            Xianxia Lineage &amp; Cultivation
+            Ascendant Lineage • Cultivation LitRPG
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-ink-600">
             Sign in with your Manifest account to enter the sect, preserve your bloodline, and cultivate across generations.

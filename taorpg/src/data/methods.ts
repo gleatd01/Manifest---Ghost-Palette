@@ -35,7 +35,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'azure_breath',
     name: 'Azure Breath Manual',
-    cnTitle: '青岚吐纳诀',
+    cnTitle: 'Initiate Breathing Tome',
     rarity: 'mortal',
     unlockCost: 0,
     minRealmIndex: 0,
@@ -53,7 +53,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'verdant_wood_sutra',
     name: 'Verdant Wood Sutra',
-    cnTitle: '长青木灵经',
+    cnTitle: 'Verdant Conduit Codex',
     rarity: 'spirit',
     element: 'wood',
     unlockCost: 90,
@@ -72,7 +72,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'crimson_furnace',
     name: 'Crimson Furnace Art',
-    cnTitle: '赤阳炼炉典',
+    cnTitle: 'Ember Core Grimoire',
     rarity: 'spirit',
     element: 'fire',
     unlockCost: 140,
@@ -91,7 +91,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'tidal_moon',
     name: 'Tidal Moon Scripture',
-    cnTitle: '沧溟望月录',
+    cnTitle: 'Lunar Tide Manual',
     rarity: 'earth',
     element: 'water',
     unlockCost: 340,
@@ -110,7 +110,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'seven_star_sword',
     name: 'Seven-Star Sword Intent',
-    cnTitle: '七星剑意篇',
+    cnTitle: 'Astral Blade Doctrine',
     rarity: 'earth',
     element: 'metal',
     unlockCost: 620,
@@ -129,7 +129,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'nine_peaks_array',
     name: 'Nine-Peaks Sect Array',
-    cnTitle: '九峰宗门阵',
+    cnTitle: 'Nine-Spire Command Array',
     rarity: 'heaven',
     element: 'earth',
     unlockCost: 1450,
@@ -148,7 +148,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'yinyang_primordial',
     name: 'Primordial Yin-Yang Seal',
-    cnTitle: '太初阴阳印',
+    cnTitle: 'Eclipse Sovereign Codex',
     rarity: 'heaven',
     unlockCost: 3400,
     minRealmIndex: 7,
@@ -166,7 +166,7 @@ export const CULTIVATION_METHODS: CultivationMethod[] = [
   {
     id: 'eternal_celestial_canon',
     name: 'Eternal Celestial Canon',
-    cnTitle: '永恒仙穹经',
+    cnTitle: 'Celestial Apex Canon',
     rarity: 'immortal',
     unlockCost: 9000,
     minRealmIndex: 10,

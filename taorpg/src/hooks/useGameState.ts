@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlchemyPill,
+  AttributeKey,
   BreakthroughResult,
   BreakthroughStance,
+  CharacterAttributes,
   CombatLogEntry,
   CultivationEvent,
   CultivationEventChoice,
@@ -12,6 +14,7 @@ import {
   DiscipleAssignment,
   GameState,
   LastTrialResult,
+  LitRpgClassId,
   MeridianId,
   ResonanceBonus,
   SectTrialOpponent,
@@ -72,6 +75,20 @@ import {
   resolveSecretRealmExpedition,
   rollPillGrade
 } from '../data/xianxia';
+import {
+  ATTRIBUTE_META,
+  BASE_ATTRIBUTE_VALUE,
+  LITRPG_CLASS_MAP,
+  LITRPG_TITLE_MAP,
+  applyXpGain,
+  checkNewTitles,
+  createDefaultAttributes,
+  evaluateAttributeBonuses,
+  evaluateClassStats,
+  evaluateTitleBonuses,
+  getRankBadge,
+  getXpForNextLevel
+} from '../data/litrpg';
 
 const MAX_OFFLINE_SECONDS = 8 * 3600;
 const AUTO_EVENT_INTERVAL_MS = 55 * 1000;
@@ -186,9 +203,22 @@ export function migrateGameState(raw: GameState): GameState {
         }
       : null;
 
+  const safeAttrs: CharacterAttributes = {
+    str: Math.max(BASE_ATTRIBUTE_VALUE, Number(raw.attributes?.str) || BASE_ATTRIBUTE_VALUE),
+    spi: Math.max(BASE_ATTRIBUTE_VALUE, Number(raw.attributes?.spi) || BASE_ATTRIBUTE_VALUE),
+    con: Math.max(BASE_ATTRIBUTE_VALUE, Number(raw.attributes?.con) || BASE_ATTRIBUTE_VALUE),
+    agi: Math.max(BASE_ATTRIBUTE_VALUE, Number(raw.attributes?.agi) || BASE_ATTRIBUTE_VALUE),
+    wil: Math.max(BASE_ATTRIBUTE_VALUE, Number(raw.attributes?.wil) || BASE_ATTRIBUTE_VALUE)
+  };
+  const safeClassId =
+    raw.classId && LITRPG_CLASS_MAP[raw.classId] ? raw.classId : null;
+  const safeTitles = Array.isArray(raw.unlockedTitleIds)
+    ? Array.from(new Set(raw.unlockedTitleIds.filter((id) => Boolean(LITRPG_TITLE_MAP[id]))))
+    : [];
+
   return {
     ...raw,
-    version: 3,
+    version: 4,
     activeMethodId,
     unlockedMethodIds: unlocked,
     methodLevels,
@@ -216,12 +246,24 @@ export function migrateGameState(raw: GameState): GameState {
     lastExpeditionReport: raw.lastExpeditionReport || null,
     clearedSecretRealmIds: Array.isArray(raw.clearedSecretRealmIds)
       ? Array.from(new Set(raw.clearedSecretRealmIds.filter((id) => Boolean(SECRET_REALM_MAP[id]))))
-      : []
+      : [],
+    level: Number.isFinite(raw.level) ? Math.max(1, Math.floor(raw.level)) : 1,
+    xp: Number.isFinite(raw.xp) ? Math.max(0, Number(raw.xp)) : 0,
+    unspentStatPoints: Number.isFinite(raw.unspentStatPoints)
+      ? Math.max(0, Math.floor(raw.unspentStatPoints))
+      : 3,
+    attributes: safeAttrs,
+    classId: safeClassId,
+    unlockedTitleIds: safeTitles,
+    totalMeditations: Number.isFinite(raw.totalMeditations) ? Math.max(0, Math.floor(raw.totalMeditations)) : 0,
+    totalTrialsWon: Number.isFinite(raw.totalTrialsWon) ? Math.max(0, Math.floor(raw.totalTrialsWon)) : 0,
+    totalPillsBrewed: Number.isFinite(raw.totalPillsBrewed) ? Math.max(0, Math.floor(raw.totalPillsBrewed)) : 0,
+    totalBreakthroughs: Number.isFinite(raw.totalBreakthroughs) ? Math.max(0, Math.floor(raw.totalBreakthroughs)) : 0
   };
 }
 
 export function computeCultivationStats(stateInput: GameState): DerivedCultivationStats {
-  const state = stateInput.version >= 3 ? stateInput : migrateGameState(stateInput);
+  const state = stateInput.version >= 4 ? stateInput : migrateGameState(stateInput);
   const self =
     state.cultivators.find((c) => c.isSelf) || state.cultivators[state.cultivators.length - 1];
   const realm = getRealmByIndex(self.realmIndex);
@@ -298,14 +340,36 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   );
   const daoHeartState = getDaoHeartState(state.daoHeart);
   const daoAlignment = getDaoAlignment(state.karma);
+  // Western LitRPG System: Attributes, Classes, Titles, Rank Grade
+  const attributeBonuses = evaluateAttributeBonuses(state.attributes);
+  const activeClass = state.classId ? LITRPG_CLASS_MAP[state.classId] || null : null;
+  const classEval = evaluateClassStats(state.classId, state.level);
+  const titleBonuses = evaluateTitleBonuses(state.unlockedTitleIds || []);
+  const rankBadge = getRankBadge(self.realmIndex);
+  const xpRequired = getXpForNextLevel(state.level);
+  const xpGainMult = 1 + titleBonuses.xpBonusPct / 100;
+  const critChancePct = Math.min(75, attributeBonuses.critChancePct + classEval.critChancePct);
+  const riftSpeedBonusPct = Math.min(75, attributeBonuses.riftSpeedBonusPct + classEval.riftSpeedBonusPct);
+  const riftLootBonusPct = classEval.riftLootBonusPct;
+
   const nextTribulation = nextRealm ? getTribulationInfo(nextRealm.index) : null;
   const tribulationResist =
     meridianBonuses.tribulationResist +
     equippedArtifactEval.tribulationResist +
-    activeBeastEval.tribulationResist;
-  const alchemyBonusPct = meridianBonuses.alchemyBonusPct + daoHeartState.alchemyBonusPct;
+    activeBeastEval.tribulationResist +
+    attributeBonuses.tribulationResist +
+    classEval.tribulationResist;
+  const alchemyBonusPct =
+    meridianBonuses.alchemyBonusPct +
+    daoHeartState.alchemyBonusPct +
+    attributeBonuses.alchemyBonusPct +
+    classEval.alchemyBonusPct;
   const effectiveMaxLifespan =
-    self.maxLifespan + meridianBonuses.lifespanBonus + activeBeastEval.lifespanBonus;
+    self.maxLifespan +
+    meridianBonuses.lifespanBonus +
+    activeBeastEval.lifespanBonus +
+    attributeBonuses.lifespanBonus +
+    classEval.lifespanBonus;
 
   // Conquered RTS Spirit Territories bonuses
   let territoryStonePerMin = 0;
@@ -325,12 +389,15 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     methodEval.discipleTributeBonusPct +
     meridianBonuses.discipleTributePct +
     equippedArtifactEval.discipleTributePct +
-    daoAlignment.discipleTributePct;
+    daoAlignment.discipleTributePct +
+    classEval.discipleTributePct;
+
+  const effectiveDiscipleQiPct = methodEval.discipleQiPct + classEval.discipleQiPct;
 
   const pyramid = computeDisciplePyramid(
     state.disciples,
     totalTributeAmpPct,
-    methodEval.discipleQiPct,
+    effectiveDiscipleQiPct,
     territoryDiscipleQiPct
   );
 
@@ -360,7 +427,10 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         equippedArtifactEval.qiBonusPct +
         activeBeastEval.qiBonusPct +
         daoHeartState.qiBonusPct +
-        daoAlignment.qiBonusPct) /
+        daoAlignment.qiBonusPct +
+        attributeBonuses.qiBonusPct +
+        classEval.qiBonusPct +
+        titleBonuses.qiBonusPct) /
         100) *
     ancestralMultiplier;
 
@@ -369,7 +439,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     4,
     Math.round(
       (5 + self.realmIndex * 4.5 + qiPerSec * 0.42) *
-        (1 + (clickBonusPct + meridianBonuses.clickBonusPct) / 100)
+        (1 + (clickBonusPct + meridianBonuses.clickBonusPct + attributeBonuses.clickBonusPct) / 100)
     )
   );
 
@@ -397,6 +467,9 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
             equippedArtifactEval.breakthroughBonus +
             daoHeartState.breakthroughBonus +
             daoAlignment.breakthroughBonus +
+            attributeBonuses.breakthroughBonus +
+            classEval.breakthroughBonus +
+            titleBonuses.breakthroughBonus +
             tribDefBtBonus +
             ancestorBreakthroughBonus +
             pyramid.discipleBreakthroughBonus +
@@ -422,7 +495,10 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         meridianBonuses.powerBonusPct +
         equippedArtifactEval.powerBonusPct +
         activeBeastEval.powerBonusPct +
-        daoAlignment.powerBonusPct) /
+        daoAlignment.powerBonusPct +
+        attributeBonuses.powerBonusPct +
+        classEval.powerBonusPct +
+        titleBonuses.powerBonusPct) /
         100) *
     (1 + resPowerPct / 100);
 
@@ -430,7 +506,10 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     (ownComputedPower + pyramid.discipleTributePower) * (1 + disciplePowerMultPct / 100)
   );
 
-  const discipleCap = Math.min(12, 3 + Math.floor(self.realmIndex / 2) + sectRank.order);
+  const discipleCap = Math.min(
+    14,
+    3 + Math.floor(self.realmIndex / 2) + sectRank.order + classEval.extraDiscipleCap
+  );
   const grandDiscipleCapPerElder = 2;
 
   const lifespanExhausted = self.age >= effectiveMaxLifespan && realm.index < REALMS.length - 1;
@@ -439,7 +518,9 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     self.realmIndex >= FOUNDATION_REALM_INDEX || self.age >= effectiveMaxLifespan - 5;
 
   const rawStonePerMin = sectRank.stonePerMin + territoryStonePerMin + pyramid.discipleStonePerMin;
-  const totalStonePerMin = Math.round(rawStonePerMin * (1 + daoAlignment.stoneBonusPct / 100));
+  const totalStonePerMin = Math.round(
+    rawStonePerMin * (1 + (daoAlignment.stoneBonusPct + classEval.stoneBonusPct + titleBonuses.stoneBonusPct) / 100)
+  );
 
   return {
     self,
@@ -468,7 +549,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     methodQiBonusPct: methodEval.qiBonusPct,
     methodPowerBonusPct: methodEval.powerBonusPct,
     methodBreakthroughBonus: methodEval.breakthroughBonus,
-    methodDiscipleQiPct: methodEval.discipleQiPct,
+    methodDiscipleQiPct: effectiveDiscipleQiPct,
     discipleCap,
     grandDiscipleCapPerElder,
     discipleEffectivePowers: pyramid.discipleEffectivePowers,
@@ -494,6 +575,16 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     alchemyBonusPct,
     effectiveMaxLifespan,
     nextTribulation,
+    rankBadge,
+    xpRequired,
+    xpGainMult,
+    critChancePct,
+    riftSpeedBonusPct,
+    riftLootBonusPct,
+    attributeBonuses,
+    activeClass,
+    classEval,
+    titleBonuses,
     powerBreakdown: {
       realmBase,
       cultivationBonus,
@@ -506,6 +597,9 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
       artifactBonusPct: equippedArtifactEval.powerBonusPct,
       beastBonusPct: activeBeastEval.powerBonusPct,
       alignmentBonusPct: daoAlignment.powerBonusPct,
+      attributeBonusPct: attributeBonuses.powerBonusPct,
+      classBonusPct: classEval.powerBonusPct,
+      titleBonusPct: titleBonuses.powerBonusPct,
       discipleTributePower: pyramid.discipleTributePower,
       disciplePowerMultPct,
       totalPower: combatPower,
@@ -673,6 +767,8 @@ export function useGameState(userId: string | number) {
       tickCount += 1;
       const conqueredNotices: string[] = [];
       const expeditionNotices: string[] = [];
+      let tickLevelNotice: string | null = null;
+      const tickTitleNotices: string[] = [];
 
       setState((prev) => {
         const s = computeCultivationStats(prev);
@@ -774,12 +870,13 @@ export function useGameState(userId: string | number) {
               )
             : updatedDisciples;
 
-        // Advance active Secret Realm expedition
+        // Advance active Mystic Rift expedition (accelerated by AGI + Spellblade speed!)
         let nextExpedition = prev.activeExpedition;
         let nextHerbs = prev.spiritHerbs;
         let nextEssence = prev.refiningEssence;
         let extraExpQi = 0;
         let extraExpStones = 0;
+        let extraExpXp = 0;
         let nextDaoHeart = prev.daoHeart < 75 ? Math.min(75, prev.daoHeart + 0.02) : prev.daoHeart;
         let nextCompletedExp = prev.completedExpeditions;
         let nextLastReport = prev.lastExpeditionReport;
@@ -787,20 +884,24 @@ export function useGameState(userId: string | number) {
 
         if (nextExpedition) {
           const realmDef = SECRET_REALM_MAP[nextExpedition.secretRealmId];
-          const expGainPct = (dt / Math.max(1, nextExpedition.durationSeconds)) * 100;
+          const expGainPct =
+            (dt / Math.max(1, nextExpedition.durationSeconds)) *
+            100 *
+            (1 + s.riftSpeedBonusPct / 100);
           const nextExpProg = Math.min(100, nextExpedition.progress + expGainPct);
           if (nextExpProg >= 100 && realmDef) {
             const report = resolveSecretRealmExpedition(
               realmDef,
               s.combatPower,
               s.realm.qiRequired,
-              s.activeBeastEval.herbYieldPct
+              s.activeBeastEval.herbYieldPct + s.riftLootBonusPct
             );
             nextExpedition = null;
             nextHerbs += report.herbsGained;
             nextEssence += report.essenceGained;
             extraExpStones = report.stonesGained;
             extraExpQi = report.qiGained;
+            extraExpXp = Math.round((35 + realmDef.minRealmIndex * 18) * s.xpGainMult);
             nextDaoHeart = Math.max(0, Math.min(100, nextDaoHeart + report.daoHeartDelta));
             nextCompletedExp += 1;
             nextLastReport = report;
@@ -808,13 +909,13 @@ export function useGameState(userId: string | number) {
               nextClearedRealms = [...nextClearedRealms, realmDef.id];
             }
             expeditionNotices.push(
-              `Returned from ${realmDef.name}! +${report.herbsGained} Herbs, +${report.essenceGained} Essence, +${report.stonesGained} Stones`
+              `Rift Cleared: ${realmDef.name}! +${report.herbsGained} Herbs, +${report.essenceGained} Essence, +${extraExpXp} XP`
             );
             nextChronicle = [
               {
                 id: makeId('chr'),
                 year: Math.floor(prev.sectYear),
-                text: `Cleared Secret Realm ${realmDef.name} (${realmDef.cnName}): +${report.herbsGained} Herbs, +${report.essenceGained} Essence.`,
+                text: `Cleared ${realmDef.name} (${realmDef.cnName}): +${report.herbsGained} Herbs, +${report.essenceGained} Essence, +${extraExpXp} XP.`,
                 tone: 'event' as const
               },
               ...nextChronicle
@@ -824,7 +925,32 @@ export function useGameState(userId: string | number) {
           }
         }
 
-        return {
+        // System XP & automatic Level-Up / Title checks
+        const passiveXp = (1.1 + s.self.realmIndex * 0.45) * dt * s.xpGainMult;
+        const lvRes = applyXpGain(prev.level, prev.xp, passiveXp + extraExpXp);
+        let nextUnspent = prev.unspentStatPoints;
+        let finalCultivators = updatedCultivators;
+        if (lvRes.levelsGained > 0) {
+          const pts = lvRes.levelsGained * 3;
+          nextUnspent += pts;
+          finalCultivators = updatedCultivators.map((c) =>
+            c.isSelf ? { ...c, cultivationPower: c.cultivationPower + lvRes.levelsGained * 5 } : c
+          );
+          tickLevelNotice = `[SYSTEM] LEVEL UP! Lv.${lvRes.level} (+${pts} Stat Pts${
+            lvRes.level >= 2 && !prev.classId ? ' • Class Ready!' : ''
+          })`;
+          nextChronicle = [
+            {
+              id: makeId('chr'),
+              year: Math.floor(prev.sectYear),
+              text: `[SYSTEM] Reached Level ${lvRes.level}! Gained +${pts} Attribute Points.`,
+              tone: 'breakthrough' as const
+            },
+            ...nextChronicle
+          ].slice(0, 40);
+        }
+
+        const nextDraft: GameState = {
           ...prev,
           qi: prev.qi + qiGain + extraExpQi,
           totalQiEarned: prev.totalQiEarned + qiGain + extraExpQi,
@@ -836,24 +962,45 @@ export function useGameState(userId: string | number) {
           completedExpeditions: nextCompletedExp,
           lastExpeditionReport: nextLastReport,
           clearedSecretRealmIds: nextClearedRealms,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: nextUnspent,
           sectYear: prev.sectYear + ageGain,
-          cultivators: updatedCultivators,
+          cultivators: finalCultivators,
           disciples: finalDisciples,
           territories: updatedTerritories,
           chronicle: nextChronicle,
           lastSavedAt: tickCount % 16 === 0 ? Date.now() : prev.lastSavedAt
         };
+
+        const newlyUnlocked = checkNewTitles(nextDraft);
+        if (newlyUnlocked.length > 0) {
+          for (const t of newlyUnlocked) {
+            tickTitleNotices.push(`[TITLE] ${t.name} unlocked! (${t.bonusText})`);
+          }
+          nextDraft.unlockedTitleIds = [
+            ...prev.unlockedTitleIds,
+            ...newlyUnlocked.map((t) => t.id)
+          ];
+        }
+        return nextDraft;
       });
 
       if (conqueredNotices.length > 0) {
         for (const name of conqueredNotices) {
-          pushToast(`Conquered ${name}! Passive sect bonuses active.`, 'gold');
+          pushToast(`Conquered ${name}! Passive stronghold bonuses active.`, 'gold');
         }
       }
       if (expeditionNotices.length > 0) {
         for (const msg of expeditionNotices) {
           pushToast(msg, 'gold');
         }
+      }
+      if (tickLevelNotice) {
+        pushToast(tickLevelNotice, 'mythic');
+      }
+      for (const msg of tickTitleNotices) {
+        pushToast(msg, 'gold');
       }
 
       // Check periodic random cultivation event
@@ -879,14 +1026,28 @@ export function useGameState(userId: string | number) {
       return 0;
     }
     const gain = s.qiPerClick;
-    setState((prev) => ({
-      ...prev,
-      qi: prev.qi + gain,
-      totalQiEarned: prev.totalQiEarned + gain,
-      cultivators: prev.cultivators.map((c) =>
-        c.isSelf ? { ...c, cultivationPower: c.cultivationPower + Math.max(1, Math.round(gain * 0.04)) } : c
-      )
-    }));
+    const xpGain = Math.max(2, Math.round((4 + s.self.realmIndex * 1.2) * s.xpGainMult));
+    setState((prev) => {
+      const lvRes = applyXpGain(prev.level, prev.xp, xpGain);
+      return {
+        ...prev,
+        qi: prev.qi + gain,
+        totalQiEarned: prev.totalQiEarned + gain,
+        level: lvRes.level,
+        xp: lvRes.xp,
+        unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+        totalMeditations: (prev.totalMeditations || 0) + 1,
+        cultivators: prev.cultivators.map((c) =>
+          c.isSelf
+            ? {
+                ...c,
+                cultivationPower:
+                  c.cultivationPower + Math.max(1, Math.round(gain * 0.04)) + lvRes.levelsGained * 5
+              }
+            : c
+        )
+      };
+    });
     return gain;
   }, [pushToast]);
 
@@ -926,15 +1087,18 @@ export function useGameState(userId: string | number) {
         const bonusPower = stance === 'gamble' ? Math.round(nextRealm.powerBase * 0.25) : 0;
         const bonusStones = stance === 'gamble' ? nextRealm.spiritStoneGain * 2 : nextRealm.spiritStoneGain;
         const essenceBonus = trib ? (trib.severity === 'celestial' ? 4 : trib.severity === 'major' ? 2 : 1) : 0;
+        const btXp = Math.round((65 + nextRealm.index * 35) * s.xpGainMult);
 
         setState((prev) => {
           const selfPrev = prev.cultivators.find((c) => c.isSelf);
           const lifespanDelta = Math.max(20, nextRealm.lifespanGrant - s.realm.lifespanGrant);
-          const newSelfPower = Math.max(
-            nextRealm.powerBase + bonusPower,
-            (selfPrev?.cultivationPower || 100) + Math.round(nextRealm.powerBase * 0.35) + bonusPower
-          );
-          return {
+          const lvRes = applyXpGain(prev.level, prev.xp, btXp);
+          const newSelfPower =
+            Math.max(
+              nextRealm.powerBase + bonusPower,
+              (selfPrev?.cultivationPower || 100) + Math.round(nextRealm.powerBase * 0.35) + bonusPower
+            ) + lvRes.levelsGained * 5;
+          const nextState: GameState = {
             ...prev,
             qi: Math.max(0, prev.qi - s.realm.qiRequired),
             spiritStones: Math.max(0, prev.spiritStones - guardCost) + bonusStones,
@@ -942,6 +1106,10 @@ export function useGameState(userId: string | number) {
             daoHeart: Math.min(100, prev.daoHeart + 6),
             breakthroughPillBuff: 0,
             highestRealmIndex: Math.max(prev.highestRealmIndex, nextRealm.index),
+            level: lvRes.level,
+            xp: lvRes.xp,
+            unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+            totalBreakthroughs: (prev.totalBreakthroughs || 0) + 1,
             cultivators: prev.cultivators.map((c) =>
               c.isSelf
                 ? {
@@ -954,12 +1122,17 @@ export function useGameState(userId: string | number) {
             ),
             chronicle: appendChronicle(
               prev,
-              `${trib ? `Survived ${trib.name}! ` : ''}Breakthrough (${stance})! Ascended to ${nextRealm.name} (+${bonusStones} Stones${
+              `${trib ? `Survived ${trib.name}! ` : ''}Breakthrough (${stance})! Ascended to ${nextRealm.name} (+${bonusStones} Stones, +${btXp} XP${
                 essenceBonus > 0 ? `, +${essenceBonus} Essence` : ''
               }${bonusPower > 0 ? `, +${bonusPower.toLocaleString()} Bonus Power` : ''}).`,
               'breakthrough'
             )
           };
+          const titles = checkNewTitles(nextState);
+          if (titles.length > 0) {
+            nextState.unlockedTitleIds = [...prev.unlockedTitleIds, ...titles.map((t) => t.id)];
+          }
+          return nextState;
         });
 
         pushToast(
@@ -1372,7 +1545,7 @@ export function useGameState(userId: string | number) {
       if (selfAdv) {
         logs.push({
           round: 0,
-          text: `Wu Xing Advantage! ${ELEMENTS[selfElement].label} overcomes ${ELEMENTS[trial.element].label} (+20% strike power).`,
+          text: `Elemental Advantage! ${ELEMENTS[selfElement].label} overcomes ${ELEMENTS[trial.element].label} (+20% strike power).`,
           tone: 'self'
         });
       } else if (foeAdv) {
@@ -1386,13 +1559,17 @@ export function useGameState(userId: string | number) {
       for (let round = 1; round <= 6 && selfHp > 0 && foeHp > 0; round++) {
         const selfVariance = 0.88 + Math.random() * 0.28;
         const foeVariance = 0.86 + Math.random() * 0.26;
-        const selfDmg = Math.max(8, Math.round((selfPower / Math.max(60, foePower)) * 28 * selfVariance));
+        const isCrit = Math.random() * 100 < s.critChancePct;
+        const selfDmg = Math.max(
+          8,
+          Math.round((selfPower / Math.max(60, foePower)) * 28 * selfVariance * (isCrit ? 1.55 : 1.0))
+        );
         const foeDmg = Math.max(7, Math.round((foePower / Math.max(60, selfPower)) * 24 * foeVariance));
 
         foeHp = Math.max(0, foeHp - selfDmg);
         logs.push({
           round,
-          text: `Round ${round}: Your ${s.activeMethod.name} strikes for ${selfDmg}% spirit damage (${foeHp}% left).`,
+          text: `Round ${round}: ${isCrit ? '[CRIT!] ' : ''}Your ${s.activeMethod.name} strikes for ${selfDmg}% damage (${foeHp}% left).`,
           tone: 'self'
         });
         if (foeHp <= 0) break;
@@ -1400,7 +1577,7 @@ export function useGameState(userId: string | number) {
         selfHp = Math.max(0, selfHp - foeDmg);
         logs.push({
           round,
-          text: `Round ${round}: ${trial.name} counters with ${ELEMENTS[trial.element].label} Qi for ${foeDmg}% (${selfHp}% left).`,
+          text: `Round ${round}: ${trial.name} counters with ${ELEMENTS[trial.element].label} energy for ${foeDmg}% (${selfHp}% left).`,
           tone: 'foe'
         });
       }
@@ -1413,42 +1590,56 @@ export function useGameState(userId: string | number) {
         const alreadyCleared = curr.clearedTrialIds.includes(trial.id);
         const stoneGain = alreadyCleared ? Math.round(trial.rewardStones * 0.4) : trial.rewardStones;
         const qiGain = alreadyCleared ? Math.round(trial.rewardQi * 0.45) : trial.rewardQi;
+        const trialXp = Math.round((alreadyCleared ? 24 : 58 + trial.realmIndex * 14) * s.xpGainMult);
         const targetRankOrder = SECT_RANKS[trial.targetRank].order;
         if (targetRankOrder > s.sectRank.order) {
           promotedTo = trial.targetRank;
         }
-        rewardText = `+${stoneGain} Spirit Stones, +${qiGain.toLocaleString()} Qi${
+        rewardText = `+${stoneGain} Spirit Stones, +${qiGain.toLocaleString()} Essence, +${trialXp} XP${
           promotedTo ? ` • Promoted to ${SECT_RANKS[promotedTo].name}!` : ''
         }`;
 
         logs.push({ round: 7, text: `Victory! ${rewardText}`, tone: 'victory' });
 
-        setState((prev) => ({
-          ...prev,
-          qi: prev.qi + qiGain,
-          totalQiEarned: prev.totalQiEarned + qiGain,
-          spiritStones: prev.spiritStones + stoneGain,
-          clearedTrialIds: alreadyCleared
-            ? prev.clearedTrialIds
-            : [...prev.clearedTrialIds, trial.id],
-          cultivators: prev.cultivators.map((c) => {
-            if (!c.isSelf) return c;
-            const nextOrder = SECT_RANKS[trial.targetRank].order;
-            const curOrder = SECT_RANKS[c.sectRank].order;
-            return {
-              ...c,
-              sectRank: nextOrder > curOrder ? trial.targetRank : c.sectRank,
-              cultivationPower: c.cultivationPower + (alreadyCleared ? 12 : 45)
-            };
-          }),
-          chronicle: appendChronicle(
-            prev,
-            promotedTo
-              ? `Defeated ${trial.name} and rose to ${SECT_RANKS[promotedTo].name}!`
-              : `Sparred victoriously against ${trial.name} (+${stoneGain} Spirit Stones).`,
-            'sect'
-          )
-        }));
+        setState((prev) => {
+          const lvRes = applyXpGain(prev.level, prev.xp, trialXp);
+          const nextState: GameState = {
+            ...prev,
+            qi: prev.qi + qiGain,
+            totalQiEarned: prev.totalQiEarned + qiGain,
+            spiritStones: prev.spiritStones + stoneGain,
+            level: lvRes.level,
+            xp: lvRes.xp,
+            unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+            totalTrialsWon: (prev.totalTrialsWon || 0) + 1,
+            clearedTrialIds: alreadyCleared
+              ? prev.clearedTrialIds
+              : [...prev.clearedTrialIds, trial.id],
+            cultivators: prev.cultivators.map((c) => {
+              if (!c.isSelf) return c;
+              const nextOrder = SECT_RANKS[trial.targetRank].order;
+              const curOrder = SECT_RANKS[c.sectRank].order;
+              return {
+                ...c,
+                sectRank: nextOrder > curOrder ? trial.targetRank : c.sectRank,
+                cultivationPower:
+                  c.cultivationPower + (alreadyCleared ? 12 : 45) + lvRes.levelsGained * 5
+              };
+            }),
+            chronicle: appendChronicle(
+              prev,
+              promotedTo
+                ? `Defeated ${trial.name} and rose to ${SECT_RANKS[promotedTo].name}! (+${trialXp} XP)`
+                : `Sparred victoriously against ${trial.name} (+${stoneGain} Stones, +${trialXp} XP).`,
+              'sect'
+            )
+          };
+          const titles = checkNewTitles(nextState);
+          if (titles.length > 0) {
+            nextState.unlockedTitleIds = [...prev.unlockedTitleIds, ...titles.map((t) => t.id)];
+          }
+          return nextState;
+        });
         pushToast(
           promotedTo ? `Promoted to ${SECT_RANKS[promotedTo].name}!` : `Victory vs ${trial.name}!`,
           'gold'
@@ -1689,6 +1880,7 @@ export function useGameState(userId: string | number) {
           spiritStones: prev.spiritStones + 40 + oldSelf.realmIndex * 10,
           daoHeart: Math.max(85, prev.daoHeart),
           karma: Math.round(prev.karma * 0.5),
+          unspentStatPoints: prev.unspentStatPoints + 3,
           breakthroughPillBuff: 0,
           lineageRebirthBonusPct: prev.lineageRebirthBonusPct + rebirthBonusGain,
           clearedTrialIds: [],
@@ -1989,7 +2181,9 @@ export function useGameState(userId: string | number) {
           msg = `${rolled.grade} ${recipe.name}: +${pwrGain} Perm Power & +${spanGain}y Span`;
         }
 
-        return {
+        const brewXp = Math.round(22 * rolled.multiplier * ps.xpGainMult);
+        const lvRes = applyXpGain(prev.level, prev.xp, brewXp);
+        const nextState: GameState = {
           ...prev,
           qi: nextQi,
           totalQiEarned: nextTotalQi,
@@ -1997,9 +2191,18 @@ export function useGameState(userId: string | number) {
           spiritStones: prev.spiritStones - recipe.stoneCost,
           breakthroughPillBuff: nextBuff,
           daoHeart: nextDaoHeart,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          totalPillsBrewed: (prev.totalPillsBrewed || 0) + 1,
           cultivators: nextCultivators,
-          chronicle: appendChronicle(prev, `Furnace glowed (${rolled.cnGrade})! Brewed ${msg}.`, 'breakthrough')
+          chronicle: appendChronicle(prev, `Furnace glowed ${rolled.cnGrade}! Brewed ${msg} (+${brewXp} XP).`, 'breakthrough')
         };
+        const titles = checkNewTitles(nextState);
+        if (titles.length > 0) {
+          nextState.unlockedTitleIds = [...prev.unlockedTitleIds, ...titles.map((t) => t.id)];
+        }
+        return nextState;
       });
 
       pushToast(
@@ -2052,10 +2255,113 @@ export function useGameState(userId: string | number) {
         )
       }));
       pushToast(
-        `${after.daoAlignment.cnName} ${after.daoAlignment.name} • Dao Heart ${Math.round(nextDaoHeart)}${
+        `${after.daoAlignment.cnName} ${after.daoAlignment.name} • Focus ${Math.round(nextDaoHeart)}${
           delta !== 0 ? ` • Power ${delta > 0 ? '+' : ''}${delta.toLocaleString()}` : ''
         }`,
         delta < 0 ? 'gold' : 'jade'
+      );
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const allocateAttribute = useCallback(
+    (key: AttributeKey, amount = 1) => {
+      const curr = stateRef.current;
+      const spend = Math.min(Math.max(1, Math.floor(amount)), curr.unspentStatPoints);
+      if (spend <= 0) {
+        pushToast('No unspent Stat Points! Level up to earn +3 pts per level.', 'crimson');
+        return;
+      }
+      const before = computeCultivationStats(curr);
+      const nextAttrs: CharacterAttributes = {
+        ...curr.attributes,
+        [key]: (curr.attributes[key] || BASE_ATTRIBUTE_VALUE) + spend
+      };
+      const after = computeCultivationStats({
+        ...curr,
+        attributes: nextAttrs,
+        unspentStatPoints: curr.unspentStatPoints - spend
+      });
+      const delta = after.combatPower - before.combatPower;
+
+      setState((prev) => ({
+        ...prev,
+        unspentStatPoints: prev.unspentStatPoints - spend,
+        attributes: {
+          ...prev.attributes,
+          [key]: (prev.attributes[key] || BASE_ATTRIBUTE_VALUE) + spend
+        }
+      }));
+      pushToast(
+        `${ATTRIBUTE_META[key].short} +${spend}${delta > 0 ? ` • Power +${delta.toLocaleString()}` : ''}`,
+        'jade'
+      );
+    },
+    [pushToast]
+  );
+
+  const respecAttributes = useCallback(() => {
+    const cost = 25;
+    const curr = stateRef.current;
+    const defaults = createDefaultAttributes();
+    const spent =
+      (curr.attributes.str - defaults.str) +
+      (curr.attributes.spi - defaults.spi) +
+      (curr.attributes.con - defaults.con) +
+      (curr.attributes.agi - defaults.agi) +
+      (curr.attributes.wil - defaults.wil);
+    if (spent <= 0) {
+      pushToast('Attributes are already at base values.', 'gold');
+      return;
+    }
+    if (curr.spiritStones < cost) {
+      pushToast(`Need ${cost} Spirit Stones to respec attributes.`, 'crimson');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      spiritStones: prev.spiritStones - cost,
+      attributes: defaults,
+      unspentStatPoints: prev.unspentStatPoints + spent,
+      chronicle: appendChronicle(prev, `[SYSTEM] Respecced attributes (+${spent} points refunded).`, 'normal')
+    }));
+    pushToast(`[SYSTEM] Attributes reset! +${spent} Stat Points refunded.`, 'gold');
+  }, [appendChronicle, pushToast]);
+
+  const selectClass = useCallback(
+    (classId: LitRpgClassId) => {
+      const def = LITRPG_CLASS_MAP[classId];
+      if (!def) return;
+      const curr = stateRef.current;
+      if (curr.level < 2) {
+        pushToast('Reach System Level 2 to choose an Ascension Class.', 'crimson');
+        return;
+      }
+      if (curr.classId === classId) return;
+      const cost = curr.classId ? 50 : 0;
+      if (curr.spiritStones < cost) {
+        pushToast(`Need ${cost} Spirit Stones to retrain your class.`, 'crimson');
+        return;
+      }
+      const before = computeCultivationStats(curr);
+      const after = computeCultivationStats({ ...curr, classId });
+      const delta = after.combatPower - before.combatPower;
+
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - cost,
+        classId,
+        chronicle: appendChronicle(
+          prev,
+          `[SYSTEM] Awakened class: ${after.classEval.tierName}!`,
+          'breakthrough'
+        )
+      }));
+      pushToast(
+        `[SYSTEM] Class: ${after.classEval.tierName}${
+          delta !== 0 ? ` • Power ${delta > 0 ? '+' : ''}${delta.toLocaleString()}` : ''
+        }`,
+        'mythic'
       );
     },
     [appendChronicle, pushToast]
@@ -2157,6 +2463,9 @@ export function useGameState(userId: string | number) {
     feedBeast,
     brewCauldronPill,
     attuneDaoHeart,
+    allocateAttribute,
+    respecAttributes,
+    selectClass,
     startExpedition,
     challengeSectTrial,
     resolveEvent,

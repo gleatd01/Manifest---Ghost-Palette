@@ -226,7 +226,7 @@ export function LineageTree({
             </span>
           </div>
           <p className="text-[9.5px] text-ink-500 truncate">
-            {stats.activeResonances.length} Wu Xing link{stats.activeResonances.length === 1 ? '' : 's'} active • Tap any cultivator to inspect
+            {stats.activeResonances.length} Elemental link{stats.activeResonances.length === 1 ? '' : 's'} active • Tap any cultivator to inspect
           </p>
         </div>
 
@@ -327,8 +327,8 @@ export function LineageTree({
                   opacity="0.72"
                 />
                 <circle cx={edge.midX} cy={edge.midY} r="5" fill="#f4f1ea" stroke="#b8862d" strokeWidth="1.5" />
-                <text x={edge.midX} y={edge.midY + 2.5} textAnchor="middle" fill="#b53a2d" fontSize="6.5" fontWeight="700">
-                  緣
+                <text x={edge.midX} y={edge.midY + 2.5} textAnchor="middle" fill="#b53a2d" fontSize="7.5" fontWeight="700">
+                  ∞
                 </text>
               </g>
             ) : (

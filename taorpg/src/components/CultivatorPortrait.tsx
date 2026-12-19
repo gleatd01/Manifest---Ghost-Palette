@@ -205,7 +205,7 @@ export function CultivatorPortrait({
       )}
       {isDeceased && (
         <text x="80" y="23" textAnchor="middle" fill="#e6e2d8" fontSize="7" fontWeight="700">
-          靈
+          ✦
         </text>
       )}
     </svg>

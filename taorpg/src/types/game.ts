@@ -4,6 +4,84 @@ export type SectRankId = 'outer' | 'inner' | 'core' | 'top' | 'elder' | 'patriar
 
 export type DaoAlignmentId = 'righteous' | 'unfettered' | 'demonic';
 
+export type AttributeKey = 'str' | 'spi' | 'con' | 'agi' | 'wil';
+
+export type CharacterAttributes = Record<AttributeKey, number>;
+
+export type LitRpgClassId = 'spellblade' | 'runemaster' | 'archon' | 'warden';
+
+export interface AttributeBonuses {
+  powerBonusPct: number;
+  qiBonusPct: number;
+  clickBonusPct: number;
+  lifespanBonus: number;
+  tribulationResist: number;
+  critChancePct: number;
+  riftSpeedBonusPct: number;
+  breakthroughBonus: number;
+  alchemyBonusPct: number;
+}
+
+export interface LitRpgClassDef {
+  id: LitRpgClassId;
+  tierNames: [string, string, string];
+  shortTag: string;
+  accentClass: string;
+  description: string;
+  basePowerPct: number;
+  baseQiPct: number;
+  baseCritPct: number;
+  baseRiftSpeedPct: number;
+  baseRiftLootPct: number;
+  baseAlchemyPct: number;
+  baseStonePct: number;
+  baseDiscipleTributePct: number;
+  baseDiscipleQiPct: number;
+  baseExtraDiscipleCap: number;
+  baseBtBonus: number;
+  baseTribResist: number;
+  baseLifespan: number;
+}
+
+export interface ClassEvalStats {
+  tier: 0 | 1 | 2 | 3;
+  tierName: string;
+  nextTierLevel: number | null;
+  powerBonusPct: number;
+  qiBonusPct: number;
+  critChancePct: number;
+  riftSpeedBonusPct: number;
+  riftLootBonusPct: number;
+  alchemyBonusPct: number;
+  stoneBonusPct: number;
+  discipleTributePct: number;
+  discipleQiPct: number;
+  extraDiscipleCap: number;
+  breakthroughBonus: number;
+  tribulationResist: number;
+  lifespanBonus: number;
+}
+
+export interface LitRpgTitleDef {
+  id: string;
+  name: string;
+  conditionText: string;
+  bonusText: string;
+  powerBonusPct: number;
+  qiBonusPct: number;
+  btBonus: number;
+  stoneBonusPct: number;
+  xpBonusPct: number;
+}
+
+export interface TitleBonuses {
+  powerBonusPct: number;
+  qiBonusPct: number;
+  breakthroughBonus: number;
+  stoneBonusPct: number;
+  xpBonusPct: number;
+}
+
 export type MeridianId =
   | 'ren_mai'
   | 'du_mai'
@@ -319,6 +397,9 @@ export interface PowerBreakdown {
   artifactBonusPct: number;
   beastBonusPct: number;
   alignmentBonusPct: number;
+  attributeBonusPct: number;
+  classBonusPct: number;
+  titleBonusPct: number;
   discipleTributePower: number;
   disciplePowerMultPct: number;
   totalPower: number;
@@ -535,6 +616,16 @@ export interface GameState {
   completedExpeditions: number;
   lastExpeditionReport: ExpeditionReport | null;
   clearedSecretRealmIds: string[];
+  level: number;
+  xp: number;
+  unspentStatPoints: number;
+  attributes: CharacterAttributes;
+  classId: LitRpgClassId | null;
+  unlockedTitleIds: string[];
+  totalMeditations: number;
+  totalTrialsWon: number;
+  totalPillsBrewed: number;
+  totalBreakthroughs: number;
   lastSavedAt: number;
   lastEventAt: number;
   eventCount: number;
@@ -595,5 +686,15 @@ export interface DerivedCultivationStats {
   alchemyBonusPct: number;
   effectiveMaxLifespan: number;
   nextTribulation: TribulationInfo | null;
+  rankBadge: string;
+  xpRequired: number;
+  xpGainMult: number;
+  critChancePct: number;
+  riftSpeedBonusPct: number;
+  riftLootBonusPct: number;
+  attributeBonuses: AttributeBonuses;
+  activeClass: LitRpgClassDef | null;
+  classEval: ClassEvalStats;
+  titleBonuses: TitleBonuses;
   powerBreakdown: PowerBreakdown;
 }

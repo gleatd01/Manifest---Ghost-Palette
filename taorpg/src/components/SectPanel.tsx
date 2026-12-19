@@ -104,7 +104,7 @@ export function SectPanel({
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Secret Realms 秘境{state.activeExpedition ? ` (${Math.round(state.activeExpedition.progress)}%)` : ''}
+          Secret Rifts{state.activeExpedition ? ` (${Math.round(state.activeExpedition.progress)}%)` : ''}
         </button>
       </div>
 
@@ -169,7 +169,7 @@ export function SectPanel({
             <h3 className="font-serif text-sm font-bold text-ink-900">Sect Promotion Trials</h3>
           </div>
           <span className="text-[9.5px] font-semibold text-ink-500">
-            Active Art: {ELEMENTS[selfElement].cn} {ELEMENTS[selfElement].label}
+            Active Art: {ELEMENTS[selfElement].label}
           </span>
         </div>
 
@@ -216,7 +216,7 @@ export function SectPanel({
                       <span
                         className={`rounded-full border px-1.5 py-px font-bold ${foeEl.bgClass} ${foeEl.textClass} ${foeEl.borderClass}`}
                       >
-                        {foeEl.cn} {foeEl.label}
+                        {foeEl.label}
                       </span>
                       <span className="rounded-full bg-parchment-200 px-1.5 py-px font-bold text-ink-700">
                         Pwr {trial.power.toLocaleString()}

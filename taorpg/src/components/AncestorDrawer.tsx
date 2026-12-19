@@ -133,7 +133,7 @@ export function AncestorDrawer({
                   key={root}
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${el.bgClass} ${el.textClass} ${el.borderClass}`}
                 >
-                  {el.cn} {el.label} Root
+                  {el.label} Affinity
                 </span>
               );
             })}

@@ -223,7 +223,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
           qiPctOfReq: 0.25,
           daoHeartDelta: 10,
           karmaDelta: 6,
-          logText: 'Your dao heart rang like a bronze bell! The illusion shattered into clear enlightenment.'
+          logText: 'Your mental focus rang like a bronze bell! The illusion shattered into clear insight.'
         },
         riskOutcome: {
           chance: 0.35,
@@ -512,7 +512,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'humble_defeat',
         label: 'Slap His Palm & Spare Him',
-        hint: '+12 Karma (Righteous), +40 Stones & +8 Dao Heart',
+        hint: '+12 Alignment (Paragon), +40 Stones & +8 Focus',
         outcome: {
           karmaDelta: 12,
           daoHeartDelta: 8,
@@ -524,7 +524,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'cripple_seize',
         label: 'Seize His Spatial Ring',
-        hint: '-15 Karma (Demonic), +95 Stones & +35 Power',
+        hint: '-15 Alignment (Reaver), +95 Stones & +35 Power',
         outcome: {
           karmaDelta: -15,
           spiritStonesDelta: 95,
@@ -557,7 +557,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'observe_elders',
         label: 'Observe Hidden Auras',
-        hint: '+10 Dao Heart & +30% Qi',
+        hint: '+10 Focus & +30% Qi',
         outcome: {
           daoHeartDelta: 10,
           qiPctOfReq: 0.3,
@@ -576,7 +576,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'absorb_intent',
         label: 'Endure the Blade Intent',
-        hint: '+40 Perm Power, +3 Essence, +6 Dao Heart',
+        hint: '+40 Perm Power, +3 Essence, +6 Focus',
         outcome: {
           cultivationPowerDelta: 40,
           essenceDelta: 3,
@@ -587,7 +587,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'bury_swords',
         label: 'Pay Respects to Fallen Blades',
-        hint: '+14 Karma (Righteous) & +12% BT Buff',
+        hint: '+14 Alignment (Paragon) & +12% BT Buff',
         outcome: {
           karmaDelta: 14,
           daoHeartDelta: 10,
@@ -618,8 +618,8 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       },
       {
         id: 'devour_banner',
-        label: 'Refine Their Demonic Flag',
-        hint: '-18 Karma (Demonic), +55 Power & +50% Qi',
+        label: 'Absorb Their Shadow Banner',
+        hint: '-18 Alignment (Reaver), +55 Power & +50% Qi',
         outcome: {
           karmaDelta: -18,
           cultivationPowerDelta: 55,
@@ -635,12 +635,12 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
     title: 'Cloud-Peak Spirit Tea Debate',
     category: 'sect',
     description:
-      'Elders gather around boiling spring tea beneath old pines to debate whether the Dao favors stillness or strife.',
+      'Elders gather around boiling spring tea beneath old pines to debate whether true mastery favors stillness or strife.',
     choices: [
       {
         id: 'stillness',
         label: 'Speak of Mirror Stillness',
-        hint: '+14 Dao Heart, +8 Karma & +3 Herbs',
+        hint: '+14 Focus, +8 Alignment & +3 Herbs',
         outcome: {
           daoHeartDelta: 14,
           karmaDelta: 8,
@@ -700,7 +700,7 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'heal_fox',
         label: 'Bind Its Wound & Release',
-        hint: '+16 Karma (Righteous), +5 Herbs & +10 Dao Heart',
+        hint: '+16 Alignment (Paragon), +5 Herbs & +10 Focus',
         outcome: {
           karmaDelta: 16,
           herbsDelta: 5,
@@ -732,17 +732,17 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
       {
         id: 'accept_flaw',
         label: 'Bow to Imperfection',
-        hint: '+18 Dao Heart & +6% BT Buff',
+        hint: '+18 Focus & +6% BT Buff',
         outcome: {
           daoHeartDelta: 18,
           breakthroughBuffDelta: 0.06,
-          logText: 'The ripples smoothed into glass; your Dao Heart gleamed clearer than before.'
+          logText: 'The ripples smoothed into glass; your focus gleamed clearer than before.'
         }
       },
       {
         id: 'burn_mirror',
         label: 'Shatter the Pool with Fire',
-        hint: '60%: +45 Power & +2 Essence | 40%: -12 Dao Heart',
+        hint: '60%: +45 Power & +2 Essence | 40%: -12 Focus',
         outcome: {
           cultivationPowerDelta: 45,
           essenceDelta: 2,

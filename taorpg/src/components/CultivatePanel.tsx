@@ -13,9 +13,11 @@ import {
 } from 'lucide-react';
 import {
   AlchemyPill,
+  AttributeKey,
   DerivedCultivationStats,
   FloatingText,
   GameState,
+  LitRpgClassId,
   MeridianId
 } from '../types/game';
 import { ALCHEMY_PILLS } from '../data/events';
@@ -30,12 +32,15 @@ import { ELEMENTS, getRealmByIndex } from '../data/realms';
 import { CultivatorPortrait } from './CultivatorPortrait';
 import { MeridianMap } from './MeridianMap';
 import { ArtifactsBeastsPanel } from './ArtifactsBeastsPanel';
+import { CharacterSheetPanel } from './CharacterSheetPanel';
 
-type CultivateSubTab = 'altar' | 'meridians' | 'manuals' | 'treasures' | 'alchemy';
+export type CultivateSubTab = 'altar' | 'status' | 'meridians' | 'manuals' | 'treasures' | 'alchemy';
 
 interface CultivatePanelProps {
   state: GameState;
   stats: DerivedCultivationStats;
+  subTab: CultivateSubTab;
+  onChangeSubTab: (tab: CultivateSubTab) => void;
   onMeditate: () => number;
   onOpenBreakthrough: () => void;
   onUnlockOrEquipMethod: (methodId: string) => void;
@@ -49,12 +54,17 @@ interface CultivatePanelProps {
   onFeedBeast: (beastId: string) => void;
   onBrewCauldronPill: (recipeId: string) => void;
   onAttuneDaoHeart: (mode: 'calm' | 'righteous' | 'demonic') => void;
+  onAllocateAttribute: (key: AttributeKey, amount: number) => void;
+  onRespecAttributes: () => void;
+  onSelectClass: (classId: LitRpgClassId) => void;
   onOpenHelp: () => void;
 }
 
 export function CultivatePanel({
   state,
   stats,
+  subTab,
+  onChangeSubTab,
   onMeditate,
   onOpenBreakthrough,
   onUnlockOrEquipMethod,
@@ -68,9 +78,11 @@ export function CultivatePanel({
   onFeedBeast,
   onBrewCauldronPill,
   onAttuneDaoHeart,
+  onAllocateAttribute,
+  onRespecAttributes,
+  onSelectClass,
   onOpenHelp
 }: CultivatePanelProps) {
-  const [subTab, setSubTab] = useState<CultivateSubTab>('altar');
   const [floats, setFloats] = useState<FloatingText[]>([]);
 
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
@@ -102,31 +114,49 @@ export function CultivatePanel({
 
   return (
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-      {/* Classic Xianxia 5-pill sub-navigation */}
-      <div className="grid grid-cols-5 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1 shrink-0">
+      {/* Classic 6-pill LitRPG sub-navigation (2 neat rows of 3) */}
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1 shrink-0">
         {(
           [
             { id: 'altar', label: 'Altar' },
-            { id: 'meridians', label: 'Meridians' },
+            {
+              id: 'status',
+              label: 'Status',
+              badge: state.unspentStatPoints > 0 || (state.level >= 2 && !state.classId)
+            },
+            { id: 'meridians', label: 'Channels' },
             { id: 'manuals', label: 'Manuals' },
-            { id: 'treasures', label: 'Treasures' },
+            { id: 'treasures', label: 'Gear' },
             { id: 'alchemy', label: 'Alchemy' }
-          ] as { id: CultivateSubTab; label: string }[]
+          ] as { id: CultivateSubTab; label: string; badge?: boolean }[]
         ).map((tab) => (
           <button
             key={tab.id}
             type="button"
-            onClick={() => setSubTab(tab.id)}
-            className={`rounded-lg py-1.5 text-[9.5px] font-bold transition-colors ${
+            onClick={() => onChangeSubTab(tab.id)}
+            className={`relative rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
               subTab === tab.id
                 ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
                 : 'text-ink-500 hover:text-ink-900'
             }`}
           >
             {tab.label}
+            {tab.badge && (
+              <span className="absolute top-1 right-1.5 h-2 w-2 rounded-full bg-imperial-500 animate-pulse" />
+            )}
           </button>
         ))}
       </div>
+
+      {subTab === 'status' && (
+        <CharacterSheetPanel
+          state={state}
+          stats={stats}
+          onAllocateAttribute={onAllocateAttribute}
+          onRespecAttributes={onRespecAttributes}
+          onSelectClass={onSelectClass}
+        />
+      )}
 
       {subTab === 'meridians' && (
         <MeridianMap
@@ -276,14 +306,14 @@ export function CultivatePanel({
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-widest text-imperial-600">
-              道心因果 • Dao Heart &amp; Alignment
+              Focus &amp; Alignment
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
               <span className={`font-serif text-sm font-bold ${dh.colorClass}`}>
-                {dh.label} ({dh.cnLabel})
+                {dh.label}
               </span>
               <span className={`rounded-full border px-1.5 py-px text-[9px] font-bold ${al.pillClass}`}>
-                {al.cnName} {al.name}
+                {al.cnName} • {al.name}
               </span>
             </div>
           </div>
@@ -333,7 +363,7 @@ export function CultivatePanel({
                 : 'border-ink-700/10 bg-parchment-300 text-ink-400 cursor-not-allowed'
             }`}
           >
-            Righteous (15)
+            Paragon (15)
           </button>
           <button
             type="button"
@@ -345,7 +375,7 @@ export function CultivatePanel({
                 : 'border-ink-700/10 bg-parchment-300 text-ink-400 cursor-not-allowed'
             }`}
           >
-            Blood Resolve (15)
+            Reaver (15)
           </button>
         </div>
       </section>
@@ -398,20 +428,32 @@ export function CultivatePanel({
             <span className="font-bold text-cinnabar-600">+{pb.territoryBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Meridians</span>
+            <span className="text-ink-600">Channels</span>
             <span className="font-bold text-jade-700">+{pb.meridianBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Artifact</span>
+            <span className="text-ink-600">Relic</span>
             <span className="font-bold text-imperial-600">+{pb.artifactBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Spirit Beast</span>
+            <span className="text-ink-600">Familiar</span>
             <span className="font-bold text-emerald-700">+{pb.beastBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Dao Path</span>
+            <span className="text-ink-600">Alignment</span>
             <span className="font-bold text-cinnabar-600">+{pb.alignmentBonusPct}%</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Attributes</span>
+            <span className="font-bold text-cyan-800">+{pb.attributeBonusPct}%</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Class</span>
+            <span className="font-bold text-purple-800">+{pb.classBonusPct}%</span>
+          </div>
+          <div className="col-span-2 flex justify-between rounded-lg bg-imperial-100/60 px-2 py-1">
+            <span className="text-imperial-800 font-semibold">System Titles</span>
+            <span className="font-bold text-imperial-700">+{pb.titleBonusPct}%</span>
           </div>
         </div>
       </section>
@@ -504,7 +546,7 @@ export function CultivatePanel({
                             : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
                         }`}
                       >
-                        Learn ({method.unlockCost} 靈)
+                        Learn ({method.unlockCost} Stn)
                       </button>
                     </>
                   ) : (
@@ -533,7 +575,7 @@ export function CultivatePanel({
                               : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
                         }`}
                       >
-                        {lv >= method.maxLevel ? 'Maxed' : `Advance (${upgradeCost} 靈)`}
+                        {lv >= method.maxLevel ? 'Maxed' : `Advance (${upgradeCost} Stn)`}
                       </button>
                     </>
                   )}
@@ -628,10 +670,10 @@ export function CultivatePanel({
           <div>
             <div className="flex items-center gap-1.5">
               <Flame className="h-4 w-4 text-imperial-600" />
-              <h3 className="font-serif text-sm font-bold text-ink-900">Cauldron Brewing (炼丹炉)</h3>
+              <h3 className="font-serif text-sm font-bold text-ink-900">Cauldron Alchemy</h3>
             </div>
             <p className="text-[9.5px] text-ink-500 mt-0.5">
-              Grades: Mortal (1×) • Spirit (1.2×) • Earth (1.5×) • Heaven-Patterned 丹纹 (2×)
+              Grades: Common (1×) • Uncommon (1.2×) • Rare (1.5×) • Legendary (2×)
             </p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-jade-500/40 bg-jade-100/80 px-2 py-0.5 text-[10px] font-bold text-jade-800">
@@ -724,7 +766,7 @@ export function CultivatePanel({
                         : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
                   }`}
                 >
-                  {maxed ? 'Max' : `${pill.cost} 靈`}
+                  {maxed ? 'Max' : `${pill.cost} Stn`}
                 </button>
               </div>
             );

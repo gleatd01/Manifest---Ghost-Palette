@@ -172,7 +172,7 @@ export function CodexPanel({
         <div className="flex flex-col gap-3">
           {/* Wu Xing Resonance Chart */}
           <section className="parchment-panel rounded-2xl p-3 text-center">
-            <h3 className="font-serif text-sm font-bold text-ink-900">Wu Xing Generating Cycle</h3>
+            <h3 className="font-serif text-sm font-bold text-ink-900">Elemental Generating Cycle</h3>
             <p className="text-[10px] text-ink-500 mt-0.5">
               Parent → Child matching cycles grant +18% Ancestral Resonance Qi
             </p>
@@ -254,33 +254,37 @@ export function CodexPanel({
         return (
           <div className="flex flex-col gap-2.5">
             <section className="parchment-panel rounded-2xl p-3">
-              <h3 className="font-serif text-sm font-bold text-ink-900">Clan Heirlooms &amp; Path (宗族底蕴)</h3>
+              <h3 className="font-serif text-sm font-bold text-ink-900">Clan Heirlooms &amp; System Legacy</h3>
               <p className="mt-0.5 text-[10px] text-ink-600">
-                Meridians, Natal Artifacts, Spirit Beasts, Herbs, and Refining Essence persist across generations.
+                Level, Attributes, Class, Titles, Channels, Relics, Familiars, Herbs, and Essence persist across generations.
               </p>
               <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[10.5px]">
-                <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
-                  <div className="text-[9px] font-semibold text-ink-500">Dao Alignment</div>
-                  <div className="font-bold text-ink-900">{alignment.cnName} {alignment.name}</div>
+                <div className="rounded-xl border border-cyan-500/35 bg-cyan-50/75 p-2">
+                  <div className="text-[9px] font-semibold text-cyan-800">System Level &amp; Titles</div>
+                  <div className="font-bold text-ink-900">Lv.{state.level} • {state.unlockedTitleIds.length} Titles</div>
                 </div>
                 <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
-                  <div className="text-[9px] font-semibold text-ink-500">Dao Heart</div>
+                  <div className="text-[9px] font-semibold text-ink-500">Alignment</div>
+                  <div className="font-bold text-ink-900">{alignment.name}</div>
+                </div>
+                <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
+                  <div className="text-[9px] font-semibold text-ink-500">Mental Focus</div>
                   <div className={`font-bold ${dh.colorClass}`}>{dh.value} • {dh.label}</div>
                 </div>
                 <div className="rounded-xl border border-jade-500/30 bg-jade-100/45 p-2">
-                  <div className="text-[9px] font-semibold text-jade-700">Eight Meridians</div>
+                  <div className="text-[9px] font-semibold text-jade-700">Astral Channels</div>
                   <div className="font-bold text-ink-900">{mb.totalLevels} / {mb.maxTotalLevels}</div>
                 </div>
                 <div className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2">
-                  <div className="text-[9px] font-semibold text-imperial-700">Natal Artifacts</div>
+                  <div className="text-[9px] font-semibold text-imperial-700">Soulbound Relics</div>
                   <div className="font-bold text-ink-900">{state.unlockedArtifactIds.length} / {SPIRIT_ARTIFACTS.length}</div>
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-100/45 p-2">
-                  <div className="text-[9px] font-semibold text-emerald-700">Spirit Beasts</div>
+                  <div className="text-[9px] font-semibold text-emerald-700">Bonded Familiars</div>
                   <div className="font-bold text-ink-900">{state.unlockedBeastIds.length} / {SPIRIT_BEASTS.length}</div>
                 </div>
-                <div className="rounded-xl border border-purple-400/45 bg-purple-100/45 p-2">
-                  <div className="text-[9px] font-semibold text-purple-800">Secret Realms</div>
+                <div className="col-span-2 rounded-xl border border-purple-400/45 bg-purple-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-purple-800">Mystic Rifts Cleared</div>
                   <div className="font-bold text-ink-900">{state.clearedSecretRealmIds.length} / {SECRET_REALMS.length} ({state.completedExpeditions} runs)</div>
                 </div>
               </div>

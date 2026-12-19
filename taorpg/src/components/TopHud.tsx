@@ -19,6 +19,7 @@ interface TopHudProps {
   onOpenHelp: () => void;
   onOpenBreakthrough: () => void;
   onGoCultivate: () => void;
+  onOpenStatusSheet: () => void;
   onOpenNextGeneration: () => void;
 }
 
@@ -36,6 +37,7 @@ export function TopHud({
   onOpenHelp,
   onOpenBreakthrough,
   onGoCultivate,
+  onOpenStatusSheet,
   onOpenNextGeneration
 }: TopHudProps) {
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
@@ -59,7 +61,7 @@ export function TopHud({
               {stats.realm.name}
             </h1>
             <p className="text-[9.5px] text-ink-500 truncate">
-              {stats.realm.cnName} • Gen {state.generation} • {stats.powerBreakdown.tierTitle}
+              Lv.{state.level} • {stats.rankBadge} • Gen {state.generation}
               {user.isOfflineSession ? ' • Offline' : user.isLocalPreview ? ' (Preview)' : ''}
             </p>
           </div>
@@ -151,16 +153,38 @@ export function TopHud({
         </div>
       </div>
 
-      {/* Compact Dao Alignment & Dao Heart status strip */}
+      {/* Compact Alignment, Focus & LitRPG Stat-Point / Class badge strip */}
       <div className="mt-1 flex items-center justify-between gap-1.5 text-[8.5px] font-bold">
         <span className={`rounded-full border px-1.5 py-px ${stats.daoAlignment.pillClass}`}>
-          {stats.daoAlignment.cnName} {stats.daoAlignment.name}
+          {stats.daoAlignment.name}
         </span>
         <span className={`${stats.daoHeartState.colorClass} truncate`}>
-          {stats.daoHeartState.cnLabel} • 道心 {stats.daoHeartState.value}
+          {stats.daoHeartState.label} ({stats.daoHeartState.value})
         </span>
-        {stats.equippedArtifact && (
-          <span className="truncate text-ink-500">{stats.equippedArtifact.cnName}</span>
+        {state.level >= 2 && !state.classId ? (
+          <button
+            type="button"
+            onClick={onOpenStatusSheet}
+            className="shrink-0 rounded-full bg-gradient-to-r from-imperial-500 to-cinnabar-500 px-2 py-px text-parchment-50 animate-pulse"
+          >
+            Pick Class!
+          </button>
+        ) : state.unspentStatPoints > 0 ? (
+          <button
+            type="button"
+            onClick={onOpenStatusSheet}
+            className="shrink-0 rounded-full bg-jade-600 px-2 py-px text-parchment-50 hover:bg-jade-500"
+          >
+            +{state.unspentStatPoints} Pts
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenStatusSheet}
+            className="truncate text-ink-500 hover:text-ink-900"
+          >
+            {stats.classEval.tierName}
+          </button>
         )}
       </div>
 

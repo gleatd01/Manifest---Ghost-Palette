@@ -1,8 +1,8 @@
 {
   "id": "/taorpg/",
-  "name": "TaoRPG • Xianxia Lineage & Sect",
+  "name": "Ascendant Lineage • LitRPG Cultivation",
   "short_name": "TaoRPG",
-  "description": "Ink-wash Xianxia Lineage, Cultivation & Sect RTS idle RPG bound to Manifest.",
+  "description": "English-first LitRPG Lineage, Cultivation & Stronghold RTS idle RPG bound to Manifest.",
   "start_url": "/taorpg/",
   "scope": "/taorpg/",
   "display": "standalone",

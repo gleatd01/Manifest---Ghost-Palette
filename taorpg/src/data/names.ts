@@ -10,45 +10,45 @@ import { PHYSIQUE_MAP, pickRandomPhysiqueByRarity } from './physiques';
 import { createInitialTerritories } from './disciples';
 
 const SURNAMES = [
-  'Shang',
-  'Ye',
-  'Shen',
+  'Vance',
+  'Ashford',
+  'Thorne',
+  'Vale',
+  'Blackwood',
+  'Mercer',
+  'Sterling',
+  'Voss',
   'Lin',
+  'Shen',
   'Gu',
-  'Su',
-  'Mo',
-  'Chu',
-  'Bai',
-  'Jiang',
-  'Qian',
-  'Xiao',
-  'Feng',
-  'Lu',
-  'Yun',
-  'Hua'
+  'Alden',
+  'Calder',
+  'Draven',
+  'Hawke',
+  'Winters'
 ];
 
 const GIVEN_PARTS = [
+  'Kael',
+  'Lyra',
+  'Rowan',
+  'Sera',
+  'Garrick',
+  'Elena',
+  'Talia',
+  'Cinder',
   'Yan',
   'Lan',
   'Chen',
-  'Wuji',
-  'Qing',
-  'Xuan',
-  'Ming',
-  'Wan',
-  'Lian',
-  'Hao',
-  'Ning',
-  'Jue',
-  'Yao',
-  'Zhi',
-  'Ling',
-  'Han',
-  'Wei',
-  'Shuang',
-  'Yu',
-  'Fei'
+  'Corin',
+  'Aria',
+  'Jude',
+  'Nora',
+  'Rylan',
+  'Vesper',
+  'Mira',
+  'Silas',
+  'Freya'
 ];
 
 const COMPANION_TITLES = [
@@ -405,7 +405,7 @@ export function createInitialGameState(): GameState {
   };
 
   return {
-    version: 3,
+    version: 4,
     generation: 3,
     qi: 18,
     totalQiEarned: 18,
@@ -444,6 +444,16 @@ export function createInitialGameState(): GameState {
     completedExpeditions: 0,
     lastExpeditionReport: null,
     clearedSecretRealmIds: [],
+    level: 1,
+    xp: 0,
+    unspentStatPoints: 3,
+    attributes: { str: 5, spi: 5, con: 5, agi: 5, wil: 5 },
+    classId: null,
+    unlockedTitleIds: [],
+    totalMeditations: 0,
+    totalTrialsWon: 0,
+    totalPillsBrewed: 0,
+    totalBreakthroughs: 0,
     lastSavedAt: now,
     lastEventAt: now,
     eventCount: 0,
@@ -458,7 +468,7 @@ export function createInitialGameState(): GameState {
       {
         id: 'chr_init_2',
         year: 1016,
-        text: 'Ancestral Water–Wood Nourishing Cycle hums quietly inside your meridians.',
+        text: 'Ancestral Water–Wood Elemental Cycle hums quietly inside your meridians.',
         tone: 'normal'
       }
     ]

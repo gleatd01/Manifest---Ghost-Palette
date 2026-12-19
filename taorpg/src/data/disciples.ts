@@ -92,7 +92,7 @@ export function createInitialTerritories(): SpiritTerritory[] {
     {
       id: 'terr_bamboo_valley',
       name: 'Jade Bamboo Valley',
-      cnName: '翠竹灵谷',
+      cnName: 'Tier I Stronghold',
       description: 'Peaceful spirit-vein valley rich in low-grade stones and calm Qi mists.',
       requiredPower: 260,
       siegeSeconds: 22,
@@ -106,7 +106,7 @@ export function createInitialTerritories(): SpiritTerritory[] {
     {
       id: 'terr_ember_mine',
       name: 'Crimson Ember Mine',
-      cnName: '赤炎矿脉',
+      cnName: 'Tier II Stronghold',
       description: 'Volcanic spirit-stone cavern prized for fueling alchemy furnaces and arrays.',
       requiredPower: 900,
       siegeSeconds: 30,
@@ -120,7 +120,7 @@ export function createInitialTerritories(): SpiritTerritory[] {
     {
       id: 'terr_lotus_spring',
       name: 'Misty Lotus Spring',
-      cnName: '雾莲圣泉',
+      cnName: 'Tier III Stronghold',
       description: 'Warm celestial spring that nourishes disciples and accelerates breakthroughs.',
       requiredPower: 2400,
       siegeSeconds: 38,
@@ -134,7 +134,7 @@ export function createInitialTerritories(): SpiritTerritory[] {
     {
       id: 'terr_sword_gorge',
       name: 'Sword-Scarred Gorge',
-      cnName: '断剑幽峡',
+      cnName: 'Tier IV Stronghold',
       description: 'Ancient battleground radiating sharp intent that tempers sect squads.',
       requiredPower: 6800,
       siegeSeconds: 45,
@@ -148,7 +148,7 @@ export function createInitialTerritories(): SpiritTerritory[] {
     {
       id: 'terr_dragon_vein',
       name: 'Celestial Dragon Vein',
-      cnName: '天龙祖脉',
+      cnName: 'Tier V Apex Citadel',
       description: 'Supreme ancestral leyline granting immense sect wealth and sovereign aura.',
       requiredPower: 18000,
       siegeSeconds: 56,
