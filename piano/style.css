@@ -772,6 +772,10 @@ html, body {
     border-color: rgba(56, 189, 248, 0.32);
 }
 
+.settings-card .tempo-wrap input[type="range"] {
+    width: 120px;
+}
+
 @media (max-width: 820px) {
     .keyboard-section { height: 145px; }
     .brand h1 { font-size: 1rem; }

@@ -35,11 +35,6 @@
 
                 <button id="playPauseBtn" class="pill-btn primary" title="Start or pause scrolling at tempo">▶ Play</button>
 
-                <div id="tempoWrap" class="tempo-wrap">
-                    <label for="tempoSlider"><span id="tempoBpmVal">104</span> BPM (<span id="tempoVal">100</span>%)</label>
-                    <input id="tempoSlider" type="range" min="40" max="105" value="100" step="5" />
-                </div>
-
                 <button id="beatToggleBtn" class="pill-btn secondary" title="Play steady metronome beat click">🥁 Beat: ON</button>
                 <button id="demoBtn" class="pill-btn secondary" title="Watch and listen with a 1-second rolling start">🔊 Demonstrate Song</button>
                 <button id="restartBtn" class="pill-btn secondary">↺ Restart</button>
@@ -181,6 +176,19 @@
                             <input type="checkbox" id="showFingersCheck" checked />
                             <span>Fingers</span>
                         </label>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Tempo Speed (BPM)</strong>
+                        <span>Manually override playback &amp; scroll speed</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <div id="tempoWrap" class="tempo-wrap">
+                            <label for="tempoSlider"><span id="tempoBpmVal">104</span> BPM (<span id="tempoVal">100</span>%)</label>
+                            <input id="tempoSlider" type="range" min="40" max="105" value="100" step="5" />
+                        </div>
                     </div>
                 </div>
 
