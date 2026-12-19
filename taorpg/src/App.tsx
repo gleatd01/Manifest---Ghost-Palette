@@ -183,6 +183,13 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onUpgradeMethod={game.upgradeMethod}
               onBuyPill={game.buyPill}
               onOpenNextGeneration={() => setGenModalOpen(true)}
+              onCultivateMeridian={game.cultivateMeridian}
+              onForgeOrEquipArtifact={game.forgeOrEquipArtifact}
+              onRefineArtifact={game.refineArtifact}
+              onTameOrBondBeast={game.tameOrBondBeast}
+              onFeedBeast={game.feedBeast}
+              onBrewCauldronPill={game.brewCauldronPill}
+              onAttuneDaoHeart={game.attuneDaoHeart}
               onOpenHelp={() => setHelpTopic('cultivate')}
             />
           )}
@@ -208,6 +215,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               lastTrialResult={game.lastTrialResult}
               onChallengeTrial={game.challengeSectTrial}
               onSeekEncounter={game.triggerManualEncounter}
+              onStartExpedition={game.startExpedition}
               onOpenHelp={() => setHelpTopic('sect')}
             />
           )}
@@ -327,9 +335,25 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               </div>
             </div>
           </div>
-          <div className="mt-2 text-[10px] text-ink-600">
-            Manual: <strong className="text-jade-700">{game.stats.activeMethod.name}</strong> Lv.
-            {game.stats.activeMethodLevel}
+          <div className="mt-2 space-y-0.5 text-[10px] text-ink-600">
+            <div>
+              Manual: <strong className="text-jade-700">{game.stats.activeMethod.name}</strong> Lv.
+              {game.stats.activeMethodLevel}
+            </div>
+            <div>
+              Path: <strong className="text-ink-800">{game.stats.daoAlignment.cnName} {game.stats.daoAlignment.name}</strong> • 道心 {game.stats.daoHeartState.value}
+            </div>
+            <div>
+              Artifact: <strong className="text-imperial-700">{game.stats.equippedArtifact ? game.stats.equippedArtifact.name : 'None'}</strong>
+            </div>
+            <div>
+              Beast: <strong className="text-jade-700">{game.stats.activeBeast ? `${game.stats.activeBeast.name} (S${game.stats.activeBeastEval.stage})` : 'None'}</strong>
+            </div>
+            {game.state.activeExpedition && (
+              <div className="font-bold text-cinnabar-600">
+                Secret Realm Expedition: {Math.round(game.state.activeExpedition.progress)}%
+              </div>
+            )}
           </div>
         </section>
 

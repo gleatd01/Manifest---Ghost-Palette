@@ -39,7 +39,7 @@ export function TopHud({
   onOpenNextGeneration
 }: TopHudProps) {
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
-  const agePct = Math.min(100, (stats.self.age / Math.max(1, stats.self.maxLifespan)) * 100);
+  const agePct = Math.min(100, (stats.self.age / Math.max(1, stats.effectiveMaxLifespan)) * 100);
 
   return (
     <header className="sticky top-0 z-20 shrink-0 border-b border-ink-700/20 bg-parchment-50/92 backdrop-blur-md px-3 pt-2.5 pb-2 shadow-sm">
@@ -59,7 +59,7 @@ export function TopHud({
               {stats.realm.name}
             </h1>
             <p className="text-[9.5px] text-ink-500 truncate">
-              Gen {state.generation} • {stats.powerBreakdown.tierTitle}
+              {stats.realm.cnName} • Gen {state.generation} • {stats.powerBreakdown.tierTitle}
               {user.isOfflineSession ? ' • Offline' : user.isLocalPreview ? ' (Preview)' : ''}
             </p>
           </div>
@@ -146,9 +146,22 @@ export function TopHud({
             <span>Age</span>
           </div>
           <div className="font-bold text-ink-900 leading-tight truncate">
-            {Math.floor(stats.self.age)}/{stats.self.maxLifespan >= 9000 ? '∞' : stats.self.maxLifespan}
+            {Math.floor(stats.self.age)}/{stats.effectiveMaxLifespan >= 9000 ? '∞' : stats.effectiveMaxLifespan}
           </div>
         </div>
+      </div>
+
+      {/* Compact Dao Alignment & Dao Heart status strip */}
+      <div className="mt-1 flex items-center justify-between gap-1.5 text-[8.5px] font-bold">
+        <span className={`rounded-full border px-1.5 py-px ${stats.daoAlignment.pillClass}`}>
+          {stats.daoAlignment.cnName} {stats.daoAlignment.name}
+        </span>
+        <span className={`${stats.daoHeartState.colorClass} truncate`}>
+          {stats.daoHeartState.cnLabel} • 道心 {stats.daoHeartState.value}
+        </span>
+        {stats.equippedArtifact && (
+          <span className="truncate text-ink-500">{stats.equippedArtifact.cnName}</span>
+        )}
       </div>
 
       {/* Interactive Advancement Bar */}

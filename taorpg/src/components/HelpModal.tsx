@@ -139,18 +139,31 @@ export function HelpModal({
                   <span>Combat Power Formula &amp; Why Power Changes</span>
                 </h3>
                 <p className="mt-1 text-ink-700">
-                  <strong>Total Power</strong> = (<em>Realm Base + Cultivation Power</em>) × (<em>Method + Physiques + Sect Rank + RTS Peaks + Resonance</em>) + <strong>Upward Disciple Tribute</strong>.
+                  <strong>Total Power</strong> = (<em>Realm Base + Cultivation Power</em>) × (<em>Method + Physiques + Sect Rank + RTS Peaks + Meridians + Artifact + Beast + Dao Path + Resonance</em>) + <strong>Upward Disciple Tribute</strong>.
                 </p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
                   <li>
-                    <strong>Fixed bug:</strong> Previously, the background tick reset your bonus Power from Meditating, Sect Trials, and Breakthroughs. Your Cultivation Power now <strong>never drops</strong> during passive ticks.
+                    <strong>Fixed bug:</strong> Background ticks never drop your Cultivation Power.
                   </li>
                   <li>
-                    <strong>Switching a disciple off Tribute:</strong> Disciples on <strong>Tribute</strong> channel <strong>55%</strong> of their Power upward; switching them to Cultivate, Mine, or Raid lowers that temporary Tribute Aura to <strong>25%</strong> (switch back to Tribute anytime before a trial!).
+                    <strong>Switching a disciple off Tribute:</strong> Disciples on <strong>Tribute</strong> channel <strong>55%</strong> of their Power upward; other tasks feed <strong>25%</strong>.
                   </li>
                   <li>
-                    <strong>Switching Manuals / New Generation:</strong> Equipping a weaker Method changes its bonus immediately. Founding a Next Generation starts the heir at Realm 0 while keeping Disciples, Methods, RTS Peaks &amp; adding permanent Ancestral Qi.
+                    <strong>Switching Manuals / Artifacts / Beasts / Paths:</strong> Changes only that slot&apos;s multiplier immediately (shown in live toast).
                   </li>
+                </ul>
+              </section>
+
+              <section className="rounded-xl border border-indigo-400/45 bg-indigo-50/70 p-2.5">
+                <h3 className="font-serif text-[12.5px] font-bold text-indigo-950">
+                  Classic Xianxia Paths Inside Cultivate
+                </h3>
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-ink-700">
+                  <li><strong>Eight Meridians (奇经八脉):</strong> Use Spirit Stones + Refining Essence to unblock 8 vessels (Lv.0–5) for permanent Qi, Power, Tribute, Lifespan, Alchemy &amp; Tribulation Defense.</li>
+                  <li><strong>Dao Heart &amp; Karma:</strong> High Dao Heart (道心 85+) grants +12% Qi, +6% BT &amp; +15% Pill Quality. Karma tilts you between <em>Righteous (正道)</em>, <em>Unfettered (逍遥)</em>, and <em>Demonic (魔道)</em>.</li>
+                  <li><strong>Treasures (法宝 / 灵兽):</strong> Forge Natal Artifacts &amp; tame Guardian Spirit Beasts — both pass down across generations as clan heirlooms!</li>
+                  <li><strong>Cauldron Alchemy (炼丹炉):</strong> Brew Spirit Herbs into pills that roll <em>Mortal / Spirit / Earth / Heaven-Patterned (丹纹 2×)</em> grades.</li>
+                  <li><strong>Heavenly Tribulations (天劫):</strong> Major realm breakthroughs unleash named lightning tribulations mitigated by Tribulation Defense.</li>
                 </ul>
               </section>
             </>
@@ -269,7 +282,10 @@ export function HelpModal({
               </h3>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
                 <li>
-                  <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top Disciple → Elder</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
+                  <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top → Elder → Sect Patriarch</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
+                </li>
+                <li>
+                  <strong>Secret Realms (秘境历练):</strong> Send yourself into timed expeditions (progresses offline too!) to gather <strong>Spirit Herbs</strong> for Cauldron Alchemy &amp; Beasts, plus <strong>Refining Essence</strong> for Meridians &amp; Artifacts.
                 </li>
                 <li>
                   <strong>Elemental Advantage (+20%):</strong> Wood overcomes Earth, Earth overcomes Water, Water overcomes Fire, Fire overcomes Metal, Metal overcomes Wood.
@@ -296,6 +312,9 @@ export function HelpModal({
                 </li>
                 <li>
                   <strong>Realms &amp; Cycle:</strong> View all <strong>16 Cultivation Realms</strong> (up to Celestial Sovereign) and the Wu Xing generating/overcoming star chart.
+                </li>
+                <li>
+                  <strong>Legacy &amp; Clan Heirlooms:</strong> Track your Eight Meridians, Natal Artifacts, Guardian Spirit Beasts, Secret Realms cleared, and Dao Path inside the <strong>Legacy</strong> sub-tab — all preserved across generations!
                 </li>
                 <li>
                   <strong>Save Scroll &amp; Offline App:</strong> Auto-saves continuously in browser storage. Export/import JSON backups here or inside <strong>⚙️ Settings</strong>, where you can also install TaoRPG as an offline Home Screen app (PWA).

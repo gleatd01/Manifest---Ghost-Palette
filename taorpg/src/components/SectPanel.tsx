@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Compass, HelpCircle, Shield, Swords, Trophy } from 'lucide-react';
 import {
   DerivedCultivationStats,
@@ -7,6 +8,7 @@ import {
 } from '../types/game';
 import { ELEMENTS, SECT_RANKS, doesElementOvercome, getRealmByIndex } from '../data/realms';
 import { CultivatorPortrait } from './CultivatorPortrait';
+import { SecretRealmsSection } from './SecretRealmsSection';
 
 interface SectPanelProps {
   state: GameState;
@@ -15,6 +17,7 @@ interface SectPanelProps {
   lastTrialResult: LastTrialResult | null;
   onChallengeTrial: (trial: SectTrialOpponent) => LastTrialResult;
   onSeekEncounter: () => void;
+  onStartExpedition: (secretRealmId: string) => void;
   onOpenHelp: () => void;
 }
 
@@ -25,8 +28,10 @@ export function SectPanel({
   lastTrialResult,
   onChallengeTrial,
   onSeekEncounter,
+  onStartExpedition,
   onOpenHelp
 }: SectPanelProps) {
+  const [subTab, setSubTab] = useState<'trials' | 'realms'>('trials');
   const selfElement = stats.self.roots[0] || 'wood';
 
   return (
@@ -77,6 +82,40 @@ export function SectPanel({
         </button>
       </section>
 
+      {/* Sub-tabs */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+        <button
+          type="button"
+          onClick={() => setSubTab('trials')}
+          className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+            subTab === 'trials'
+              ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
+              : 'text-ink-500 hover:text-ink-900'
+          }`}
+        >
+          Trials &amp; Roam
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('realms')}
+          className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+            subTab === 'realms'
+              ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
+              : 'text-ink-500 hover:text-ink-900'
+          }`}
+        >
+          Secret Realms 秘境{state.activeExpedition ? ` (${Math.round(state.activeExpedition.progress)}%)` : ''}
+        </button>
+      </div>
+
+      {subTab === 'realms' ? (
+        <SecretRealmsSection
+          state={state}
+          stats={stats}
+          onStartExpedition={onStartExpedition}
+        />
+      ) : (
+        <>
       {/* Automated Combat Log Scroll */}
       {lastTrialResult && (
         <section
@@ -214,6 +253,8 @@ export function SectPanel({
           })}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

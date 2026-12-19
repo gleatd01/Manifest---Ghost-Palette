@@ -123,6 +123,48 @@ export const SECT_TRIALS: SectTrialOpponent[] = [
       genderPresentation: 'm',
       expression: 'serene'
     }
+  },
+  {
+    id: 'trial_patriarch',
+    name: 'Peak Sovereign Shen',
+    title: 'Nine-Peaks Sect Patriarch',
+    targetRank: 'patriarch',
+    realmIndex: 10,
+    element: 'earth',
+    power: 16500,
+    rewardStones: 1600,
+    rewardQi: 14000,
+    avatar: {
+      hairStyle: 0,
+      hairColor: '#e2e8f0',
+      robeColor: '#6c5330',
+      robeTrim: '#d6a442',
+      skinTone: '#f5e0cc',
+      ornament: 'crown',
+      genderPresentation: 'm',
+      expression: 'serene'
+    }
+  },
+  {
+    id: 'trial_immortal_arbiter',
+    name: 'Celestial Arbiter Xuan',
+    title: 'Heavenly Gate Warden',
+    targetRank: 'patriarch',
+    realmIndex: 12,
+    element: 'wood',
+    power: 48000,
+    rewardStones: 4200,
+    rewardQi: 36000,
+    avatar: {
+      hairStyle: 2,
+      hairColor: '#e2e8f0',
+      robeColor: '#1f5e48',
+      robeTrim: '#f5d08a',
+      skinTone: '#f8e6d5',
+      ornament: 'halo',
+      genderPresentation: 'f',
+      expression: 'calm'
+    }
   }
 ];
 
@@ -140,7 +182,8 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
         hint: '+45% realm Qi immediately',
         outcome: {
           qiPctOfReq: 0.45,
-          logText: 'You steeped the spirit herb in breath; warm jade Qi surged through your meridians.'
+          herbsDelta: 2,
+          logText: 'You steeped the spirit herb in breath and kept two fresh stalks for alchemy.'
         }
       },
       {
@@ -178,12 +221,15 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
         outcome: {
           breakthroughBuffDelta: 0.12,
           qiPctOfReq: 0.25,
+          daoHeartDelta: 10,
+          karmaDelta: 6,
           logText: 'Your dao heart rang like a bronze bell! The illusion shattered into clear enlightenment.'
         },
         riskOutcome: {
           chance: 0.35,
           outcome: {
             qiPctOfReq: -0.2,
+            daoHeartDelta: -8,
             logText: 'The shadow lashed back, scattering a portion of your gathered Qi into the mist.'
           }
         }
@@ -451,6 +497,262 @@ export const CULTIVATION_EVENTS: CultivationEvent[] = [
           outcome: {
             qiPctOfReq: 0.25,
             logText: 'His riddle lingered quietly, nudging your cultivation a step forward.'
+          }
+        }
+      }
+    ]
+  },
+  {
+    id: 'young_master_insult',
+    title: 'Arrogant Young Master',
+    category: 'sect',
+    description:
+      'A silken-robed clan scion blocks the tea pavilion stairs: “Kneel and hand over your spirit stones, country ant!”',
+    choices: [
+      {
+        id: 'humble_defeat',
+        label: 'Slap His Palm & Spare Him',
+        hint: '+12 Karma (Righteous), +40 Stones & +8 Dao Heart',
+        outcome: {
+          karmaDelta: 12,
+          daoHeartDelta: 8,
+          spiritStonesDelta: 40,
+          cultivationPowerDelta: 18,
+          logText: 'With a calm flick of your sleeve you humbled the scion without spilling blood, earning loud praise.'
+        }
+      },
+      {
+        id: 'cripple_seize',
+        label: 'Seize His Spatial Ring',
+        hint: '-15 Karma (Demonic), +95 Stones & +35 Power',
+        outcome: {
+          karmaDelta: -15,
+          spiritStonesDelta: 95,
+          essenceDelta: 2,
+          cultivationPowerDelta: 35,
+          logText: 'Ruthlessly breaking his guard, you emptied his jade ring of Stones and Refining Essence!'
+        }
+      }
+    ]
+  },
+  {
+    id: 'immortal_auction',
+    title: 'Underground Immortal Auction',
+    category: 'opportunity',
+    description:
+      'Masked elders bid fiercely under dim lanternlight over a sealed jade box rumored to hold primordial essence.',
+    choices: [
+      {
+        id: 'bid_box',
+        label: 'Bid 35 Stones for the Box',
+        hint: '-35 Stones | +4 Essence, +4 Herbs & +12% BT Buff',
+        outcome: {
+          spiritStonesDelta: -35,
+          essenceDelta: 4,
+          herbsDelta: 4,
+          breakthroughBuffDelta: 0.12,
+          logText: 'Cracking the talisman seal released luminous clouds, rare herbs, and stellar Refining Essence!'
+        }
+      },
+      {
+        id: 'observe_elders',
+        label: 'Observe Hidden Auras',
+        hint: '+10 Dao Heart & +30% Qi',
+        outcome: {
+          daoHeartDelta: 10,
+          qiPctOfReq: 0.3,
+          logText: 'Listening quietly to the bidding sharpened your judgment of strength and patience.'
+        }
+      }
+    ]
+  },
+  {
+    id: 'sword_graveyard',
+    title: 'Ancient Sword Graveyard',
+    category: 'ancestral',
+    description:
+      'Ten thousand broken blades hum beneath crimson clouds, testing the spine of every cultivator who steps within.',
+    choices: [
+      {
+        id: 'absorb_intent',
+        label: 'Endure the Blade Intent',
+        hint: '+40 Perm Power, +3 Essence, +6 Dao Heart',
+        outcome: {
+          cultivationPowerDelta: 40,
+          essenceDelta: 3,
+          daoHeartDelta: 6,
+          logText: 'Sword-Qi carved resilience into your bones; your aura sharpened like tempered steel!'
+        }
+      },
+      {
+        id: 'bury_swords',
+        label: 'Pay Respects to Fallen Blades',
+        hint: '+14 Karma (Righteous) & +12% BT Buff',
+        outcome: {
+          karmaDelta: 14,
+          daoHeartDelta: 10,
+          breakthroughBuffDelta: 0.12,
+          logText: 'A chorus of grateful chimes faded across the ridge, blessing your next bottleneck.'
+        }
+      }
+    ]
+  },
+  {
+    id: 'demonic_ambush',
+    title: 'Blood-Robe Ambush',
+    category: 'tribulation',
+    description:
+      'Three masked cultivators leap from the misty bamboo waving crimson banners and offering a dark pact.',
+    choices: [
+      {
+        id: 'defend_righteous',
+        label: 'Stand Firm & Repel Them',
+        hint: '+14 Karma, +3 Essence & +25% Qi',
+        outcome: {
+          karmaDelta: 14,
+          essenceDelta: 3,
+          qiPctOfReq: 0.25,
+          daoHeartDelta: 6,
+          logText: 'Your righteous strike scattered their blood banner and left pure Spirit Essence behind.'
+        }
+      },
+      {
+        id: 'devour_banner',
+        label: 'Refine Their Demonic Flag',
+        hint: '-18 Karma (Demonic), +55 Power & +50% Qi',
+        outcome: {
+          karmaDelta: -18,
+          cultivationPowerDelta: 55,
+          qiPctOfReq: 0.5,
+          daoHeartDelta: -6,
+          logText: 'Devouring the forbidden blood-Qi made your aura terrifyingly heavy!'
+        }
+      }
+    ]
+  },
+  {
+    id: 'spirit_tea_debate',
+    title: 'Cloud-Peak Spirit Tea Debate',
+    category: 'sect',
+    description:
+      'Elders gather around boiling spring tea beneath old pines to debate whether the Dao favors stillness or strife.',
+    choices: [
+      {
+        id: 'stillness',
+        label: 'Speak of Mirror Stillness',
+        hint: '+14 Dao Heart, +8 Karma & +3 Herbs',
+        outcome: {
+          daoHeartDelta: 14,
+          karmaDelta: 8,
+          herbsDelta: 3,
+          logText: 'Your quiet words hushed the courtyard; an elder gifted fresh tea-herbs in approval.'
+        }
+      },
+      {
+        id: 'strife',
+        label: 'Speak of Defying Heaven',
+        hint: '+30 Perm Power, -8 Karma & +30% Qi',
+        outcome: {
+          cultivationPowerDelta: 30,
+          karmaDelta: -8,
+          qiPctOfReq: 0.3,
+          logText: 'Lightning cracked distantly at your boldness—your blood stirred with fierce ambition.'
+        }
+      }
+    ]
+  },
+  {
+    id: 'star_meteor_vein',
+    title: 'Fallen Star Meteor Vein',
+    category: 'opportunity',
+    description:
+      'A glowing comet fractures above the western crags, scattering celestial iron across the pine valley.',
+    choices: [
+      {
+        id: 'mine_iron',
+        label: 'Harvest Starlight Essence',
+        hint: '+5 Refining Essence & +35 Stones',
+        outcome: {
+          essenceDelta: 5,
+          spiritStonesDelta: 35,
+          logText: 'You pried cool celestial ore from the smoking crater—perfect for forging Natal Artifacts!'
+        }
+      },
+      {
+        id: 'bathe_star',
+        label: 'Bathe in Star-Qi',
+        hint: '+45% Qi & +10% BT Buff',
+        outcome: {
+          qiPctOfReq: 0.45,
+          breakthroughBuffDelta: 0.1,
+          logText: 'Silvery star-mist soaked through every meridian, lighting your inner sea.'
+        }
+      }
+    ]
+  },
+  {
+    id: 'wounded_spirit_fox',
+    title: 'Wounded Spirit Fox',
+    category: 'opportunity',
+    description:
+      'A snow-white fox cub whines behind a boulder, cradling a golden stalk of three-hundred-year ginseng.',
+    choices: [
+      {
+        id: 'heal_fox',
+        label: 'Bind Its Wound & Release',
+        hint: '+16 Karma (Righteous), +5 Herbs & +10 Dao Heart',
+        outcome: {
+          karmaDelta: 16,
+          herbsDelta: 5,
+          daoHeartDelta: 10,
+          logText: 'The fox bowed three times before vanishing, leaving rare spirit herbs at your boots.'
+        }
+      },
+      {
+        id: 'take_ginseng',
+        label: 'Take the Ginseng Directly',
+        hint: '-10 Karma, +65% Qi & +18 Lifespan',
+        outcome: {
+          karmaDelta: -10,
+          qiPctOfReq: 0.65,
+          lifespanDelta: 18,
+          daoHeartDelta: -5,
+          logText: 'The fiery ginseng flooded your meridians with vitality, though guilt stirred quietly.'
+        }
+      }
+    ]
+  },
+  {
+    id: 'heart_demon_mirage',
+    title: 'Mirror of Past Regrets',
+    category: 'tribulation',
+    description:
+      'Inside a misty cave spring, the water refuses to reflect your face—showing instead the realm you fear failing.',
+    choices: [
+      {
+        id: 'accept_flaw',
+        label: 'Bow to Imperfection',
+        hint: '+18 Dao Heart & +6% BT Buff',
+        outcome: {
+          daoHeartDelta: 18,
+          breakthroughBuffDelta: 0.06,
+          logText: 'The ripples smoothed into glass; your Dao Heart gleamed clearer than before.'
+        }
+      },
+      {
+        id: 'burn_mirror',
+        label: 'Shatter the Pool with Fire',
+        hint: '60%: +45 Power & +2 Essence | 40%: -12 Dao Heart',
+        outcome: {
+          cultivationPowerDelta: 45,
+          essenceDelta: 2,
+          logText: 'Steaming shards flew apart revealing a crystalline chunk of Refining Essence beneath!'
+        },
+        riskOutcome: {
+          chance: 0.4,
+          outcome: {
+            daoHeartDelta: -12,
+            logText: 'Cold mist rushed back into your chest, leaving fleeting whispers in your mind.'
           }
         }
       }

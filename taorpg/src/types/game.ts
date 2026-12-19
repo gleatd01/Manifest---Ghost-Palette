@@ -1,6 +1,18 @@
 export type ElementType = 'wood' | 'fire' | 'earth' | 'water' | 'metal';
 
-export type SectRankId = 'outer' | 'inner' | 'core' | 'top' | 'elder';
+export type SectRankId = 'outer' | 'inner' | 'core' | 'top' | 'elder' | 'patriarch';
+
+export type DaoAlignmentId = 'righteous' | 'unfettered' | 'demonic';
+
+export type MeridianId =
+  | 'ren_mai'
+  | 'du_mai'
+  | 'chong_mai'
+  | 'dai_mai'
+  | 'yin_qiao'
+  | 'yang_qiao'
+  | 'yin_wei'
+  | 'yang_wei';
 
 export type PhysiqueRarity = 'common' | 'rare' | 'epic' | 'immortal';
 
@@ -51,6 +63,7 @@ export interface RealmStage {
   index: number;
   id: string;
   name: string;
+  cnName: string;
   shortTag: string;
   major: string;
   subStage: string;
@@ -148,6 +161,11 @@ export interface EventOutcome {
   breakthroughBuffDelta?: number;
   grantPhysiqueId?: string;
   addRoot?: ElementType;
+  karmaDelta?: number;
+  daoHeartDelta?: number;
+  herbsDelta?: number;
+  essenceDelta?: number;
+  cultivationPowerDelta?: number;
   logText: string;
 }
 
@@ -284,6 +302,9 @@ export interface BreakthroughResult {
   bonusStones?: number;
   insightGained?: number;
   retainedPct?: number;
+  tribulationName?: string;
+  tribulationCnName?: string;
+  tribulationLogs?: string[];
 }
 
 export interface PowerBreakdown {
@@ -294,10 +315,190 @@ export interface PowerBreakdown {
   sectBonusPct: number;
   resonanceBonusPct: number;
   territoryBonusPct: number;
+  meridianBonusPct: number;
+  artifactBonusPct: number;
+  beastBonusPct: number;
+  alignmentBonusPct: number;
   discipleTributePower: number;
   disciplePowerMultPct: number;
   totalPower: number;
   tierTitle: string;
+}
+
+export interface MeridianDef {
+  id: MeridianId;
+  name: string;
+  cnName: string;
+  shortLabel: string;
+  svgX: number;
+  svgY: number;
+  maxLevel: number;
+  stoneCostBase: number;
+  essenceCostBase: number;
+  statSummary: string;
+  lore: string;
+  qiPerLvPct: number;
+  powerPerLvPct: number;
+  clickPerLvPct: number;
+  tributePerLvPct: number;
+  btPerLv: number;
+  tribResistPerLv: number;
+  lifespanPerLv: number;
+  alchemyPerLvPct: number;
+}
+
+export interface MeridianBonuses {
+  totalLevels: number;
+  maxTotalLevels: number;
+  qiBonusPct: number;
+  powerBonusPct: number;
+  clickBonusPct: number;
+  discipleTributePct: number;
+  breakthroughBonus: number;
+  tribulationResist: number;
+  lifespanBonus: number;
+  alchemyBonusPct: number;
+}
+
+export interface SpiritArtifactDef {
+  id: string;
+  name: string;
+  cnName: string;
+  rarity: MethodRarity;
+  minRealmIndex: number;
+  forgeStoneCost: number;
+  forgeEssenceCost: number;
+  maxLevel: number;
+  basePowerPct: number;
+  powerPerLvPct: number;
+  baseQiPct: number;
+  qiPerLvPct: number;
+  baseBtBonus: number;
+  btPerLv: number;
+  baseTribResist: number;
+  tribResistPerLv: number;
+  baseDiscipleTributePct: number;
+  tributePerLvPct: number;
+  description: string;
+}
+
+export interface ArtifactEvalStats {
+  level: number;
+  powerBonusPct: number;
+  qiBonusPct: number;
+  breakthroughBonus: number;
+  tribulationResist: number;
+  discipleTributePct: number;
+}
+
+export interface SpiritBeastDef {
+  id: string;
+  name: string;
+  cnName: string;
+  rarity: MethodRarity;
+  element: ElementType;
+  minRealmIndex: number;
+  tameStoneCost: number;
+  tameHerbCost: number;
+  maxStage: number;
+  basePowerPct: number;
+  powerPerStagePct: number;
+  baseQiPct: number;
+  qiPerStagePct: number;
+  baseHerbYieldPct: number;
+  herbYieldPerStagePct: number;
+  baseTribResist: number;
+  tribResistPerStage: number;
+  lifespanPerStage: number;
+  description: string;
+}
+
+export interface BeastEvalStats {
+  stage: number;
+  stageName: string;
+  powerBonusPct: number;
+  qiBonusPct: number;
+  herbYieldPct: number;
+  tribulationResist: number;
+  lifespanBonus: number;
+}
+
+export interface SecretRealmDef {
+  id: string;
+  name: string;
+  cnName: string;
+  minRealmIndex: number;
+  recommendedPower: number;
+  entryStoneCost: number;
+  durationSeconds: number;
+  herbRange: [number, number];
+  essenceRange: [number, number];
+  stoneRange: [number, number];
+  qiPctOfReq: number;
+  description: string;
+}
+
+export interface ActiveExpedition {
+  secretRealmId: string;
+  startedAt: number;
+  durationSeconds: number;
+  progress: number; // 0..100
+}
+
+export interface ExpeditionReport {
+  secretRealmId: string;
+  secretRealmName: string;
+  secretRealmCnName: string;
+  herbsGained: number;
+  essenceGained: number;
+  stonesGained: number;
+  qiGained: number;
+  daoHeartDelta: number;
+  flavorLog: string;
+  completedAt: number;
+}
+
+export interface BrewRecipeDef {
+  id: string;
+  name: string;
+  cnName: string;
+  herbCost: number;
+  stoneCost: number;
+  kind: 'qi_pct' | 'breakthrough_buff' | 'dao_heart' | 'marrow_wash';
+  baseValue: number;
+  shortEffect: string;
+  description: string;
+}
+
+export interface DaoAlignmentInfo {
+  id: DaoAlignmentId;
+  name: string;
+  cnName: string;
+  pillClass: string;
+  qiBonusPct: number;
+  powerBonusPct: number;
+  stoneBonusPct: number;
+  discipleTributePct: number;
+  breakthroughBonus: number;
+  description: string;
+}
+
+export interface DaoHeartState {
+  value: number;
+  label: string;
+  cnLabel: string;
+  colorClass: string;
+  qiBonusPct: number;
+  breakthroughBonus: number;
+  alchemyBonusPct: number;
+}
+
+export interface TribulationInfo {
+  name: string;
+  cnName: string;
+  strikes: number;
+  severity: 'minor' | 'major' | 'celestial';
+  summary: string;
 }
 
 export interface GameState {
@@ -319,6 +520,21 @@ export interface GameState {
   territories: SpiritTerritory[];
   autoAdvanceDisciples: boolean;
   showFloatingText: boolean;
+  daoHeart: number;
+  karma: number;
+  spiritHerbs: number;
+  refiningEssence: number;
+  meridianLevels: Record<string, number>;
+  unlockedArtifactIds: string[];
+  artifactLevels: Record<string, number>;
+  equippedArtifactId: string | null;
+  unlockedBeastIds: string[];
+  beastStages: Record<string, number>;
+  activeBeastId: string | null;
+  activeExpedition: ActiveExpedition | null;
+  completedExpeditions: number;
+  lastExpeditionReport: ExpeditionReport | null;
+  clearedSecretRealmIds: string[];
   lastSavedAt: number;
   lastEventAt: number;
   eventCount: number;
@@ -368,5 +584,16 @@ export interface DerivedCultivationStats {
   territoryPowerBonusPct: number;
   territoryDiscipleQiPct: number;
   totalStonePerMin: number;
+  daoHeartState: DaoHeartState;
+  daoAlignment: DaoAlignmentInfo;
+  meridianBonuses: MeridianBonuses;
+  equippedArtifact: SpiritArtifactDef | null;
+  equippedArtifactEval: ArtifactEvalStats;
+  activeBeast: SpiritBeastDef | null;
+  activeBeastEval: BeastEvalStats;
+  tribulationResist: number;
+  alchemyBonusPct: number;
+  effectiveMaxLifespan: number;
+  nextTribulation: TribulationInfo | null;
   powerBreakdown: PowerBreakdown;
 }

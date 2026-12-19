@@ -3,6 +3,14 @@ import { Download, HelpCircle, Lock, RotateCcw, Upload } from 'lucide-react';
 import { GameState } from '../types/game';
 import { ELEMENTS, REALMS } from '../data/realms';
 import { PHYSIQUES, RARITY_STYLES } from '../data/physiques';
+import {
+  SECRET_REALMS,
+  SPIRIT_ARTIFACTS,
+  SPIRIT_BEASTS,
+  evaluateMeridianBonuses,
+  getDaoAlignment,
+  getDaoHeartState
+} from '../data/xianxia';
 
 interface CodexPanelProps {
   state: GameState;
@@ -13,7 +21,7 @@ interface CodexPanelProps {
   onOpenHelp: () => void;
 }
 
-type CodexSubTab = 'physiques' | 'realms' | 'save';
+type CodexSubTab = 'physiques' | 'realms' | 'legacy' | 'save';
 
 export function CodexPanel({
   state,
@@ -75,19 +83,20 @@ export function CodexPanel({
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
       {/* Sub-tabs + Help button */}
       <div className="flex items-center gap-1.5">
-        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+        <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
           {(
             [
-              { id: 'physiques', label: `Physiques (${discoveredSet.size}/${PHYSIQUES.length})` },
-              { id: 'realms', label: 'Realms & Cycle' },
-              { id: 'save', label: 'Save Scroll' }
+              { id: 'physiques', label: `Physiques` },
+              { id: 'realms', label: 'Realms' },
+              { id: 'legacy', label: 'Legacy' },
+              { id: 'save', label: 'Save' }
             ] as { id: CodexSubTab; label: string }[]
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+              className={`rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
                 subTab === tab.id
                   ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
                   : 'text-ink-500 hover:text-ink-900'
@@ -223,7 +232,9 @@ export function CodexPanel({
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: r.auraHex }}
                       />
-                      <span className="font-bold text-ink-900 truncate">{r.name}</span>
+                      <span className="font-bold text-ink-900 truncate">
+                        {r.name} <span className="font-normal text-ink-500">{r.cnName}</span>
+                      </span>
                     </div>
                     <span className="shrink-0 text-[9.5px] font-semibold text-ink-500">
                       {r.qiRequired.toLocaleString()} Qi • {r.lifespanGrant >= 9000 ? '∞' : `${r.lifespanGrant}y`}
@@ -235,6 +246,48 @@ export function CodexPanel({
           </section>
         </div>
       )}
+
+      {subTab === 'legacy' && (() => {
+        const mb = evaluateMeridianBonuses(state.meridianLevels || {});
+        const alignment = getDaoAlignment(state.karma);
+        const dh = getDaoHeartState(state.daoHeart);
+        return (
+          <div className="flex flex-col gap-2.5">
+            <section className="parchment-panel rounded-2xl p-3">
+              <h3 className="font-serif text-sm font-bold text-ink-900">Clan Heirlooms &amp; Path (宗族底蕴)</h3>
+              <p className="mt-0.5 text-[10px] text-ink-600">
+                Meridians, Natal Artifacts, Spirit Beasts, Herbs, and Refining Essence persist across generations.
+              </p>
+              <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[10.5px]">
+                <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
+                  <div className="text-[9px] font-semibold text-ink-500">Dao Alignment</div>
+                  <div className="font-bold text-ink-900">{alignment.cnName} {alignment.name}</div>
+                </div>
+                <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
+                  <div className="text-[9px] font-semibold text-ink-500">Dao Heart</div>
+                  <div className={`font-bold ${dh.colorClass}`}>{dh.value} • {dh.label}</div>
+                </div>
+                <div className="rounded-xl border border-jade-500/30 bg-jade-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-jade-700">Eight Meridians</div>
+                  <div className="font-bold text-ink-900">{mb.totalLevels} / {mb.maxTotalLevels}</div>
+                </div>
+                <div className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-imperial-700">Natal Artifacts</div>
+                  <div className="font-bold text-ink-900">{state.unlockedArtifactIds.length} / {SPIRIT_ARTIFACTS.length}</div>
+                </div>
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-emerald-700">Spirit Beasts</div>
+                  <div className="font-bold text-ink-900">{state.unlockedBeastIds.length} / {SPIRIT_BEASTS.length}</div>
+                </div>
+                <div className="rounded-xl border border-purple-400/45 bg-purple-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-purple-800">Secret Realms</div>
+                  <div className="font-bold text-ink-900">{state.clearedSecretRealmIds.length} / {SECRET_REALMS.length} ({state.completedExpeditions} runs)</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
 
       {subTab === 'save' && (
         <div className="flex flex-col gap-3">

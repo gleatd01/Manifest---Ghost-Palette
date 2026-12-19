@@ -35,13 +35,23 @@ export function BreakthroughModal({
   if (!open) return null;
 
   const nextRealm = stats.nextRealm;
+  const trib = stats.nextTribulation;
   const guardCost = Math.max(20, Math.round(stats.realm.spiritStoneGain * 0.6));
   const rootBonusPct = stats.self.roots.length === 1 ? 8 : stats.self.roots.length === 2 ? 4 : 1;
+  const daoAndPathBtPct = Math.round(
+    (stats.daoHeartState.breakthroughBonus + stats.daoAlignment.breakthroughBonus) * 100
+  );
+  const tribDefBtPct = trib ? Math.min(12, stats.tribulationResist) : 0;
   const physiqueBtPct = Math.round(
     (stats.breakthroughChance -
       (nextRealm ? nextRealm.baseSuccessChance : 0) -
       rootBonusPct / 100 -
       stats.methodBreakthroughBonus -
+      stats.meridianBonuses.breakthroughBonus -
+      stats.equippedArtifactEval.breakthroughBonus -
+      stats.daoHeartState.breakthroughBonus -
+      stats.daoAlignment.breakthroughBonus -
+      tribDefBtPct / 100 -
       stats.ancestorBreakthroughBonus -
       stats.discipleBreakthroughBonus -
       state.breakthroughPillBuff) *
@@ -129,6 +139,17 @@ export function BreakthroughModal({
                 )}
               </div>
 
+              {result.tribulationLogs && result.tribulationLogs.length > 0 && (
+                <div className="mt-2.5 rounded-xl border border-indigo-400/50 bg-indigo-50/80 p-2.5 text-left text-[10px] leading-snug text-ink-800 space-y-1">
+                  <div className="font-serif font-bold text-indigo-900">
+                    ⚡ {result.tribulationName} ({result.tribulationCnName})
+                  </div>
+                  {result.tribulationLogs.map((line, i) => (
+                    <p key={i} className="text-ink-700">{line}</p>
+                  ))}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={onClose}
@@ -153,6 +174,9 @@ export function BreakthroughModal({
                   <span className="text-imperial-600">→</span>
                   <span className="text-jade-700">{nextRealm.name}</span>
                 </div>
+                <div className="text-[10px] font-semibold text-ink-500">
+                  {nextRealm.cnName}
+                </div>
                 <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px]">
                   <div className="rounded-lg bg-parchment-200/80 py-1 px-1.5">
                     <div className="text-ink-500">Base Power</div>
@@ -174,6 +198,24 @@ export function BreakthroughModal({
                   </div>
                 </div>
               </div>
+
+              {/* Heavenly Lightning Tribulation Warning Banner */}
+              {trib && (
+                <div className="rounded-xl border-2 border-indigo-500/50 bg-indigo-50/85 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif text-[12px] font-bold text-indigo-950">
+                      ⚡ {trib.name} ({trib.cnName})
+                    </span>
+                    <span className="shrink-0 rounded-full bg-indigo-700 px-2 py-0.5 text-[8.5px] font-bold text-parchment-50">
+                      {trib.strikes} Strikes
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-indigo-900/85 leading-snug">{trib.summary}</p>
+                  <p className="mt-1 text-[9.5px] font-bold text-indigo-800">
+                    Your Tribulation Defense: +{stats.tribulationResist}% (grants +{tribDefBtPct}% BT odds)
+                  </p>
+                </div>
+              )}
 
               {/* Odds Breakdown */}
               <div className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-3">
@@ -214,6 +256,24 @@ export function BreakthroughModal({
                       +{Math.round(state.breakthroughPillBuff * 100)}%
                     </span>
                   </div>
+                  <div className="flex justify-between rounded bg-parchment-200/70 px-2 py-1">
+                    <span className="text-ink-600">Dao Heart &amp; Path</span>
+                    <span className={`font-bold ${daoAndPathBtPct >= 0 ? 'text-jade-700' : 'text-cinnabar-600'}`}>
+                      {daoAndPathBtPct >= 0 ? '+' : ''}{daoAndPathBtPct}%
+                    </span>
+                  </div>
+                  <div className="flex justify-between rounded bg-parchment-200/70 px-2 py-1">
+                    <span className="text-ink-600">Meridians/Artifact</span>
+                    <span className="font-bold text-indigo-700">
+                      +{Math.round((stats.meridianBonuses.breakthroughBonus + stats.equippedArtifactEval.breakthroughBonus) * 100)}%
+                    </span>
+                  </div>
+                  {trib && (
+                    <div className="flex justify-between rounded bg-indigo-100/80 px-2 py-1">
+                      <span className="text-indigo-900">Tribulation Def</span>
+                      <span className="font-bold text-indigo-800">+{tribDefBtPct}%</span>
+                    </div>
+                  )}
                   {physiqueBtPct > 0 && (
                     <div className="col-span-2 flex justify-between rounded bg-parchment-200/70 px-2 py-1">
                       <span className="text-ink-600">Physique Traits</span>
