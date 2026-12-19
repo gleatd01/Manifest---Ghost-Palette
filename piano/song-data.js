@@ -11,6 +11,25 @@ export const SONG_META = {
     timeSignature: '4/4'
 };
 
+export const BACKING_TRACK = {
+    defaultUrl: 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3',
+    bpm: 104,
+    originSec: 1.230,
+    durationSec: 213.94,
+    sectionStartBeats: {
+        full: 0,
+        v1: 8,
+        v2: 112,
+        v3: 216
+    },
+    interludes: [
+        { startBeat: 0,   endBeat: 16,  label: '🥁 Intro — Band In (Toms Groove)', nextLabel: 'Verse 1' },
+        { startBeat: 106, endBeat: 120, label: '🥁 Instrumental Break — Toms Groove', nextLabel: 'Verse 2' },
+        { startBeat: 210, endBeat: 224, label: '🥁 Instrumental Break — Toms Groove', nextLabel: 'Verse 3' },
+        { startBeat: 314, endBeat: 360, label: '🥁 Outro — Toms & Drums!', nextLabel: 'Finish' }
+    ]
+};
+
 // Left-Hand Bass keys (C3 - B3) for 2-Hand Mode + Right-Hand Melody keys (C4 - D5)
 // bassStaffPos: relative to G2 = 0 (Bass Clef lines: G2=0, B2=2, D3=4, F3=6, A3=8)
 export const LH_PIANO_KEYS = [
@@ -63,7 +82,7 @@ export const CHORD_TO_LH = {
 };
 
 // Helper to build a verse using the exact melodic structure from the 3-page Lead Sheet
-function buildVerse(sectionId, sectionName, lyrics) {
+function buildVerse(sectionId, sectionName, lyrics, verseStartTrackBeat = 16) {
     // Each note: { note, beats, lyric, chord, measure, finger, natural? }
     const [
         l1, l2, l3, l4, l5, l6, l7, l8, l9,
@@ -154,16 +173,24 @@ function buildVerse(sectionId, sectionName, lyrics) {
         { note: 'D4',  beats: 2,   lyric: l64, chord: 'D',    finger: 1, phrase: 6 }
     ];
 
+    // Exact recording rest gaps (in beats) matching the studio MP3 & PraiseCharts Lead Sheet
+    const TRACK_REST_BEFORE = { 9: 5, 20: 5, 31: 5, 50: 5, 60: 2 };
+    let trackCursor = verseStartTrackBeat;
+
     return {
         id: sectionId,
         name: sectionName,
         notes: raw.map((item, idx) => {
+            trackCursor += TRACK_REST_BEFORE[idx] || 0;
+            const trackBeat = trackCursor;
+            trackCursor += item.beats;
             const lh = CHORD_TO_LH[item.chord] || { note: 'D3', finger: 4 };
             const isLhAttack = idx === 0 || item.chord !== raw[idx - 1].chord || item.phrase !== raw[idx - 1].phrase;
             return {
                 ...item,
                 id: `${sectionId}_${idx}`,
                 section: sectionName,
+                trackBeat,
                 lhNote: lh.note,
                 lhFinger: lh.finger,
                 lhAttack: isLhAttack
@@ -181,7 +208,7 @@ export const VERSE_1 = buildVerse('v1', 'Verse 1', [
     'rum', 'pa', 'pum', 'pum',
     'So', 'to', 'hon-', 'or', 'Him', 'Pa', 'rum', 'pa', 'pum', 'pum',
     'When', '—', 'we', 'come'
-]);
+], 16);
 
 export const VERSE_2 = buildVerse('v2', 'Verse 2', [
     'Lit-', 'tle', 'Ba-', 'by', 'Pa', 'rum', 'pa', 'pum', 'pum',
@@ -192,7 +219,7 @@ export const VERSE_2 = buildVerse('v2', 'Verse 2', [
     'rum', 'pa', 'pum', 'pum',
     'Shall', 'I', 'play', 'for', 'you', 'Pa', 'rum', 'pa', 'pum', 'pum',
     'On', '—', 'my', 'drum'
-]);
+], 120);
 
 export const VERSE_3 = buildVerse('v3', 'Verse 3', [
     'Mar-', 'y', 'nod-', 'ded', 'Pa', 'rum', 'pa', 'pum', 'pum',
@@ -203,7 +230,7 @@ export const VERSE_3 = buildVerse('v3', 'Verse 3', [
     'rum', 'pa', 'pum', 'pum',
     'Then', 'He', 'smiled', 'at', 'me', 'Pa', 'rum', 'pa', 'pum', 'pum',
     'Me', 'and', 'my', 'drum'
-]);
+], 224);
 
 export const SECTIONS = {
     v1: VERSE_1,

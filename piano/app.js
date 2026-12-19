@@ -1,7 +1,17 @@
-import { PIANO_KEYS, ALL_PIANO_KEYS, KEY_MAP, SECTIONS, SONG_META } from './song-data.js';
+import { PIANO_KEYS, ALL_PIANO_KEYS, KEY_MAP, SECTIONS, SONG_META, BACKING_TRACK } from './song-data.js';
 import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
+import { BackingTrackPlayer } from './backing-track.js';
 
 const audio = new PianoAudioEngine();
+const backingTrack = new BackingTrackPlayer({
+    defaultUrl: BACKING_TRACK.defaultUrl,
+    bpm: BACKING_TRACK.bpm,
+    originSec: BACKING_TRACK.originSec,
+    durationSec: BACKING_TRACK.durationSec,
+    onStateChange: handleBackingStateChange,
+    onError: handleBackingError,
+    onEnded: handleBackingEnded
+});
 
 // --- Adaptive BPM State Machine (persisted across runs) ---
 const ADAPTIVE_STORAGE_KEY = 'piano_adaptive_tempo_v1';
@@ -91,10 +101,13 @@ let adaptiveState = loadAdaptiveTempoState();
 let currentSectionKey = 'full';
 let notes = [];
 let currentIndex = 0;
-let mode = 'tempo'; // Default: Tempo Mode (waits on first note until played, then scrolls continuously)
+let mode = 'tempo'; // 'tempo' | 'song' | 'wait'
 let isPlaying = false;
 let waitingForFirstNote = true;
 let sectionRunScored = false;
+let preSongBeatClickEnabled = null;
+let lastSongHudUpdate = 0;
+let songFinishTriggered = false;
 let includeLeftHand = false; // Toggle inside Settings modal
 let tempoPercent = adaptiveState.tempoPercent;
 let beatClickEnabled = true;
@@ -200,6 +213,18 @@ const keyboardEl = document.getElementById('pianoKeyboard');
 const sectionSelect = document.getElementById('sectionSelect');
 const modeWaitBtn = document.getElementById('modeWaitBtn');
 const modeTempoBtn = document.getElementById('modeTempoBtn');
+const modeSongBtn = document.getElementById('modeSongBtn');
+const songStatusPill = document.getElementById('songStatusPill');
+const songStatusText = document.getElementById('songStatusText');
+const songSourceLabel = document.getElementById('songSourceLabel');
+const songVolumeSlider = document.getElementById('songVolumeSlider');
+const songVolumeVal = document.getElementById('songVolumeVal');
+const syncEarlierBtn = document.getElementById('syncEarlierBtn');
+const syncLaterBtn = document.getElementById('syncLaterBtn');
+const syncResetBtn = document.getElementById('syncResetBtn');
+const syncOffsetVal = document.getElementById('syncOffsetVal');
+const localSongFileInput = document.getElementById('localSongFileInput');
+const resetSongUrlBtn = document.getElementById('resetSongUrlBtn');
 const playPauseBtn = document.getElementById('playPauseBtn');
 const tempoSlider = document.getElementById('tempoSlider');
 const tempoVal = document.getElementById('tempoVal');
@@ -262,11 +287,91 @@ function updateAdaptiveTempoStatusUI() {
     adaptiveTempoStatus.textContent = parts.join(' • ');
 }
 
+function formatClock(sec) {
+    const safe = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function updateSongStatusUI(extraLabel) {
+    if (!songStatusPill || !songStatusText) return;
+    const isErr = backingTrack.state === 'error';
+    const playingNow = backingTrack.state === 'playing' || (mode === 'song' && isPlaying && backingTrack.isActuallyPlaying());
+    songStatusPill.classList.toggle('playing', playingNow && !isErr);
+    songStatusPill.classList.toggle('error', isErr);
+
+    if (extraLabel) {
+        songStatusText.textContent = extraLabel;
+        return;
+    }
+    if (backingTrack.state === 'loading') {
+        songStatusText.textContent = '🎵 Loading song...';
+    } else if (playingNow) {
+        const cur = formatClock(backingTrack.getCurrentTimeSec());
+        const dur = formatClock(backingTrack.getDurationSec());
+        const spd = tempoPercent !== 100 ? ` • ${tempoPercent}%` : '';
+        songStatusText.textContent = `🎵 Playing • ${cur} / ${dur}${spd}`;
+    } else if (backingTrack.state === 'paused' && backingTrack.getCurrentTimeSec() > 0.1) {
+        songStatusText.textContent = `🎵 Song paused • ${formatClock(backingTrack.getCurrentTimeSec())}`;
+    } else {
+        songStatusText.textContent = '🎵 Song ready — tap ▶ Play';
+    }
+}
+
+function syncSongSettingsUI() {
+    if (songVolumeSlider) songVolumeSlider.value = String(Math.round(backingTrack.volume * 100));
+    if (songVolumeVal) songVolumeVal.textContent = String(Math.round(backingTrack.volume * 100));
+    if (syncOffsetVal) {
+        const ms = backingTrack.syncOffsetMs;
+        syncOffsetVal.textContent = `${ms > 0 ? '+' : ''}${ms}ms`;
+    }
+    if (songSourceLabel) {
+        songSourceLabel.textContent = `${backingTrack.sourceName} • Pitch preserved at slower BPM`;
+    }
+    if (resetSongUrlBtn) {
+        resetSongUrlBtn.classList.toggle('hidden', !backingTrack.customObjectUrl);
+    }
+}
+
+function handleBackingStateChange(state) {
+    if (mode !== 'song') return;
+    if (state === 'loading') {
+        updateSongStatusUI('🎵 Loading song...');
+    } else if (state === 'playing') {
+        updateSongStatusUI();
+    } else if (state === 'paused') {
+        updateSongStatusUI('🎵 Song paused');
+    } else if (state === 'ready') {
+        updateSongStatusUI('🎵 Song ready — tap ▶ Play');
+    }
+}
+
+function handleBackingError(msg) {
+    isPlaying = false;
+    playPauseBtn.textContent = '▶ Play';
+    showToast('Song audio error — check Settings', 'try');
+    if (songStatusPill && songStatusText) {
+        songStatusPill.classList.remove('playing');
+        songStatusPill.classList.add('error');
+        songStatusText.textContent = `⚠️ ${msg}`;
+    }
+}
+
+function handleBackingEnded() {
+    if (mode === 'song' && isPlaying && !songFinishTriggered) {
+        songFinishTriggered = true;
+        backingTrack.pause();
+        showCelebration();
+    }
+}
+
 function applyTempoPercent(pct) {
     tempoPercent = Math.max(40, Math.min(105, Number(pct) || 100));
     if (tempoSlider) tempoSlider.value = String(tempoPercent);
     if (tempoVal) tempoVal.textContent = String(tempoPercent);
     if (tempoBpmVal) tempoBpmVal.textContent = String(getEffectiveBpm());
+    backingTrack.setPlaybackRate(tempoPercent / 100);
     syncWaitPulse();
 }
 
@@ -292,6 +397,14 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
  */
 function prepareSectionNotes(sectionKey) {
     const raw = SECTIONS[sectionKey].notes;
+    if (mode === 'song') {
+        return raw.map((item) => ({
+            ...item,
+            startBeat: item.trackBeat,
+            endBeat: item.trackBeat + item.beats,
+            hit: false
+        }));
+    }
     let cursorBeat = 0;
     return raw.map((item, idx) => {
         // Add a 1-beat breath rest between musical phrases (matches lead sheet breathing)
@@ -340,6 +453,22 @@ function setPlayingState(playing) {
         if (micActive) audio.ensureMicrophoneAlive();
         requestScreenWakeLock();
         lastFrameTime = performance.now();
+    }
+    if (mode === 'song') {
+        if (isPlaying) {
+            backingTrack.setPlaybackRate(tempoPercent / 100);
+            if (
+                backingTrack.state === 'idle' ||
+                backingTrack.pendingSeekSec !== null ||
+                Math.abs(backingTrack.timeSecToBeat(backingTrack.getCurrentTimeSec()) - playheadBeat) > 1.5
+            ) {
+                backingTrack.seekToBeat(playheadBeat);
+            }
+            backingTrack.play();
+        } else {
+            backingTrack.pause();
+        }
+        updateSongStatusUI();
     }
     syncWaitPulse();
 }
@@ -544,7 +673,7 @@ function advanceNote(viaMic = false) {
     const delta = playheadBeat - target.startBeat;
     if (streak > 0 && streak % 8 === 0) {
         showToast(`🔥 ${streak} in a row!`, 'good');
-    } else if (mode === 'tempo') {
+    } else if (mode === 'tempo' || mode === 'song') {
         if (Math.abs(delta) <= 0.16) {
             showToast(`🎯 Perfect! ${keyInfo.label}`, 'good');
         } else if (delta < -0.16) {
@@ -565,6 +694,8 @@ function advanceNote(viaMic = false) {
             setTimeout(() => {
                 if (currentIndex >= notes.length) showCelebration();
             }, 900);
+        } else if (mode === 'song') {
+            // In Song Mode, let renderStaff finish the last ~2.5 beats so the band lands cleanly
         } else {
             showCelebration();
         }
@@ -671,7 +802,7 @@ function handleMidiNoteOn(noteInfo) {
     }
 
     if (!isPlaying) {
-        if (matched) setPlayingState(true);
+        if (matched && mode !== 'song') setPlayingState(true);
         return;
     }
 
@@ -749,9 +880,9 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
         return;
     }
 
-    // If paused mid-song, playing the target note resumes scrolling (without teleporting or counting early)
+    // If paused mid-song, playing the target note resumes scrolling (except in Song mode, where Play starts <audio>)
     if (!isPlaying) {
-        if (matchedInfo) {
+        if (matchedInfo && mode !== 'song') {
             setPlayingState(true);
         }
         return;
@@ -816,6 +947,7 @@ function startDemo() {
         stopDemo();
         return;
     }
+    backingTrack.pause();
     stopWaitPulse();
     audio.ensureAudioContext();
     waitingForFirstNote = false;
@@ -881,6 +1013,10 @@ function startDemo() {
 function showCelebration() {
     stopDemo();
     stopWaitPulse();
+    backingTrack.pause();
+    isPlaying = false;
+    playPauseBtn.textContent = '▶ Play';
+    if (mode === 'song') updateSongStatusUI();
     const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
     modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
     modalTitle.textContent = pct >= 90 ? 'Sunday Ready! 🎉' : 'Great Practice! 🎹';
@@ -913,6 +1049,8 @@ function showCelebration() {
 
 function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     stopDemo();
+    backingTrack.pause();
+    songFinishTriggered = false;
     celebrationModal.classList.add('hidden');
     if (modalTempoNote) modalTempoNote.classList.add('hidden');
     currentSectionKey = sectionKey;
@@ -924,19 +1062,30 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     bestStreak = 0;
     sectionRunScored = false;
 
-    if (mode === 'tempo') {
+    if (mode === 'song') {
+        waitingForFirstNote = false;
+        const startBeat = BACKING_TRACK.sectionStartBeats[sectionKey] ?? 0;
+        playheadBeat = startBeat;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+        backingTrack.seekToBeat(startBeat);
+        lastFrameTime = performance.now();
+        setPlayingState(Boolean(autoPlay));
+        updateSongStatusUI();
+    } else if (mode === 'tempo') {
         // Tempo Mode waits on the first note right at the blue vertical line until played
         waitingForFirstNote = true;
         playheadBeat = 0;
         lastClickedBeatInt = 0;
+        lastFrameTime = performance.now();
+        setPlayingState(false);
     } else {
         waitingForFirstNote = false;
         playheadBeat = -1.5;
         lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+        lastFrameTime = performance.now();
+        setPlayingState(autoPlay);
     }
-    lastFrameTime = performance.now();
 
-    setPlayingState(mode === 'tempo' && waitingForFirstNote ? false : autoPlay);
     updateKeyboardHighlight();
     updateHud();
 }
@@ -1014,6 +1163,43 @@ function renderStaff(now) {
                     showCelebration();
                 } else {
                     updateKeyboardHighlight();
+                }
+            }
+        }
+    } else if (mode === 'song' && !isDemoPlaying) {
+        if (isPlaying) {
+            playheadBeat = backingTrack.getSmoothBeat(now);
+            const currBeatInt = Math.floor(playheadBeat);
+            if (currBeatInt > lastClickedBeatInt) {
+                lastClickedBeatInt = currBeatInt;
+                triggerBeatClick(currBeatInt);
+            }
+
+            if (now - lastSongHudUpdate >= 250) {
+                lastSongHudUpdate = now;
+                updateSongStatusUI();
+            }
+
+            let missedAny = false;
+            while (currentIndex < notes.length && playheadBeat > notes[currentIndex].startBeat + getTimingMargin().late) {
+                streak = 0;
+                missedAny = true;
+                currentIndex++;
+            }
+            if (missedAny) {
+                showToast('Missed!', 'try');
+                updateHud();
+                if (currentIndex < notes.length) {
+                    updateKeyboardHighlight();
+                }
+            }
+
+            if (currentIndex >= notes.length && !songFinishTriggered) {
+                const lastNote = notes[notes.length - 1];
+                if (!lastNote || playheadBeat >= lastNote.endBeat + 2.5) {
+                    songFinishTriggered = true;
+                    backingTrack.pause();
+                    showCelebration();
                 }
             }
         }
@@ -1170,8 +1356,45 @@ function renderStaff(now) {
     ctx.closePath();
     ctx.fill();
 
-    // Count-in or First-Note Waiting prompt on canvas
-    if (mode === 'tempo' && waitingForFirstNote && !isDemoPlaying && currentIndex === 0 && targetNote) {
+    // Count-in, First-Note Waiting, or Play-with-Song interlude prompt on canvas
+    if (mode === 'song' && !isDemoPlaying) {
+        if (!isPlaying && currentIndex === 0) {
+            ctx.fillStyle = '#4ade80';
+            ctx.font = '800 20px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            const promptX = Math.min(w - 190, playheadX + 210);
+            ctx.fillText('🎵 Tap ▶ Play to jam with Little Drummer Boy!', promptX, staffPosToY(4, h));
+        } else if (isPlaying && targetNote && targetNote.startBeat - playheadBeat > 2.2) {
+            const interlude = BACKING_TRACK.interludes.find(
+                (seg) => playheadBeat >= seg.startBeat && playheadBeat < seg.endBeat
+            );
+            const beatsLeft = Math.max(1, Math.ceil(targetNote.startBeat - playheadBeat));
+            const baseLabel = interlude ? interlude.label : '🎵 Rest — Get Ready!';
+            const nextName = interlude && interlude.nextLabel ? interlude.nextLabel : 'Next note';
+            const cueText = `${baseLabel} • ${nextName} in ${beatsLeft} ${beatsLeft === 1 ? 'beat' : 'beats'}`;
+
+            ctx.save();
+            ctx.font = '700 13px system-ui, sans-serif';
+            const textW = ctx.measureText(cueText).width;
+            const pillW = Math.min(w - 40, textW + 28);
+            const pillH = 28;
+            const pillX = (w - pillW) / 2;
+            const pillY = 12;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(pillX, pillY, pillW, pillH, 99);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e0f2fe';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(cueText, w / 2, pillY + pillH / 2 + 0.5);
+            ctx.restore();
+        }
+    } else if (mode === 'tempo' && waitingForFirstNote && !isDemoPlaying && currentIndex === 0 && targetNote) {
         const firstInfo = KEY_MAP[targetNote.note];
         const firstLabel = firstInfo ? firstInfo.label : targetNote.note;
         ctx.fillStyle = '#4ade80';
@@ -1325,11 +1548,11 @@ function renderStaff(now) {
             const by = bassPosToY(lhInfo ? lhInfo.bassPos : 4, h);
             const lhColor = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.4)' : (lhInfo ? lhInfo.color : '#6366f1');
 
-            // Compute held duration until next LH attack
+            // Compute held duration until next LH attack (capped to 4 beats so rests/breaks stay clean)
             let holdBeats = 3;
             for (let j = i + 1; j < notes.length; j++) {
                 if (notes[j].lhAttack) {
-                    holdBeats = Math.max(1, notes[j].startBeat - item.startBeat);
+                    holdBeats = Math.min(4, Math.max(1, notes[j].startBeat - item.startBeat));
                     break;
                 }
             }
@@ -1484,6 +1707,10 @@ playPauseBtn.addEventListener('click', () => {
         resetSection(currentSectionKey, true);
         return;
     }
+    if (mode === 'song') {
+        setPlayingState(!isPlaying);
+        return;
+    }
     if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
         waitingForFirstNote = false;
         playheadBeat = -2.0;
@@ -1498,32 +1725,121 @@ sectionSelect.addEventListener('change', (e) => resetSection(e.target.value, fal
 restartBtn.addEventListener('click', () => resetSection(currentSectionKey, mode === 'wait'));
 demoBtn.addEventListener('click', startDemo);
 
-modeWaitBtn.addEventListener('click', () => {
-    mode = 'wait';
-    waitingForFirstNote = false;
-    modeWaitBtn.classList.add('active');
-    modeTempoBtn.classList.remove('active');
-    setPlayingState(true);
-});
+function updateModeButtons() {
+    modeTempoBtn.classList.toggle('active', mode === 'tempo');
+    if (modeSongBtn) modeSongBtn.classList.toggle('active', mode === 'song');
+    modeWaitBtn.classList.toggle('active', mode === 'wait');
+}
 
-modeTempoBtn.addEventListener('click', () => {
-    audio.ensureAudioContext();
-    mode = 'tempo';
-    modeTempoBtn.classList.add('active');
-    modeWaitBtn.classList.remove('active');
-    stopWaitPulse();
-    if (currentIndex === 0) {
-        waitingForFirstNote = true;
-        playheadBeat = 0;
-        lastClickedBeatInt = 0;
-        setPlayingState(false);
-    } else if (notes[currentIndex]) {
-        waitingForFirstNote = false;
-        playheadBeat = notes[currentIndex].startBeat - 2.0;
-        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
-        setPlayingState(true);
+function switchMode(nextMode) {
+    if (mode === nextMode) return;
+    const prevMode = mode;
+
+    if (prevMode === 'song' && nextMode !== 'song') {
+        backingTrack.pause();
+        if (preSongBeatClickEnabled !== null) {
+            beatClickEnabled = preSongBeatClickEnabled;
+            preSongBeatClickEnabled = null;
+            beatToggleBtn.textContent = beatClickEnabled ? '🥁 Beat: ON' : '🥁 Beat: OFF';
+            beatToggleBtn.classList.toggle('beat-on', beatClickEnabled);
+        }
+        if (songStatusPill) songStatusPill.classList.add('hidden');
+        mode = nextMode;
+        updateModeButtons();
+        resetSection(currentSectionKey, nextMode === 'wait');
+        return;
     }
-});
+
+    if (nextMode === 'song') {
+        audio.ensureAudioContext();
+        preSongBeatClickEnabled = beatClickEnabled;
+        beatClickEnabled = false;
+        beatToggleBtn.textContent = '🥁 Beat: OFF';
+        beatToggleBtn.classList.remove('beat-on');
+        if (songStatusPill) songStatusPill.classList.remove('hidden');
+        mode = 'song';
+        updateModeButtons();
+        backingTrack.prepare();
+        backingTrack.setPlaybackRate(tempoPercent / 100);
+        resetSection(currentSectionKey, false);
+        showToast('🎵 Play with Song ready — tap ▶ Play! (Headphones work best with Mic)', 'good');
+        return;
+    }
+
+    mode = nextMode;
+    updateModeButtons();
+    if (nextMode === 'wait') {
+        waitingForFirstNote = false;
+        setPlayingState(true);
+    } else if (nextMode === 'tempo') {
+        audio.ensureAudioContext();
+        stopWaitPulse();
+        if (currentIndex === 0) {
+            waitingForFirstNote = true;
+            playheadBeat = 0;
+            lastClickedBeatInt = 0;
+            setPlayingState(false);
+        } else if (notes[currentIndex]) {
+            waitingForFirstNote = false;
+            playheadBeat = notes[currentIndex].startBeat - 2.0;
+            lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+            setPlayingState(true);
+        }
+    }
+}
+
+modeWaitBtn.addEventListener('click', () => switchMode('wait'));
+modeTempoBtn.addEventListener('click', () => switchMode('tempo'));
+if (modeSongBtn) modeSongBtn.addEventListener('click', () => switchMode('song'));
+
+if (songVolumeSlider) {
+    songVolumeSlider.addEventListener('input', (e) => {
+        const pct = Number(e.target.value) || 85;
+        backingTrack.setVolume(pct / 100);
+        if (songVolumeVal) songVolumeVal.textContent = String(pct);
+    });
+}
+
+function nudgeSyncOffset(deltaMs) {
+    backingTrack.setSyncOffsetMs(backingTrack.syncOffsetMs + deltaMs);
+    syncSongSettingsUI();
+    showToast(`Song sync: ${backingTrack.syncOffsetMs > 0 ? '+' : ''}${backingTrack.syncOffsetMs}ms`, 'good');
+}
+
+if (syncEarlierBtn) syncEarlierBtn.addEventListener('click', () => nudgeSyncOffset(-25));
+if (syncLaterBtn) syncLaterBtn.addEventListener('click', () => nudgeSyncOffset(25));
+if (syncResetBtn) {
+    syncResetBtn.addEventListener('click', () => {
+        backingTrack.setSyncOffsetMs(0);
+        syncSongSettingsUI();
+        showToast('Song sync reset to 0ms', 'good');
+    });
+}
+
+if (localSongFileInput) {
+    localSongFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        backingTrack.loadLocalFile(file);
+        syncSongSettingsUI();
+        if (mode === 'song') {
+            resetSection(currentSectionKey, false);
+        }
+        showToast(`Loaded ${file.name}`, 'good');
+        localSongFileInput.value = '';
+    });
+}
+
+if (resetSongUrlBtn) {
+    resetSongUrlBtn.addEventListener('click', () => {
+        backingTrack.resetToDefaultUrl();
+        syncSongSettingsUI();
+        if (mode === 'song') {
+            resetSection(currentSectionKey, false);
+        }
+        showToast('Restored built-in MP3 stream', 'good');
+    });
+}
 
 tempoSlider.addEventListener('input', (e) => {
     applyTempoPercent(Number(e.target.value));
@@ -1618,6 +1934,7 @@ window.addEventListener('resize', resizeCanvas);
 // --- Init ---
 beatToggleBtn.classList.add('beat-on');
 applyTempoPercent(adaptiveState.tempoPercent);
+syncSongSettingsUI();
 updateAdaptiveTempoStatusUI();
 buildKeyboard();
 resizeCanvas();

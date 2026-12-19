@@ -30,6 +30,7 @@
 
                 <div class="mode-toggle" role="group" aria-label="Practice Mode">
                     <button id="modeTempoBtn" class="mode-btn active" title="Waits on the first note, then scrolls continuously in time with the beat">⏱️ Tempo</button>
+                    <button id="modeSongBtn" class="mode-btn" title="Play along with the real Little Drummer Boy song synced to the notes and keyboard">🎵 Play with Song</button>
                     <button id="modeWaitBtn" class="mode-btn" title="Scrolls at tempo and pauses at the line until you play each note">🎯 Wait</button>
                 </div>
 
@@ -52,6 +53,9 @@
                 </div>
                 <div class="meter-track" title="Microphone input level">
                     <div class="meter-fill" id="micMeterFill"></div>
+                </div>
+                <div class="song-pill hidden" id="songStatusPill" title="Backing song sync status">
+                    <span id="songStatusText">🎵 Song ready — tap ▶ Play</span>
                 </div>
             </div>
 
@@ -199,6 +203,30 @@
                     </div>
                     <div class="settings-row-controls">
                         <button id="resetAdaptiveBtn" class="pill-btn secondary compact-btn" title="Reset adaptive tempo progress back to 100%">↺ Reset to 100%</button>
+                    </div>
+                </div>
+
+                <div class="settings-row song-settings-row">
+                    <div class="settings-row-label">
+                        <strong>🎵 Play with Song Track</strong>
+                        <span id="songSourceLabel">Built-in MP3 stream • Pitch preserved at slower BPM</span>
+                    </div>
+                    <div class="settings-row-controls song-controls-stack">
+                        <div class="tempo-wrap song-vol-wrap">
+                            <label for="songVolumeSlider">Vol <span id="songVolumeVal">85</span>%</label>
+                            <input id="songVolumeSlider" type="range" min="10" max="100" value="85" step="5" />
+                        </div>
+                        <div class="sync-nudge-group" title="Fine-tune audio sync for Bluetooth or speaker delay">
+                            <button id="syncEarlierBtn" class="pill-btn secondary compact-btn" type="button">-25ms</button>
+                            <span id="syncOffsetVal" class="sync-offset-val">0ms</span>
+                            <button id="syncLaterBtn" class="pill-btn secondary compact-btn" type="button">+25ms</button>
+                            <button id="syncResetBtn" class="pill-btn secondary compact-btn" type="button" title="Reset sync offset to 0ms">0</button>
+                        </div>
+                        <label class="pill-btn secondary compact-btn file-pick-btn" title="Load a local MP3/M4A/WAV file from your device if offline">
+                            📁 Local MP3
+                            <input id="localSongFileInput" type="file" accept="audio/*" hidden />
+                        </label>
+                        <button id="resetSongUrlBtn" class="pill-btn secondary compact-btn hidden" type="button">↺ Default MP3</button>
                     </div>
                 </div>
 
