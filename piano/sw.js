@@ -1,4 +1,4 @@
-const CACHE_NAME = 'piano-trainer-pwa-v1';
+const CACHE_NAME = 'piano-trainer-pwa-v2';
 const PRECACHE_URLS = [
     './',
     './index.html',
@@ -65,6 +65,7 @@ self.addEventListener('fetch', (event) => {
     if (url.origin !== self.location.origin) return;
     if (!url.pathname.startsWith('/piano/')) return;
     if (url.pathname.startsWith('/piano/versions/')) return;
+    if (url.pathname === '/piano/backing-track.mp3') return;
 
     // Network-first with short timeout so home Wi-Fi gets updates and Airplane Mode / church boots instantly
     event.respondWith(

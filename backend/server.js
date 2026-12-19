@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 import express from 'express';
 import http from 'http';
+import https from 'https';
 import { Server } from 'socket.io';
 import session from 'express-session';
 import passport from 'passport';
@@ -47,6 +48,80 @@ app.use('/api', integrationsRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Temporary standalone side project: /piano/ (completely independent, safe to delete)
+const PIANO_BACKING_MP3_URL = 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3';
+
+function streamPianoMp3(targetUrl, req, res, redirectsLeft = 3) {
+    let parsed;
+    try {
+        parsed = new URL(targetUrl);
+    } catch (err) {
+        if (!res.headersSent) res.status(502).send('Invalid MP3 upstream URL');
+        return;
+    }
+
+    const client = parsed.protocol === 'http:' ? http : https;
+    const headers = {
+        'User-Agent': 'PianoTrainer/1.0'
+    };
+    if (req.headers.range) {
+        headers.Range = req.headers.range;
+    }
+
+    const upstreamReq = client.request(parsed, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers }, (upstreamRes) => {
+        const status = upstreamRes.statusCode || 502;
+        if ([301, 302, 303, 307, 308].includes(status) && upstreamRes.headers.location && redirectsLeft > 0) {
+            upstreamRes.resume();
+            const nextUrl = new URL(upstreamRes.headers.location, parsed).toString();
+            streamPianoMp3(nextUrl, req, res, redirectsLeft - 1);
+            return;
+        }
+
+        if (status !== 200 && status !== 206) {
+            upstreamRes.resume();
+            if (!res.headersSent) res.status(502).send(`Upstream audio returned ${status}`);
+            return;
+        }
+
+        res.status(status);
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        if (upstreamRes.headers['content-length']) {
+            res.setHeader('Content-Length', upstreamRes.headers['content-length']);
+        }
+        if (upstreamRes.headers['content-range']) {
+            res.setHeader('Content-Range', upstreamRes.headers['content-range']);
+        }
+
+        if (req.method === 'HEAD') {
+            upstreamRes.resume();
+            res.end();
+            return;
+        }
+
+        upstreamRes.pipe(res);
+    });
+
+    upstreamReq.on('error', () => {
+        if (!res.headersSent) {
+            res.status(502).send('Could not fetch backing track MP3');
+        }
+    });
+
+    req.on('close', () => {
+        upstreamReq.destroy();
+    });
+
+    upstreamReq.end();
+}
+
+app.get('/piano/backing-track.mp3', (req, res) => {
+    streamPianoMp3(PIANO_BACKING_MP3_URL, req, res);
+});
+app.head('/piano/backing-track.mp3', (req, res) => {
+    streamPianoMp3(PIANO_BACKING_MP3_URL, req, res);
+});
+
 app.use('/piano', (req, res, next) => {
     if (req.originalUrl === '/piano') {
         return res.redirect(302, '/piano/');
@@ -54,7 +129,7 @@ app.use('/piano', (req, res, next) => {
     next();
 }, express.static(path.join(__dirname, '../piano'), {
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html')) {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         }
     }

@@ -1,7 +1,8 @@
 const BACKING_PREFS_KEY = 'piano_backing_track_v1';
 const IDB_NAME = 'piano_offline_audio_db';
 const IDB_STORE = 'tracks';
-const IDB_KEY = 'custom_mp3';
+const IDB_CUSTOM_KEY = 'custom_mp3';
+const IDB_AUTO_KEY = 'auto_default_mp3';
 
 function openAudioDb() {
     return new Promise((resolve) => {
@@ -25,13 +26,13 @@ function openAudioDb() {
     });
 }
 
-async function saveOfflineTrackRecord(record) {
+async function saveOfflineTrackRecord(key, record) {
     const db = await openAudioDb();
     if (!db) return false;
     return new Promise((resolve) => {
         try {
             const tx = db.transaction(IDB_STORE, 'readwrite');
-            tx.objectStore(IDB_STORE).put(record, IDB_KEY);
+            tx.objectStore(IDB_STORE).put(record, key);
             tx.oncomplete = () => {
                 try { db.close(); } catch (e) {}
                 resolve(true);
@@ -51,13 +52,13 @@ async function saveOfflineTrackRecord(record) {
     });
 }
 
-async function loadOfflineTrackRecord() {
+async function loadOfflineTrackRecord(key) {
     const db = await openAudioDb();
     if (!db) return null;
     return new Promise((resolve) => {
         try {
             const tx = db.transaction(IDB_STORE, 'readonly');
-            const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+            const req = tx.objectStore(IDB_STORE).get(key);
             req.onsuccess = () => {
                 try { db.close(); } catch (e) {}
                 resolve(req.result || null);
@@ -73,13 +74,13 @@ async function loadOfflineTrackRecord() {
     });
 }
 
-async function deleteOfflineTrackRecord() {
+async function deleteOfflineTrackRecord(key) {
     const db = await openAudioDb();
     if (!db) return false;
     return new Promise((resolve) => {
         try {
             const tx = db.transaction(IDB_STORE, 'readwrite');
-            tx.objectStore(IDB_STORE).delete(IDB_KEY);
+            tx.objectStore(IDB_STORE).delete(key);
             tx.oncomplete = () => {
                 try { db.close(); } catch (e) {}
                 resolve(true);
@@ -119,8 +120,9 @@ function savePrefs(prefs) {
 }
 
 export class BackingTrackPlayer {
-    constructor({ defaultUrl, bpm = 104, originSec = 1.230, durationSec = 213.94, onStateChange, onError, onEnded }) {
+    constructor({ defaultUrl, proxyUrl = './backing-track.mp3', bpm = 104, originSec = 1.230, durationSec = 213.94, onStateChange, onError, onEnded }) {
         this.defaultUrl = defaultUrl;
+        this.proxyUrl = proxyUrl;
         this.bpm = bpm;
         this.originSec = originSec;
         this.fallbackDurationSec = durationSec;
@@ -134,6 +136,11 @@ export class BackingTrackPlayer {
         this.rate = 1.0;
         this.customObjectUrl = null;
         this.hasSavedOfflineTrack = false;
+        this.offlineTrackKind = null; // 'custom' | 'auto' | null
+        this.offlineTrackBytes = 0;
+        this.isDownloadingOffline = false;
+        this.offlineDownloadPct = 0;
+        this.pendingAutoBlobUrl = null;
         this.sourceName = 'Built-in MP3 stream';
         this.pendingSeekSec = null;
         this.lastRawAudioTime = 0;
@@ -245,7 +252,23 @@ export class BackingTrackPlayer {
         return (sec - this.originSec - this.syncOffsetMs / 1000) * (this.bpm / 60);
     }
 
+    _applyPendingAutoBlobIfPaused() {
+        if (this.pendingAutoBlobUrl && this.el.paused) {
+            const nextUrl = this.pendingAutoBlobUrl;
+            this.pendingAutoBlobUrl = null;
+            if (this.customObjectUrl) {
+                try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
+            }
+            const resumeTime = this.getCurrentTimeSec();
+            this.customObjectUrl = nextUrl;
+            this.el.src = nextUrl;
+            this.pendingSeekSec = resumeTime > 0.1 ? resumeTime : null;
+            this.el.load();
+        }
+    }
+
     seekToBeat(beat) {
+        this._applyPendingAutoBlobIfPaused();
         const t = this.beatToTimeSec(beat);
         this.anchorAudioTime = t;
         this.lastRawAudioTime = t;
@@ -297,6 +320,7 @@ export class BackingTrackPlayer {
         this.lastRawAudioTime = t;
         this.anchorAudioTime = t;
         this.anchorPerfMs = this.nowMs();
+        this._applyPendingAutoBlobIfPaused();
     }
 
     isActuallyPlaying() {
@@ -351,27 +375,141 @@ export class BackingTrackPlayer {
         savePrefs({ volume: this.volume, syncOffsetMs: this.syncOffsetMs });
     }
 
-    async restoreSavedLocalTrack() {
-        const rec = await loadOfflineTrackRecord();
-        if (!rec || !rec.buffer) {
-            return { restored: false };
+    _applyRecordToAudio(rec, kind) {
+        const blob = new Blob([rec.buffer], { type: rec.type || 'audio/mpeg' });
+        if (this.customObjectUrl) {
+            try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
         }
+        this.pause();
+        this.pendingAutoBlobUrl = null;
+        this.customObjectUrl = URL.createObjectURL(blob);
+        this.el.src = this.customObjectUrl;
+        this.sourceName = rec.name || (kind === 'auto' ? 'Little Drummer Boy (Offline)' : 'Offline MP3');
+        this.hasSavedOfflineTrack = true;
+        this.offlineTrackKind = kind;
+        this.offlineTrackBytes = rec.buffer.byteLength;
+        this.pendingSeekSec = null;
+        this.setState('loading');
+        this.el.load();
+    }
+
+    async restoreSavedLocalTrack() {
+        const customRec = await loadOfflineTrackRecord(IDB_CUSTOM_KEY);
+        if (customRec && customRec.buffer && customRec.buffer.byteLength > 0) {
+            try {
+                this._applyRecordToAudio(customRec, 'custom');
+                return { restored: true, kind: 'custom', name: this.sourceName, bytes: this.offlineTrackBytes };
+            } catch (e) {}
+        }
+        const autoRec = await loadOfflineTrackRecord(IDB_AUTO_KEY);
+        if (autoRec && autoRec.buffer && autoRec.buffer.byteLength > 0) {
+            try {
+                this._applyRecordToAudio(autoRec, 'auto');
+                return { restored: true, kind: 'auto', name: this.sourceName, bytes: this.offlineTrackBytes };
+            } catch (e) {}
+        }
+        return { restored: false };
+    }
+
+    async downloadAndCacheDefaultTrack(onProgress = null) {
+        if (this.isDownloadingOffline) {
+            return { downloaded: false, reason: 'in_progress' };
+        }
+        if (this.hasSavedOfflineTrack) {
+            return {
+                downloaded: false,
+                reason: 'already_saved',
+                kind: this.offlineTrackKind,
+                bytes: this.offlineTrackBytes
+            };
+        }
+
+        this.isDownloadingOffline = true;
+        this.offlineDownloadPct = 0;
         try {
-            const blob = new Blob([rec.buffer], { type: rec.type || 'audio/mpeg' });
-            if (this.customObjectUrl) {
-                try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
+            const res = await fetch(this.proxyUrl);
+            if (!res || !res.ok) {
+                throw new Error(`HTTP ${res ? res.status : 'error'}`);
             }
-            this.pause();
-            this.customObjectUrl = URL.createObjectURL(blob);
-            this.el.src = this.customObjectUrl;
-            this.sourceName = rec.name || 'Offline MP3';
+            const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+            if (ct.toLowerCase().includes('text/html')) {
+                throw new Error('Unexpected HTML response instead of MP3');
+            }
+
+            const total = Number((res.headers && res.headers.get && res.headers.get('content-length')) || 0) || 8560893;
+            let buffer;
+
+            if (res.body && typeof res.body.getReader === 'function') {
+                const reader = res.body.getReader();
+                const chunks = [];
+                let loaded = 0;
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+                        chunks.push(chunk);
+                        loaded += chunk.byteLength;
+                        const pct = Math.min(99, Math.round((loaded / Math.max(total, loaded)) * 100));
+                        this.offlineDownloadPct = pct;
+                        if (onProgress) onProgress({ pct, loaded, total });
+                    }
+                }
+                const merged = new Uint8Array(loaded);
+                let offset = 0;
+                for (const c of chunks) {
+                    merged.set(c, offset);
+                    offset += c.byteLength;
+                }
+                buffer = merged.buffer;
+            } else {
+                buffer = await res.arrayBuffer();
+            }
+
+            if (!buffer || buffer.byteLength < 100000) {
+                throw new Error('Downloaded MP3 payload too small');
+            }
+
+            const record = {
+                buffer,
+                type: 'audio/mpeg',
+                name: 'Little Drummer Boy (Offline)',
+                savedAt: Date.now()
+            };
+            const saved = await saveOfflineTrackRecord(IDB_AUTO_KEY, record);
+            if (!saved) {
+                throw new Error('Could not persist MP3 in device storage');
+            }
+
+            this.offlineDownloadPct = 100;
             this.hasSavedOfflineTrack = true;
-            this.pendingSeekSec = null;
-            this.setState('loading');
-            this.el.load();
-            return { restored: true, name: this.sourceName };
-        } catch (e) {
-            return { restored: false };
+            this.offlineTrackKind = 'auto';
+            this.offlineTrackBytes = buffer.byteLength;
+            this.sourceName = record.name;
+
+            const blobUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/mpeg' }));
+            if (this.el.paused) {
+                if (this.customObjectUrl) {
+                    try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
+                }
+                this.customObjectUrl = blobUrl;
+                this.pendingAutoBlobUrl = null;
+                this.el.src = blobUrl;
+                this.pendingSeekSec = null;
+                this.el.load();
+            } else {
+                if (this.pendingAutoBlobUrl) {
+                    try { URL.revokeObjectURL(this.pendingAutoBlobUrl); } catch (e) {}
+                }
+                this.pendingAutoBlobUrl = blobUrl;
+            }
+
+            if (onProgress) onProgress({ pct: 100, loaded: buffer.byteLength, total: buffer.byteLength });
+            return { downloaded: true, bytes: buffer.byteLength };
+        } catch (err) {
+            return { downloaded: false, error: err && err.message ? err.message : 'Download failed' };
+        } finally {
+            this.isDownloadingOffline = false;
         }
     }
 
@@ -381,11 +519,17 @@ export class BackingTrackPlayer {
             try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
             this.customObjectUrl = null;
         }
+        if (this.pendingAutoBlobUrl) {
+            try { URL.revokeObjectURL(this.pendingAutoBlobUrl); } catch (e) {}
+            this.pendingAutoBlobUrl = null;
+        }
         this.pause();
         this.customObjectUrl = URL.createObjectURL(file);
         this.el.src = this.customObjectUrl;
         this.sourceName = file.name || 'Offline MP3';
         this.hasSavedOfflineTrack = false;
+        this.offlineTrackKind = null;
+        this.offlineTrackBytes = file.size || 0;
         this.pendingSeekSec = null;
         this.setState('loading');
         this.el.load();
@@ -393,13 +537,17 @@ export class BackingTrackPlayer {
         try {
             if (typeof file.arrayBuffer === 'function') {
                 const buffer = await file.arrayBuffer();
-                const saved = await saveOfflineTrackRecord({
+                const saved = await saveOfflineTrackRecord(IDB_CUSTOM_KEY, {
                     buffer,
                     type: file.type || 'audio/mpeg',
                     name: this.sourceName,
                     savedAt: Date.now()
                 });
                 this.hasSavedOfflineTrack = Boolean(saved);
+                if (saved) {
+                    this.offlineTrackKind = 'custom';
+                    this.offlineTrackBytes = buffer.byteLength;
+                }
             }
         } catch (e) {
             this.hasSavedOfflineTrack = false;
@@ -408,8 +556,15 @@ export class BackingTrackPlayer {
     }
 
     async resetToDefaultUrl() {
-        await deleteOfflineTrackRecord();
+        await deleteOfflineTrackRecord(IDB_CUSTOM_KEY);
+        const autoRec = await loadOfflineTrackRecord(IDB_AUTO_KEY);
+        if (autoRec && autoRec.buffer && autoRec.buffer.byteLength > 0) {
+            this._applyRecordToAudio(autoRec, 'auto');
+            return;
+        }
         this.hasSavedOfflineTrack = false;
+        this.offlineTrackKind = null;
+        this.offlineTrackBytes = 0;
         if (this.customObjectUrl) {
             try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
             this.customObjectUrl = null;

@@ -6,6 +6,7 @@ import { ChurchAudioSync } from './church-sync.js';
 const audio = new PianoAudioEngine();
 const backingTrack = new BackingTrackPlayer({
     defaultUrl: BACKING_TRACK.defaultUrl,
+    proxyUrl: BACKING_TRACK.proxyUrl,
     bpm: BACKING_TRACK.bpm,
     originSec: BACKING_TRACK.originSec,
     durationSec: BACKING_TRACK.durationSec,
@@ -267,6 +268,7 @@ const syncOffsetVal = document.getElementById('syncOffsetVal');
 const localSongFileInput = document.getElementById('localSongFileInput');
 const resetSongUrlBtn = document.getElementById('resetSongUrlBtn');
 const pwaOfflineStatus = document.getElementById('pwaOfflineStatus');
+const downloadSongOfflineBtn = document.getElementById('downloadSongOfflineBtn');
 const pwaUpdateBtn = document.getElementById('pwaUpdateBtn');
 let swRegistration = null;
 let swCachedReady = false;
@@ -400,37 +402,79 @@ function syncSongSettingsUI() {
         syncOffsetVal.textContent = `${ms > 0 ? '+' : ''}${ms}ms`;
     }
     if (songSourceLabel) {
-        if (backingTrack.hasSavedOfflineTrack) {
-            songSourceLabel.textContent = `✅ Saved offline on device: ${backingTrack.sourceName} • Works in Airplane Mode`;
+        if (backingTrack.isDownloadingOffline) {
+            songSourceLabel.textContent = `⬇️ Downloading song for offline (${backingTrack.offlineDownloadPct}%)...`;
+        } else if (backingTrack.hasSavedOfflineTrack) {
+            const mb = backingTrack.offlineTrackBytes > 0
+                ? ` (${(backingTrack.offlineTrackBytes / (1024 * 1024)).toFixed(1)} MB)`
+                : '';
+            songSourceLabel.textContent = `✅ Saved offline${mb}: ${backingTrack.sourceName} • Works in Airplane Mode`;
         } else if (backingTrack.customObjectUrl) {
             songSourceLabel.textContent = `Loaded: ${backingTrack.sourceName} • Pitch preserved at slower BPM`;
         } else {
-            songSourceLabel.textContent = 'Built-in MP3 stream (needs Wi-Fi) • Pick 📁 Local MP3 to save offline';
+            songSourceLabel.textContent = 'Built-in MP3 stream (needs Wi-Fi) • Auto-downloads when online or pick 📁 Local MP3';
         }
     }
     if (resetSongUrlBtn) {
-        resetSongUrlBtn.classList.toggle('hidden', !backingTrack.customObjectUrl && !backingTrack.hasSavedOfflineTrack);
+        const showReset = backingTrack.offlineTrackKind === 'custom' || (backingTrack.customObjectUrl && !backingTrack.hasSavedOfflineTrack);
+        resetSongUrlBtn.classList.toggle('hidden', !showReset);
     }
 }
 
 function updatePwaStatusUI() {
+    if (downloadSongOfflineBtn) {
+        downloadSongOfflineBtn.classList.toggle(
+            'hidden',
+            backingTrack.hasSavedOfflineTrack || backingTrack.isDownloadingOffline
+        );
+    }
     if (!pwaOfflineStatus) return;
     const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
     const parts = [];
-    if (!online) {
-        parts.push('📴 Offline mode active');
+    if (backingTrack.isDownloadingOffline) {
+        parts.push(`⬇️ Downloading song MP3 (${backingTrack.offlineDownloadPct}%)...`);
+    } else if (!online) {
+        parts.push(
+            backingTrack.hasSavedOfflineTrack
+                ? '📴 Offline mode active (App + Song ready)'
+                : '📴 Offline mode active (cached app)'
+        );
+    } else if (swCachedReady && backingTrack.hasSavedOfflineTrack) {
+        const mb = backingTrack.offlineTrackBytes > 0
+            ? ` ${(backingTrack.offlineTrackBytes / (1024 * 1024)).toFixed(1)} MB`
+            : '';
+        parts.push(`✅ Ready offline (App + Song${mb})`);
     } else if (swCachedReady) {
-        parts.push('✅ Ready offline');
+        parts.push('✅ App cached • Tap "Save Song Offline" on Wi-Fi');
     } else {
         parts.push('Preparing offline cache...');
     }
-    if (backingTrack.hasSavedOfflineTrack) {
-        parts.push('MP3 saved on device');
-    } else if (swCachedReady) {
-        parts.push('Load 📁 Local MP3 above for offline song track');
-    }
     parts.push('Share → Add to Home Screen');
     pwaOfflineStatus.textContent = parts.join(' • ');
+}
+
+async function ensureDefaultSongDownloaded(manual = false) {
+    if (backingTrack.hasSavedOfflineTrack || backingTrack.isDownloadingOffline) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (manual) {
+            showToast('Connect to Wi-Fi once to download the song MP3', 'try');
+        }
+        return;
+    }
+    updatePwaStatusUI();
+    syncSongSettingsUI();
+    const res = await backingTrack.downloadAndCacheDefaultTrack(() => {
+        updatePwaStatusUI();
+        syncSongSettingsUI();
+    });
+    updatePwaStatusUI();
+    syncSongSettingsUI();
+    if (res && res.downloaded) {
+        const mb = res.bytes > 0 ? ` (${(res.bytes / (1024 * 1024)).toFixed(1)} MB)` : '';
+        showToast(`✅ Song MP3 saved offline${mb} — ready for Airplane Mode!`, 'good');
+    } else if (manual && res && res.reason !== 'already_saved' && res.reason !== 'in_progress') {
+        showToast('Could not download MP3 right now — try again or use 📁 Local MP3', 'try');
+    }
 }
 
 async function registerPianoServiceWorker() {
@@ -472,7 +516,10 @@ async function registerPianoServiceWorker() {
     }
 }
 
-window.addEventListener('online', updatePwaStatusUI);
+window.addEventListener('online', () => {
+    updatePwaStatusUI();
+    ensureDefaultSongDownloaded(false);
+});
 window.addEventListener('offline', updatePwaStatusUI);
 
 function handleBackingStateChange(state) {
@@ -2557,6 +2604,10 @@ if (resetSongUrlBtn) {
     });
 }
 
+if (downloadSongOfflineBtn) {
+    downloadSongOfflineBtn.addEventListener('click', () => ensureDefaultSongDownloaded(true));
+}
+
 if (pwaUpdateBtn) {
     pwaUpdateBtn.addEventListener('click', async () => {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -2693,9 +2744,12 @@ buildKeyboard();
 resizeCanvas();
 resetSection('full');
 registerPianoServiceWorker();
-backingTrack.restoreSavedLocalTrack().then(() => {
+backingTrack.restoreSavedLocalTrack().then((res) => {
     syncSongSettingsUI();
     updatePwaStatusUI();
+    if (!res || !res.restored) {
+        ensureDefaultSongDownloaded(false);
+    }
 }).catch(() => {});
 audio.connectMidi(handleMidiNoteOn, handleMidiStatus).catch(() => {});
 autoEnableMicOnLoad();

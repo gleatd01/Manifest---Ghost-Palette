@@ -13,6 +13,7 @@ export const SONG_META = {
 
 export const BACKING_TRACK = {
     defaultUrl: 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3',
+    proxyUrl: './backing-track.mp3',
     bpm: 104,
     originSec: 1.230,
     durationSec: 213.94,
