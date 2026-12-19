@@ -2,9 +2,15 @@
     const VERSIONS = [
         {
             id: 'latest',
-            label: 'v4 (Latest) — Voice/Drum Filter + Line-In/MIDI',
-            shortNote: 'DSP anti-voice & anti-drum + calibration + MIDI/line-in',
+            label: 'v5 (Latest) — Settings Menu, Adaptive BPM, First-Note Wait',
+            shortNote: 'Settings modal, adaptive BPM, auto-mic, 1s rolling demo',
             path: '/piano/'
+        },
+        {
+            id: 'v4',
+            label: 'v4 (d0fc5f6) — Voice/Drum Filter + Line-In/MIDI',
+            shortNote: 'Frozen snapshot before settings menu & adaptive BPM',
+            path: '/piano/versions/v4/'
         },
         {
             id: 'v3',
@@ -28,9 +34,10 @@
 
     function detectCurrentVersion() {
         const pathname = window.location.pathname || '/piano/';
-        if (pathname.includes('/piano/versions/v3')) return VERSIONS[1];
-        if (pathname.includes('/piano/versions/v2')) return VERSIONS[2];
-        if (pathname.includes('/piano/versions/v1')) return VERSIONS[3];
+        if (pathname.includes('/piano/versions/v4')) return VERSIONS[1];
+        if (pathname.includes('/piano/versions/v3')) return VERSIONS[2];
+        if (pathname.includes('/piano/versions/v2')) return VERSIONS[3];
+        if (pathname.includes('/piano/versions/v1')) return VERSIONS[4];
         return VERSIONS[0];
     }
 

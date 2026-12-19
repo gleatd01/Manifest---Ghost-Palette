@@ -3,14 +3,100 @@ import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
 
 const audio = new PianoAudioEngine();
 
+// --- Adaptive BPM State Machine (persisted across runs) ---
+const ADAPTIVE_STORAGE_KEY = 'piano_adaptive_tempo_v1';
+
+function defaultAdaptiveTempoState() {
+    return {
+        tempoPercent: 100,
+        consecutivePerfectPasses: 0,
+        protectedAfterIncrease: false,
+        failedSinceIncrease: 0
+    };
+}
+
+function loadAdaptiveTempoState() {
+    try {
+        const raw = localStorage.getItem(ADAPTIVE_STORAGE_KEY);
+        if (!raw) return defaultAdaptiveTempoState();
+        const parsed = JSON.parse(raw);
+        return {
+            tempoPercent: Math.max(40, Math.min(105, Number(parsed.tempoPercent) || 100)),
+            consecutivePerfectPasses: Math.max(0, Number(parsed.consecutivePerfectPasses) || 0),
+            protectedAfterIncrease: Boolean(parsed.protectedAfterIncrease),
+            failedSinceIncrease: Math.max(0, Number(parsed.failedSinceIncrease) || 0)
+        };
+    } catch (e) {
+        return defaultAdaptiveTempoState();
+    }
+}
+
+function saveAdaptiveTempoState(next) {
+    try {
+        localStorage.setItem(ADAPTIVE_STORAGE_KEY, JSON.stringify(next));
+    } catch (e) {}
+}
+
+function evaluateAdaptiveTempoState(current, accuracyPct) {
+    const next = { ...current };
+    let message = '';
+
+    if (accuracyPct < 90) {
+        next.consecutivePerfectPasses = 0;
+        if (next.protectedAfterIncrease) {
+            next.failedSinceIncrease += 1;
+            if (next.failedSinceIncrease >= 5) {
+                next.tempoPercent = Math.max(40, next.tempoPercent - 10);
+                next.protectedAfterIncrease = false;
+                next.failedSinceIncrease = 0;
+                message = `5 fails reached — slowed down to ${next.tempoPercent}% BPM to practice`;
+            } else {
+                message = `Speed held at ${next.tempoPercent}% (${next.failedSinceIncrease}/5 fails before slowing down)`;
+            }
+        } else if (next.tempoPercent > 40) {
+            next.tempoPercent = Math.max(40, next.tempoPercent - 10);
+            message = `Score under 90% — slowed down to ${next.tempoPercent}% BPM until you hit 100%`;
+        } else {
+            message = `Keep practicing at ${next.tempoPercent}% BPM — aim for 100%!`;
+        }
+    } else if (accuracyPct === 100) {
+        if (next.tempoPercent < 100) {
+            next.consecutivePerfectPasses += 1;
+            if (next.consecutivePerfectPasses >= 2) {
+                next.tempoPercent = Math.min(100, next.tempoPercent + 10);
+                next.consecutivePerfectPasses = 0;
+                next.protectedAfterIncrease = true;
+                next.failedSinceIncrease = 0;
+                message = `🔥 2× 100% in a row! Tempo increased to ${next.tempoPercent}% BPM (won't slow down until 5 fails)`;
+            } else {
+                message = `🌟 100% pass (1/2)! Pass at 100% once more to speed up +10%`;
+            }
+        } else {
+            next.consecutivePerfectPasses = 0;
+            message = `🏆 Perfect 100% at full speed (100% BPM)!`;
+        }
+    } else {
+        next.consecutivePerfectPasses = 0;
+        message = next.tempoPercent < 100
+            ? `Passed at ${accuracyPct}% — hit 100% twice in a row to speed up`
+            : `Great run (${accuracyPct}%) at 100% BPM!`;
+    }
+
+    return { next, message };
+}
+
+let adaptiveState = loadAdaptiveTempoState();
+
 // --- App State ---
-let currentSectionKey = 'v1';
+let currentSectionKey = 'full';
 let notes = [];
 let currentIndex = 0;
-let mode = 'tempo'; // Default: Continuous Tempo Scroll ('tempo' | 'wait')
-let isPlaying = false; // User taps Play (or hits first note / turns on mic) to start scrolling!
-let includeLeftHand = false; // Toggle for 2-Hand Mode (Grand Staff + Bass Clef + Left Hand keys)
-let tempoPercent = 75;
+let mode = 'tempo'; // Default: Tempo Mode (waits on first note until played, then scrolls continuously)
+let isPlaying = false;
+let waitingForFirstNote = true;
+let sectionRunScored = false;
+let includeLeftHand = false; // Toggle inside Settings modal
+let tempoPercent = adaptiveState.tempoPercent;
 let beatClickEnabled = true;
 let octaveFlex = true;
 let showFingers = true;
@@ -53,6 +139,7 @@ function getNoteTimingState(target) {
 
 // Microphone validation & repeated-note debounce state
 let micActive = false;
+let autoMicPendingGesture = false;
 let wakeLockSentinel = null;
 let lastMatchedTime = 0;
 let lastMatchedPitchClass = null;
@@ -125,6 +212,11 @@ const calloutLhNote = document.getElementById('calloutLhNote');
 const calloutLhHint = document.getElementById('calloutLhHint');
 const demoBtn = document.getElementById('demoBtn');
 const restartBtn = document.getElementById('restartBtn');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsModal = document.getElementById('settingsModal');
+const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+const adaptiveTempoStatus = document.getElementById('adaptiveTempoStatus');
+const resetAdaptiveBtn = document.getElementById('resetAdaptiveBtn');
 const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
@@ -147,6 +239,7 @@ const celebrationModal = document.getElementById('celebrationModal');
 const modalStars = document.getElementById('modalStars');
 const modalTitle = document.getElementById('modalTitle');
 const modalSummary = document.getElementById('modalSummary');
+const modalTempoNote = document.getElementById('modalTempoNote');
 const modalReplayBtn = document.getElementById('modalReplayBtn');
 const modalNextBtn = document.getElementById('modalNextBtn');
 
@@ -160,6 +253,44 @@ const FINGER_NAMES = {
 
 function getEffectiveBpm() {
     return Math.round((SONG_META.bpm * tempoPercent) / 100);
+}
+
+function updateAdaptiveTempoStatusUI() {
+    if (!adaptiveTempoStatus) return;
+    const parts = [`Current target: ${adaptiveState.tempoPercent}% BPM`];
+    if (adaptiveState.tempoPercent < 100) {
+        parts.push(`100% streak: ${adaptiveState.consecutivePerfectPasses}/2`);
+    }
+    if (adaptiveState.protectedAfterIncrease) {
+        parts.push(`Fail shield: ${adaptiveState.failedSinceIncrease}/5 fails`);
+    } else {
+        parts.push('Slows -10% on <90% score');
+    }
+    adaptiveTempoStatus.textContent = parts.join(' • ');
+}
+
+function applyTempoPercent(pct) {
+    tempoPercent = Math.max(40, Math.min(105, Number(pct) || 100));
+    if (tempoSlider) tempoSlider.value = String(tempoPercent);
+    if (tempoVal) tempoVal.textContent = String(tempoPercent);
+    if (tempoBpmVal) tempoBpmVal.textContent = String(getEffectiveBpm());
+    syncWaitPulse();
+}
+
+function beginFromFirstNoteIfWaiting(target, viaMic) {
+    if (mode !== 'tempo' || !waitingForFirstNote || currentIndex !== 0 || !target) {
+        return false;
+    }
+    waitingForFirstNote = false;
+    playheadBeat = 0;
+    lastClickedBeatInt = 0;
+    highlightBeatDot(0);
+    lastMatchedTime = performance.now();
+    lastMatchedPitchClass = target.note.replace(/[0-9]/g, '');
+    silentFramesSinceHit = 0;
+    setPlayingState(true);
+    advanceNote(viaMic);
+    return true;
 }
 
 /**
@@ -447,7 +578,6 @@ function handleManualKeyPress(keyInfo) {
     stopDemo();
     audio.ensureAudioContext();
     audio.playNote(keyInfo.freq, 0.55);
-    if (!isPlaying) setPlayingState(true);
     const target = notes[currentIndex];
     if (!target) return;
 
@@ -458,6 +588,20 @@ function handleManualKeyPress(keyInfo) {
         }
         return;
     }
+
+    // In Tempo Mode, wait on the first note until the right key is played
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (pitchMatchesTarget(keyInfo.note, target.note)) {
+            beginFromFirstNoteIfWaiting(target, false);
+        } else {
+            flashKey(keyInfo.note, 'heard-wrong');
+            const tgtInfo = KEY_MAP[target.note];
+            showToast(`Play ${tgtInfo ? tgtInfo.label : target.note} to start!`, 'try');
+        }
+        return;
+    }
+
+    if (!isPlaying) setPlayingState(true);
 
     // Require the note to be within the margin of error around the blue vertical line to be counted
     const timing = getNoteTimingState(target);
@@ -513,6 +657,19 @@ function handleMidiNoteOn(noteInfo) {
 
     const target = notes[currentIndex];
     const matched = pitchMatchesTarget(noteInfo.note, target.note);
+
+    // Wait on the first note in Tempo Mode until the right key is played
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (matched) {
+            beginFromFirstNoteIfWaiting(target, true);
+        } else if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
+            lastWrongNote = noteInfo.note;
+            flashKey(noteInfo.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+        return;
+    }
 
     if (!isPlaying) {
         if (matched) setPlayingState(true);
@@ -580,7 +737,20 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     const displayInfo = matchedInfo || primaryHeard;
     micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
 
-    // If paused at the start (or paused mid-song), playing the target note starts scrolling (without teleporting or counting early)
+    // Wait on the first note in Tempo Mode until the right note is played
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (matchedInfo) {
+            beginFromFirstNoteIfWaiting(target, true);
+        } else if (keyElements[primaryHeard.note] && primaryHeard.note !== lastWrongNote) {
+            lastWrongNote = primaryHeard.note;
+            flashKey(primaryHeard.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+        return;
+    }
+
+    // If paused mid-song, playing the target note resumes scrolling (without teleporting or counting early)
     if (!isPlaying) {
         if (matchedInfo) {
             setPlayingState(true);
@@ -631,14 +801,14 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     }
 }
 
-// --- Demo Playback ("Listen First") ---
+// --- Demonstrate Song Playback ("Listen First" with 1-second rolling start) ---
 function stopDemo() {
     isDemoPlaying = false;
     if (demoTimeout) {
         clearTimeout(demoTimeout);
         demoTimeout = null;
     }
-    demoBtn.textContent = '🔊 Demo';
+    demoBtn.textContent = '🔊 Demonstrate Song';
     syncWaitPulse();
 }
 
@@ -649,16 +819,19 @@ function startDemo() {
     }
     stopWaitPulse();
     audio.ensureAudioContext();
+    waitingForFirstNote = false;
     isDemoPlaying = true;
-    demoBtn.textContent = '⏹ Stop';
+    demoBtn.textContent = '⏹ Stop Demo';
 
     if (currentIndex >= notes.length) {
         currentIndex = 0;
-        playheadBeat = -1.0;
-    } else {
-        playheadBeat = notes[currentIndex].startBeat;
     }
+    const beatsPerSec = getEffectiveBpm() / 60;
+    // 1.0-second rolling start approaching the blue vertical line before the first note plays
+    playheadBeat = notes[currentIndex].startBeat - beatsPerSec * 1.0;
     lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    lastFrameTime = performance.now();
+    updateKeyboardHighlight();
 
     const playStep = () => {
         if (!isDemoPlaying || currentIndex >= notes.length) {
@@ -698,7 +871,11 @@ function startDemo() {
         }, durMs);
     };
 
-    playStep();
+    demoTimeout = setTimeout(() => {
+        if (!isDemoPlaying) return;
+        playheadBeat = notes[currentIndex].startBeat;
+        playStep();
+    }, 1000);
 }
 
 // --- Celebration Modal ---
@@ -708,9 +885,22 @@ function showCelebration() {
     const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
     modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
     modalTitle.textContent = pct >= 90 ? 'Sunday Ready! 🎉' : 'Great Practice! 🎹';
-    modalSummary.textContent = `You finished ${SECTIONS[currentSectionKey].name} with ${hits}/${notes.length} notes hit and a best streak of ${bestStreak}!`;
+    modalSummary.textContent = `You finished ${SECTIONS[currentSectionKey].name} with ${hits}/${notes.length} notes hit (${pct}%) and a best streak of ${bestStreak}!`;
 
-    const order = ['v1', 'v2', 'v3', 'full'];
+    if (!sectionRunScored) {
+        sectionRunScored = true;
+        const { next, message } = evaluateAdaptiveTempoState(adaptiveState, pct);
+        adaptiveState = next;
+        saveAdaptiveTempoState(adaptiveState);
+        applyTempoPercent(adaptiveState.tempoPercent);
+        updateAdaptiveTempoStatusUI();
+        if (modalTempoNote) {
+            modalTempoNote.textContent = message;
+            modalTempoNote.classList.remove('hidden');
+        }
+    }
+
+    const order = ['full', 'v1', 'v2', 'v3'];
     const nextIdx = order.indexOf(currentSectionKey) + 1;
     if (nextIdx < order.length) {
         modalNextBtn.classList.remove('hidden');
@@ -725,6 +915,7 @@ function showCelebration() {
 function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     stopDemo();
     celebrationModal.classList.add('hidden');
+    if (modalTempoNote) modalTempoNote.classList.add('hidden');
     currentSectionKey = sectionKey;
     sectionSelect.value = sectionKey;
     notes = prepareSectionNotes(sectionKey);
@@ -732,13 +923,21 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     hits = 0;
     streak = 0;
     bestStreak = 0;
+    sectionRunScored = false;
 
-    // Count-in: 4 beats in Tempo Mode, 1.5-beat smooth glide in Wait Mode
-    playheadBeat = mode === 'tempo' ? -4.0 : -1.5;
-    lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    if (mode === 'tempo') {
+        // Tempo Mode waits on the first note right at the blue vertical line until played
+        waitingForFirstNote = true;
+        playheadBeat = 0;
+        lastClickedBeatInt = 0;
+    } else {
+        waitingForFirstNote = false;
+        playheadBeat = -1.5;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    }
     lastFrameTime = performance.now();
 
-    setPlayingState(autoPlay);
+    setPlayingState(mode === 'tempo' && waitingForFirstNote ? false : autoPlay);
     updateKeyboardHighlight();
     updateHud();
 }
@@ -795,24 +994,28 @@ function renderStaff(now) {
             triggerBeatClick(currBeatInt);
         }
     } else if (isPlaying && mode === 'tempo' && currentIndex < notes.length) {
-        // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
-        playheadBeat += dtSec * beatsPerSec;
-        const currBeatInt = Math.floor(playheadBeat);
-        if (currBeatInt > lastClickedBeatInt) {
-            lastClickedBeatInt = currBeatInt;
-            triggerBeatClick(currBeatInt);
-        }
+        if (waitingForFirstNote && currentIndex === 0) {
+            playheadBeat = 0;
+        } else {
+            // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
+            playheadBeat += dtSec * beatsPerSec;
+            const currBeatInt = Math.floor(playheadBeat);
+            if (currBeatInt > lastClickedBeatInt) {
+                lastClickedBeatInt = currBeatInt;
+                triggerBeatClick(currBeatInt);
+            }
 
-        // If a note passes past the late margin-of-error cutoff, count it as missed and advance
-        if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
-            streak = 0;
-            showToast('Missed!', 'try');
-            currentIndex++;
-            updateHud();
-            if (currentIndex >= notes.length) {
-                showCelebration();
-            } else {
-                updateKeyboardHighlight();
+            // If a note passes past the late margin-of-error cutoff, count it as missed and advance
+            if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
+                streak = 0;
+                showToast('Missed!', 'try');
+                currentIndex++;
+                updateHud();
+                if (currentIndex >= notes.length) {
+                    showCelebration();
+                } else {
+                    updateKeyboardHighlight();
+                }
             }
         }
     } else if (isPlaying && mode === 'wait' && targetNote) {
@@ -968,12 +1171,14 @@ function renderStaff(now) {
     ctx.closePath();
     ctx.fill();
 
-    // Count-in or Ready prompt on canvas
-    if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
-        ctx.fillStyle = '#38bdf8';
+    // Count-in or First-Note Waiting prompt on canvas
+    if (mode === 'tempo' && waitingForFirstNote && !isDemoPlaying && currentIndex === 0 && targetNote) {
+        const firstInfo = KEY_MAP[targetNote.note];
+        const firstLabel = firstInfo ? firstInfo.label : targetNote.note;
+        ctx.fillStyle = '#4ade80';
         ctx.font = '800 22px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Tap ▶ Play to scroll with the beat!', playheadX + 195, staffPosToY(4, h));
+        ctx.fillText(`🎹 Play ${firstLabel} to start!`, playheadX + 190, staffPosToY(4, h));
     } else if (mode === 'tempo' && isPlaying && playheadBeat < 0) {
         const countNum = Math.min(4, Math.max(1, 5 + Math.floor(playheadBeat)));
         ctx.fillStyle = '#fbbf24';
@@ -1174,15 +1379,28 @@ function renderStaff(now) {
     requestAnimationFrame(renderStaff);
 }
 
+async function autoEnableMicOnLoad() {
+    try {
+        await audio.startMicrophone(handleMicPitch, handleMicStateChange);
+        autoMicPendingGesture = false;
+    } catch (err) {
+        // iPadOS Safari may require a user tap before granting mic/audio; auto-activate on next tap
+        autoMicPendingGesture = true;
+        micStatusText.textContent = 'Tap anywhere to activate mic (auto-on)';
+    }
+}
+
 // --- Event Listeners ---
 micBtn.addEventListener('click', async () => {
     const health = audio.getHealthStatus();
     if (micActive && health.state === 'listening') {
+        autoMicPendingGesture = false;
         audio.stopMicrophone();
         return;
     }
 
     try {
+        autoMicPendingGesture = false;
         micStatusText.textContent = 'Requesting iPad microphone permission...';
         await audio.startMicrophone(handleMicPitch, handleMicStateChange);
     } catch (err) {
@@ -1206,6 +1424,11 @@ window.addEventListener('pageshow', () => {
 document.addEventListener('pointerdown', (e) => {
     // Don't interfere with the mic button's own toggle handler
     if (e.target && e.target.closest && e.target.closest('#micBtn')) return;
+    if (autoMicPendingGesture && !micActive) {
+        autoMicPendingGesture = false;
+        audio.startMicrophone(handleMicPitch, handleMicStateChange).catch(() => {});
+        return;
+    }
     if (micActive) {
         audio.ensureMicrophoneAlive();
     }
@@ -1227,21 +1450,53 @@ beatToggleBtn.addEventListener('click', () => {
     syncWaitPulse();
 });
 
+if (settingsBtn && settingsModal) {
+    settingsBtn.addEventListener('click', () => {
+        updateAdaptiveTempoStatusUI();
+        settingsModal.classList.remove('hidden');
+    });
+    settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.classList.add('hidden');
+    });
+}
+if (settingsCloseBtn && settingsModal) {
+    settingsCloseBtn.addEventListener('click', () => {
+        settingsModal.classList.add('hidden');
+    });
+}
+if (resetAdaptiveBtn) {
+    resetAdaptiveBtn.addEventListener('click', () => {
+        adaptiveState = defaultAdaptiveTempoState();
+        saveAdaptiveTempoState(adaptiveState);
+        applyTempoPercent(adaptiveState.tempoPercent);
+        updateAdaptiveTempoStatusUI();
+        showToast('Adaptive BPM reset to 100%', 'good');
+    });
+}
+
 playPauseBtn.addEventListener('click', () => {
     stopDemo();
     if (currentIndex >= notes.length) {
         resetSection(currentSectionKey, true);
         return;
     }
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        waitingForFirstNote = false;
+        playheadBeat = -2.0;
+        lastClickedBeatInt = -3;
+        setPlayingState(true);
+        return;
+    }
     setPlayingState(!isPlaying);
 });
 
 sectionSelect.addEventListener('change', (e) => resetSection(e.target.value, false));
-restartBtn.addEventListener('click', () => resetSection(currentSectionKey, true));
+restartBtn.addEventListener('click', () => resetSection(currentSectionKey, mode === 'wait'));
 demoBtn.addEventListener('click', startDemo);
 
 modeWaitBtn.addEventListener('click', () => {
     mode = 'wait';
+    waitingForFirstNote = false;
     modeWaitBtn.classList.add('active');
     modeTempoBtn.classList.remove('active');
     setPlayingState(true);
@@ -1254,20 +1509,24 @@ modeTempoBtn.addEventListener('click', () => {
     modeWaitBtn.classList.remove('active');
     stopWaitPulse();
     if (currentIndex === 0) {
-        playheadBeat = -4.0;
-        lastClickedBeatInt = -5;
+        waitingForFirstNote = true;
+        playheadBeat = 0;
+        lastClickedBeatInt = 0;
+        setPlayingState(false);
     } else if (notes[currentIndex]) {
+        waitingForFirstNote = false;
         playheadBeat = notes[currentIndex].startBeat - 2.0;
         lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+        setPlayingState(true);
     }
-    setPlayingState(true);
 });
 
 tempoSlider.addEventListener('input', (e) => {
-    tempoPercent = Number(e.target.value);
-    tempoVal.textContent = String(tempoPercent);
-    tempoBpmVal.textContent = String(getEffectiveBpm());
-    syncWaitPulse();
+    applyTempoPercent(Number(e.target.value));
+    adaptiveState.tempoPercent = tempoPercent;
+    adaptiveState.consecutivePerfectPasses = 0;
+    saveAdaptiveTempoState(adaptiveState);
+    updateAdaptiveTempoStatusUI();
 });
 
 if (micGainSelect) {
@@ -1343,7 +1602,7 @@ showFingersCheck.addEventListener('change', (e) => {
 
 modalReplayBtn.addEventListener('click', () => resetSection(currentSectionKey, true));
 modalNextBtn.addEventListener('click', () => {
-    const order = ['v1', 'v2', 'v3', 'full'];
+    const order = ['full', 'v1', 'v2', 'v3'];
     const nextIdx = order.indexOf(currentSectionKey) + 1;
     if (nextIdx < order.length) {
         resetSection(order[nextIdx], true);
@@ -1354,9 +1613,11 @@ window.addEventListener('resize', resizeCanvas);
 
 // --- Init ---
 beatToggleBtn.classList.add('beat-on');
-tempoBpmVal.textContent = String(getEffectiveBpm());
+applyTempoPercent(adaptiveState.tempoPercent);
+updateAdaptiveTempoStatusUI();
 buildKeyboard();
 resizeCanvas();
-resetSection('v1');
+resetSection('full');
 audio.connectMidi(handleMidiNoteOn, handleMidiStatus).catch(() => {});
+autoEnableMicOnLoad();
 requestAnimationFrame(renderStaff);

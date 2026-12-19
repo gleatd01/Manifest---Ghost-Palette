@@ -16,72 +16,48 @@
                 <span class="brand-icon">🥁</span>
                 <div>
                     <h1>Little Drummer Boy</h1>
-                    <p class="subtitle">Key of D • 1-Hand Melody • Sunday Practice</p>
+                    <p class="subtitle">Key of D • Full Song &amp; Verses • Sunday Practice</p>
                 </div>
             </div>
 
             <div class="controls-cluster">
                 <select id="sectionSelect" class="pill-select" aria-label="Song Section">
+                    <option value="full" selected>Full Song (All 3 Verses)</option>
                     <option value="v1">Verse 1 (Come, they told me)</option>
                     <option value="v2">Verse 2 (Little Baby)</option>
                     <option value="v3">Verse 3 (Mary nodded)</option>
-                    <option value="full">Full Song (All 3 Verses)</option>
                 </select>
 
                 <div class="mode-toggle" role="group" aria-label="Practice Mode">
-                    <button id="modeTempoBtn" class="mode-btn active" title="Scrolls continuously in time with the beat so you can practice timing">⏱️ Tempo</button>
+                    <button id="modeTempoBtn" class="mode-btn active" title="Waits on the first note, then scrolls continuously in time with the beat">⏱️ Tempo</button>
                     <button id="modeWaitBtn" class="mode-btn" title="Scrolls at tempo and pauses at the line until you play each note">🎯 Wait</button>
                 </div>
 
                 <button id="playPauseBtn" class="pill-btn primary" title="Start or pause scrolling at tempo">▶ Play</button>
 
                 <div id="tempoWrap" class="tempo-wrap">
-                    <label for="tempoSlider"><span id="tempoBpmVal">78</span> BPM (<span id="tempoVal">75</span>%)</label>
-                    <input id="tempoSlider" type="range" min="45" max="105" value="75" step="5" />
+                    <label for="tempoSlider"><span id="tempoBpmVal">104</span> BPM (<span id="tempoVal">100</span>%)</label>
+                    <input id="tempoSlider" type="range" min="40" max="105" value="100" step="5" />
                 </div>
 
-                <button id="leftHandToggleBtn" class="pill-btn secondary" title="Toggle Left Hand bass accompaniment (Grand Staff + 2-octave keyboard)">🎹 Left Hand: OFF</button>
                 <button id="beatToggleBtn" class="pill-btn secondary" title="Play steady metronome beat click">🥁 Beat: ON</button>
-                <button id="demoBtn" class="pill-btn secondary">🔊 Demo</button>
+                <button id="demoBtn" class="pill-btn secondary" title="Watch and listen with a 1-second rolling start">🔊 Demonstrate Song</button>
                 <button id="restartBtn" class="pill-btn secondary">↺ Restart</button>
+                <button id="settingsBtn" class="pill-btn secondary" title="Audio filter, gain, margin, left hand, and adaptive tempo settings">⚙️ Settings</button>
                 <button id="micBtn" class="pill-btn mic-btn pulse">🎤 Turn On Mic</button>
             </div>
         </header>
 
-        <!-- Live Status, Progress & Mic Tuner Strip -->
+        <!-- Clean Live Status, Progress & Mic Meter Strip -->
         <section class="hud-bar">
             <div class="hud-left">
                 <div class="mic-status-pill" id="micStatusPill">
                     <span class="mic-dot" id="micDot"></span>
-                    <span id="micStatusText">Mic off — tap "Turn On Mic" or tap keys below</span>
+                    <span id="micStatusText">Starting microphone automatically...</span>
                 </div>
                 <div class="meter-track" title="Microphone input level">
                     <div class="meter-fill" id="micMeterFill"></div>
                 </div>
-                <select id="micGainSelect" class="pill-select compact-select" title="Microphone sensitivity boost for quieter pianos or distant iPad placement" aria-label="Mic Sensitivity">
-                    <option value="1.3">🎙️ Gain: Normal</option>
-                    <option value="2.4" selected>🎙️ Gain: High</option>
-                    <option value="4.5">🎙️ Gain: Max Boost</option>
-                </select>
-                <select id="timingMarginSelect" class="pill-select compact-select" title="How close to the blue vertical line a note must be played to count" aria-label="Timing Margin">
-                    <option value="tight">🎯 Margin: Tight (±0.22b)</option>
-                    <option value="normal" selected>🎯 Margin: Normal (±0.35b)</option>
-                    <option value="relaxed">🎯 Margin: Relaxed (±0.50b)</option>
-                </select>
-                <select id="audioModeSelect" class="pill-select compact-select" title="Filter out voices/drums or switch to direct Line-In/MIDI cable" aria-label="Audio Filter Mode">
-                    <option value="piano_filter" selected>🛡️ Filter: Piano Only</option>
-                    <option value="church_noisy">⛪ Filter: Church / Noisy</option>
-                    <option value="line_in">🔌 Input: Line-In / MIDI</option>
-                </select>
-                <button id="calibrateNoiseBtn" class="pill-btn secondary compact-btn" title="Measure ambient room noise for 2.5s so voices stay below the piano gate">🎛️ Calibrate</button>
-                <label class="checkbox-pill" title="Matches the right note letter even if played an octave higher or lower">
-                    <input type="checkbox" id="octaveFlexCheck" checked />
-                    <span>Any Octave</span>
-                </label>
-                <label class="checkbox-pill" title="Show suggested right-hand finger numbers (1=Thumb, 5=Pinky)">
-                    <input type="checkbox" id="showFingersCheck" checked />
-                    <span>Fingers</span>
-                </label>
             </div>
 
             <div class="hud-right">
@@ -92,7 +68,7 @@
                     <span class="beat-dot" data-beat="3">4</span>
                 </div>
                 <div class="score-pill">🔥 Streak: <strong id="streakVal">0</strong></div>
-                <div class="score-pill">⭐ Hits: <strong id="progressVal">0 / 64</strong></div>
+                <div class="score-pill">⭐ Hits: <strong id="progressVal">0 / 192</strong></div>
             </div>
         </section>
 
@@ -129,12 +105,105 @@
         </section>
     </div>
 
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div class="modal-card settings-card">
+            <div class="settings-header">
+                <h2 id="settingsModalTitle">⚙️ Practice &amp; Audio Settings</h2>
+                <button id="settingsCloseBtn" class="pill-btn primary compact-btn">✓ Done</button>
+            </div>
+
+            <div class="settings-grid">
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Left Hand Accompaniment</strong>
+                        <span>Show Bass Clef Grand Staff &amp; 2-octave keyboard</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="leftHandToggleBtn" class="pill-btn secondary compact-btn" title="Toggle Left Hand bass accompaniment (Grand Staff + 2-octave keyboard)">🎹 Left Hand: OFF</button>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Mic Sensitivity Gain</strong>
+                        <span>Boost for quieter pianos or distant iPad placement</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="micGainSelect" class="pill-select compact-select" aria-label="Mic Sensitivity">
+                            <option value="1.3">🎙️ Gain: Normal</option>
+                            <option value="2.4" selected>🎙️ Gain: High</option>
+                            <option value="4.5">🎙️ Gain: Max Boost</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Blue-Line Timing Margin</strong>
+                        <span>How close to the blue vertical line a note must be played</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="timingMarginSelect" class="pill-select compact-select" aria-label="Timing Margin">
+                            <option value="tight">🎯 Margin: Tight (±0.22b)</option>
+                            <option value="normal" selected>🎯 Margin: Normal (±0.35b)</option>
+                            <option value="relaxed">🎯 Margin: Relaxed (±0.50b)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Voice / Drum Filter &amp; Input</strong>
+                        <span>Filter voices/drums or plug in Line-In / MIDI cable</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="audioModeSelect" class="pill-select compact-select" aria-label="Audio Filter Mode">
+                            <option value="piano_filter" selected>🛡️ Filter: Piano Only</option>
+                            <option value="church_noisy">⛪ Filter: Church / Noisy</option>
+                            <option value="line_in">🔌 Input: Line-In / MIDI</option>
+                        </select>
+                        <button id="calibrateNoiseBtn" class="pill-btn secondary compact-btn" title="Measure ambient room noise for 2.5s so voices stay below the piano gate">🎛️ Calibrate</button>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Matching &amp; Display</strong>
+                        <span>Allow any octave or show finger numbers on keys</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <label class="checkbox-pill" title="Matches the right note letter even if played an octave higher or lower">
+                            <input type="checkbox" id="octaveFlexCheck" checked />
+                            <span>Any Octave</span>
+                        </label>
+                        <label class="checkbox-pill" title="Show suggested right-hand finger numbers (1=Thumb, 5=Pinky)">
+                            <input type="checkbox" id="showFingersCheck" checked />
+                            <span>Fingers</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-row adaptive-row">
+                    <div class="settings-row-label">
+                        <strong>Adaptive BPM</strong>
+                        <span id="adaptiveTempoStatus">Default 100% BPM • Slows -10% on &lt;90%; speeds +10% after 2× 100% passes (5-fail shield after increase)</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="resetAdaptiveBtn" class="pill-btn secondary compact-btn" title="Reset adaptive tempo progress back to 100%">↺ Reset to 100%</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Celebration Modal -->
     <div id="celebrationModal" class="modal-overlay hidden">
         <div class="modal-card">
             <div class="stars-row" id="modalStars">⭐⭐⭐</div>
             <h2 id="modalTitle">Awesome Job!</h2>
-            <p id="modalSummary">You played Verse 1!</p>
+            <p id="modalSummary">You played the Full Song!</p>
+            <p id="modalTempoNote" class="modal-tempo-note hidden"></p>
             <div class="modal-actions">
                 <button id="modalReplayBtn" class="pill-btn secondary">↺ Play Again</button>
                 <button id="modalNextBtn" class="pill-btn primary">Next Verse →</button>
