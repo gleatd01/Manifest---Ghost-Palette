@@ -4,4 +4,5 @@ node_modules
 logs.txt
 frontend/dist
 dev/dist
+taorpg/dist
 .DS_Store

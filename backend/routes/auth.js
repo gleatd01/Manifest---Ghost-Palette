@@ -35,9 +35,19 @@ passport.use(new GoogleStrategy({
   }
 ));
 
+function resolveSafeReturnTo(candidate) {
+    if (typeof candidate !== 'string') return null;
+    if (candidate === '/') return '/';
+    if (candidate.startsWith('/dev')) return '/dev/';
+    if (candidate.startsWith('/taorpg')) return '/taorpg/';
+    return null;
+}
+
 router.get('/google', (req, res, next) => {
     const referer = req.get('Referer') || '';
-    const returnTo = req.query.returnTo || (referer.includes('/dev') ? '/dev/' : '/');
+    const returnTo =
+        resolveSafeReturnTo(req.query.returnTo) ||
+        (referer.includes('/taorpg') ? '/taorpg/' : referer.includes('/dev') ? '/dev/' : '/');
     if (req.session) {
         req.session.returnTo = returnTo;
     }
@@ -50,15 +60,17 @@ router.get('/google', (req, res, next) => {
 });
 
 router.get('/google/callback', passport.authenticate('google', { failureRedirect: '/' }), (req, res) => {
-    const stateTarget = req.query.state && req.query.state.startsWith('/dev') ? '/dev/' : null;
-    const sessionTarget = req.session && req.session.returnTo && req.session.returnTo.startsWith('/dev') ? '/dev/' : null;
+    const stateTarget = resolveSafeReturnTo(req.query.state);
+    const sessionTarget = resolveSafeReturnTo(req.session && req.session.returnTo);
     if (req.session) delete req.session.returnTo;
     res.redirect(stateTarget || sessionTarget || '/');
 });
 
 router.get('/logout', (req, res, next) => {
     const referer = req.get('Referer') || '';
-    const redirectTarget = req.query.returnTo || (referer.includes('/dev') ? '/dev/' : '/');
+    const redirectTarget =
+        resolveSafeReturnTo(req.query.returnTo) ||
+        (referer.includes('/dev') ? '/dev/' : '/');
     req.logout((err) => {
         if (err) return next(err);
         res.redirect(redirectTarget);

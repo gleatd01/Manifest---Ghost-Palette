@@ -1,0 +1,326 @@
+<script>
+    const games = [
+        {
+            id: 'taorpg',
+            title: 'Xianxia Lineage & Cultivation RPG',
+            subtitle: 'Ink-Wash Cultivation & Bloodline Strategy RPG',
+            href: '/taorpg/',
+            description:
+                'Cultivate Qi across mortal and immortal realms, challenge sect trials, refine alchemy pills, and found new generations with Dao Companions to pass down Spirit Roots and rare mythic Physiques.',
+            badges: ['Manifest Login Protected', 'Auto-Save', 'Mobile & Desktop'],
+            highlights: [
+                'Interactive Lineage Tree with flowing Qi particles',
+                'Dao Companions & Bloodline Physique mutations',
+                'Realm Breakthroughs, Alchemy & Wu Xing Resonance',
+                'Sect Trials, Combat Logs & Random Dao Events'
+            ]
+        }
+    ];
+</script>
+
+<div class="games-view">
+    <div class="games-header">
+        <div>
+            <h2>Manifest Games</h2>
+            <p class="games-subtitle">Protected side realms linked directly to your Manifest account.</p>
+        </div>
+        <span class="games-count">{games.length} Available</span>
+    </div>
+
+    <div class="games-grid">
+        {#each games as game (game.id)}
+            <article class="game-card featured">
+                <div class="card-top">
+                    <div class="emblem-box" aria-hidden="true">
+                        <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                            <rect x="4" y="4" width="72" height="72" rx="16" fill="#f4f1ea" stroke="#1f7a5c" stroke-width="2" />
+                            <circle cx="40" cy="40" r="24" stroke="#b8862d" stroke-width="1.3" stroke-dasharray="4 3" />
+                            <path d="M40 18C50 18 59 27.8 59 40C59 52.2 50 62 40 62C45.5 62 50 57 50 51C50 45 45.5 40 40 40C34.5 40 30 35 30 29C30 23 34.5 18 40 18Z" fill="#1f2421" opacity="0.9" />
+                            <circle cx="40" cy="29" r="3.2" fill="#f4f1ea" />
+                            <circle cx="40" cy="51" r="3.2" fill="#1f7a5c" />
+                            <path d="M18 57C26 51 32 54 40 49C48 44 55 48 62 42" stroke="#b53a2d" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
+                        </svg>
+                    </div>
+                    <div class="card-meta">
+                        <div class="title-row">
+                            <h3>{game.title}</h3>
+                            <span class="path-pill">{game.href}</span>
+                        </div>
+                        <p class="tagline">{game.subtitle}</p>
+                        <div class="badge-row">
+                            {#each game.badges as badge}
+                                <span class="info-badge">{badge}</span>
+                            {/each}
+                        </div>
+                    </div>
+                </div>
+
+                <p class="description">{game.description}</p>
+
+                <ul class="highlights">
+                    {#each game.highlights as item}
+                        <li><span class="jade-dot">✦</span> {item}</li>
+                    {/each}
+                </ul>
+
+                <div class="actions">
+                    <a href={game.href} class="play-btn">▶ Play TaoRPG</a>
+                    <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
+                </div>
+            </article>
+        {/each}
+
+        <article class="game-card coming-soon">
+            <div class="coming-icon" aria-hidden="true">🏮</div>
+            <div>
+                <h3>More Manifest Games Coming Soon</h3>
+                <p>Future experiments and idle realms will appear here behind your existing Manifest login.</p>
+            </div>
+        </article>
+    </div>
+</div>
+
+<style>
+    .games-view {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
+
+    .games-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .games-header h2 {
+        margin: 0;
+        font-size: 1.4rem;
+        color: var(--text-color);
+    }
+
+    .games-subtitle {
+        margin: 4px 0 0 0;
+        font-size: 0.88rem;
+        color: var(--text-color);
+        opacity: 0.72;
+    }
+
+    .games-count {
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.14);
+        color: #10b981;
+        border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .games-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .game-card {
+        background: var(--modal-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 20px;
+        transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .game-card.featured {
+        border-color: rgba(31, 122, 92, 0.5);
+        background:
+            radial-gradient(circle at top right, rgba(184, 134, 45, 0.08), transparent 45%),
+            radial-gradient(circle at bottom left, rgba(31, 122, 92, 0.09), transparent 45%),
+            var(--modal-bg);
+    }
+
+    .card-top {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+    }
+
+    .emblem-box {
+        flex-shrink: 0;
+        filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.2));
+    }
+
+    .card-meta {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .title-row h3 {
+        margin: 0;
+        font-size: 1.2rem;
+        color: var(--text-color);
+    }
+
+    .path-pill {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.72rem;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--container-bg);
+        border: 1px solid var(--border-color);
+        color: var(--text-color);
+        opacity: 0.8;
+    }
+
+    .tagline {
+        margin: 4px 0 10px 0;
+        font-size: 0.88rem;
+        color: #b8862d;
+        font-weight: 600;
+    }
+
+    .badge-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .info-badge {
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(31, 122, 92, 0.14);
+        border: 1px solid rgba(31, 122, 92, 0.35);
+        color: #34d399;
+    }
+
+    .description {
+        margin: 14px 0 12px 0;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: var(--text-color);
+        opacity: 0.86;
+    }
+
+    .highlights {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 16px 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 8px;
+    }
+
+    .highlights li {
+        font-size: 0.83rem;
+        color: var(--text-color);
+        opacity: 0.88;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .jade-dot {
+        color: #10b981;
+        font-size: 0.78rem;
+    }
+
+    .actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .play-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        background: linear-gradient(135deg, #1f7a5c, #155943);
+        color: #f9f7f2;
+        font-weight: 700;
+        font-size: 0.92rem;
+        padding: 10px 20px;
+        border-radius: 8px;
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        transition: filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .play-btn:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+    }
+
+    .secondary-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        background: var(--btn-secondary-bg);
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
+        font-weight: 600;
+        font-size: 0.85rem;
+        padding: 10px 14px;
+        border-radius: 8px;
+    }
+
+    .secondary-link:hover {
+        border-color: #34d399;
+    }
+
+    .coming-soon {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        opacity: 0.75;
+        border-style: dashed;
+        padding: 14px 18px;
+    }
+
+    .coming-icon {
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .coming-soon h3 {
+        margin: 0;
+        font-size: 0.95rem;
+        color: var(--text-color);
+    }
+
+    .coming-soon p {
+        margin: 3px 0 0 0;
+        font-size: 0.82rem;
+        color: var(--text-color);
+        opacity: 0.75;
+    }
+
+    @media (max-width: 640px) {
+        .game-card {
+            padding: 14px;
+        }
+        .card-top {
+            flex-direction: column;
+            gap: 10px;
+        }
+        .actions {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .play-btn, .secondary-link {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+</style>

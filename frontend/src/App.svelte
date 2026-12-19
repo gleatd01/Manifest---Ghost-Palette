@@ -17,6 +17,7 @@
         agenda: () => import('./views/AgendaView.svelte'),
         gantt: () => import('./views/GanttView.svelte'),
         settings: () => import('./views/SettingsView.svelte'),
+        games: () => import('./views/GamesView.svelte'),
         admin: () => import('./views/AdminView.svelte'),
     };
 

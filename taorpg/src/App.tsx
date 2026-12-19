@@ -1,0 +1,272 @@
+import { useState } from 'react';
+import { ScrollText, Sparkles } from 'lucide-react';
+import { Cultivator, ManifestUser, NavTab } from './types/game';
+import { ELEMENTS } from './data/realms';
+import { useManifestAuth } from './hooks/useManifestAuth';
+import { useGameState } from './hooks/useGameState';
+import { TopHud } from './components/TopHud';
+import { BottomNav } from './components/BottomNav';
+import { LineageTree } from './components/LineageTree';
+import { AncestorDrawer } from './components/AncestorDrawer';
+import { CultivatePanel } from './components/CultivatePanel';
+import { SectPanel } from './components/SectPanel';
+import { CodexPanel } from './components/CodexPanel';
+import { GenerationModal } from './components/GenerationModal';
+import { EventModal } from './components/EventModal';
+import { ToastContainer } from './components/ToastContainer';
+
+function TaoGameShell({ user }: { user: ManifestUser }) {
+  const game = useGameState(user.id);
+  const [activeTab, setActiveTab] = useState<NavTab>('lineage');
+  const [selectedCultivator, setSelectedCultivator] = useState<Cultivator | null>(null);
+  const [genModalOpen, setGenModalOpen] = useState(false);
+
+  const hasAvailableTrial = game.availableTrials.some(
+    (t) => !game.state.clearedTrialIds.includes(t.id) && game.stats.combatPower >= t.power * 0.85
+  );
+
+  return (
+    <div className="min-h-screen w-full flex items-stretch justify-center lg:gap-5 lg:py-4 lg:px-6">
+      {/* Main Mobile-First Vertical Viewport */}
+      <div className="relative flex h-[100dvh] w-full max-w-[460px] flex-col overflow-hidden bg-parchment-100 lg:h-[calc(100dvh-2rem)] lg:rounded-3xl lg:border-2 lg:border-ink-700/25 lg:shadow-scroll">
+        {/* Breakthrough Flash Overlay */}
+        {game.breakthroughFlash && (
+          <div className="animate-breakthrough-flash pointer-events-none absolute inset-0 z-50 bg-gradient-to-b from-imperial-400/55 via-jade-400/35 to-transparent" />
+        )}
+
+        <TopHud state={game.state} stats={game.stats} user={user} />
+
+        <main className="relative flex flex-1 flex-col overflow-hidden">
+          {activeTab === 'lineage' && (
+            <LineageTree
+              cultivators={game.state.cultivators}
+              stats={game.stats}
+              onSelectCultivator={setSelectedCultivator}
+              onOpenNextGeneration={() => setGenModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'cultivate' && (
+            <CultivatePanel
+              state={game.state}
+              stats={game.stats}
+              onMeditate={game.meditate}
+              onBreakthrough={game.attemptBreakthrough}
+              onBuyPill={game.buyPill}
+              onOpenNextGeneration={() => setGenModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'sect' && (
+            <SectPanel
+              state={game.state}
+              stats={game.stats}
+              trials={game.availableTrials}
+              lastTrialResult={game.lastTrialResult}
+              onChallengeTrial={game.challengeSectTrial}
+              onSeekEncounter={game.triggerManualEncounter}
+            />
+          )}
+
+          {activeTab === 'codex' && (
+            <CodexPanel
+              state={game.state}
+              onExportSave={game.exportSave}
+              onImportSave={game.importSave}
+              onResetSave={game.resetSave}
+              onToast={game.pushToast}
+            />
+          )}
+        </main>
+
+        <BottomNav
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          canBreakthrough={game.stats.canBreakthrough}
+          canFoundGeneration={game.stats.canFoundNextGeneration}
+          hasAvailableTrial={hasAvailableTrial}
+        />
+
+        <AncestorDrawer
+          cultivator={selectedCultivator}
+          activeResonances={game.stats.activeResonances}
+          onClose={() => setSelectedCultivator(null)}
+        />
+
+        <GenerationModal
+          open={genModalOpen}
+          stats={game.stats}
+          generation={game.state.generation}
+          getCandidates={game.getCompanionCandidates}
+          onConfirm={(companion, heirName) => {
+            game.foundNextGeneration(companion, heirName);
+            setActiveTab('lineage');
+          }}
+          onClose={() => setGenModalOpen(false)}
+        />
+
+        <EventModal
+          event={game.activeEvent}
+          onChoose={game.resolveEvent}
+          onDismiss={game.dismissEvent}
+        />
+      </div>
+
+      {/* Responsive Desktop Companion Side Panel */}
+      <aside className="hidden lg:flex w-80 flex-col gap-3 h-[calc(100dvh-2rem)]">
+        <section className="parchment-panel rounded-2xl p-4">
+          <div className="flex items-center gap-2 border-b border-ink-700/15 pb-2">
+            <Sparkles className="h-4 w-4 text-imperial-500" />
+            <h2 className="font-serif text-base font-bold text-ink-900">Lineage Resonance</h2>
+          </div>
+          <div className="mt-2.5 flex items-baseline justify-between">
+            <span className="text-xs font-semibold text-ink-500">Ancestral Multiplier</span>
+            <span className="font-serif text-xl font-bold text-jade-600">
+              ×{game.stats.ancestralMultiplier.toFixed(2)}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-col gap-1.5 max-h-40 overflow-y-auto scroll-paper">
+            {game.stats.activeResonances.length === 0 ? (
+              <p className="text-[11px] italic text-ink-500">
+                Bond matching Wu Xing elements across generations to spark synergy.
+              </p>
+            ) : (
+              game.stats.activeResonances.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-parchment-200/75 px-2.5 py-1.5 text-[10.5px]"
+                >
+                  <span className="truncate font-medium text-ink-800">
+                    <strong style={{ color: ELEMENTS[r.fromElement].strokeHex }}>
+                      {ELEMENTS[r.fromElement].cn}
+                    </strong>{' '}
+                    →{' '}
+                    <strong style={{ color: ELEMENTS[r.toElement].strokeHex }}>
+                      {ELEMENTS[r.toElement].cn}
+                    </strong>{' '}
+                    {r.label}
+                  </span>
+                  <span className="shrink-0 font-bold text-jade-600">+{r.bonusPct}%</span>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="parchment-panel flex flex-1 flex-col rounded-2xl p-4 overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-ink-700/15 pb-2 shrink-0">
+            <ScrollText className="h-4 w-4 text-cinnabar-500" />
+            <h2 className="font-serif text-base font-bold text-ink-900">Dao Chronicle</h2>
+          </div>
+          <div className="scroll-paper mt-2.5 flex-1 space-y-2 overflow-y-auto pr-1">
+            {game.state.chronicle.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-xl border border-ink-700/10 bg-parchment-50/85 p-2 text-[11px] leading-snug"
+              >
+                <span className="mr-1.5 font-mono text-[9.5px] font-bold text-imperial-600">
+                  Yr.{entry.year}
+                </span>
+                <span
+                  className={
+                    entry.tone === 'breakthrough'
+                      ? 'font-bold text-jade-700'
+                      : entry.tone === 'lineage'
+                        ? 'font-bold text-imperial-600'
+                        : entry.tone === 'sect'
+                          ? 'font-semibold text-cinnabar-600'
+                          : 'text-ink-700'
+                  }
+                >
+                  {entry.text}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </aside>
+
+      <ToastContainer toasts={game.toasts} />
+    </div>
+  );
+}
+
+export default function App() {
+  const auth = useManifestAuth();
+
+  if (auth.loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="parchment-panel ink-brush-border rounded-2xl px-8 py-6 text-center">
+          <div className="mx-auto mb-3 h-10 w-10 rounded-full border-2 border-jade-500 border-t-transparent animate-spin" />
+          <p className="font-serif text-sm font-bold text-ink-800">Unsealing the Mountain Gate…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!auth.user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <main className="parchment-panel ink-brush-border w-full max-w-[420px] rounded-2xl p-8 text-center">
+          <svg
+            width="72"
+            height="72"
+            viewBox="0 0 80 80"
+            className="mx-auto mb-4"
+            aria-hidden="true"
+          >
+            <circle cx="40" cy="40" r="36" fill="#ebe6da" stroke="#1f7a5c" strokeWidth="2" />
+            <circle cx="40" cy="40" r="29" stroke="#b8862d" strokeWidth="1.2" strokeDasharray="4 3" />
+            <path
+              d="M40 16C52 16 62 27 62 40C62 53 52 64 40 64C46 64 51 58.6 51 52C51 45.4 46 40 40 40C34 40 29 34.6 29 28C29 21.4 34 16 40 16Z"
+              fill="#1f2421"
+              opacity="0.88"
+            />
+            <circle cx="40" cy="28" r="3.5" fill="#f4f1ea" />
+            <circle cx="40" cy="52" r="3.5" fill="#1f7a5c" />
+          </svg>
+          <span className="inline-block rounded-full border border-cinnabar-500/45 bg-cinnabar-100/70 px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cinnabar-600">
+            Manifest Login Required
+          </span>
+          <h1 className="mt-3 font-serif text-xl font-bold text-ink-900">
+            Xianxia Lineage &amp; Cultivation
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-ink-600">
+            Sign in with your Manifest account to enter the sect, preserve your bloodline, and cultivate across generations.
+          </p>
+          {auth.error && (
+            <p className="mt-2 rounded-lg bg-cinnabar-100 px-3 py-1.5 text-[11px] font-semibold text-cinnabar-600">
+              {auth.error}
+            </p>
+          )}
+          <div className="mt-5 flex flex-col gap-2">
+            <a
+              href="/auth/google?returnTo=/taorpg/"
+              className="rounded-xl bg-gradient-to-r from-jade-500 to-jade-600 py-2.5 text-sm font-bold text-parchment-50 shadow-md hover:brightness-105"
+            >
+              Login with Manifest (Google)
+            </a>
+            <a
+              href="/"
+              className="rounded-xl border border-ink-700/20 bg-parchment-200/80 py-2 text-xs font-bold text-ink-800 hover:bg-parchment-300"
+            >
+              Return to Manifest
+            </a>
+            {auth.allowLocalPreview && (
+              <button
+                type="button"
+                onClick={auth.enterLocalPreview}
+                className="mt-1 rounded-xl border border-dashed border-imperial-500/60 bg-imperial-100/70 py-2 text-xs font-bold text-imperial-600 hover:bg-imperial-100"
+              >
+                Preview in Local Dev Mode
+              </button>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return <TaoGameShell user={auth.user} />;
+}

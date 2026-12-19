@@ -74,6 +74,134 @@ app.use('/pianoteacher', (req, res, next) => {
     }
 }));
 
+// Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)
+function ensureTaoRpgAuth(req, res, next) {
+    if (req.isAuthenticated && req.isAuthenticated()) {
+        return next();
+    }
+    const wantsJson = req.headers.accept && req.headers.accept.includes('application/json');
+    if (req.path.startsWith('/assets/') || wantsJson) {
+        return res.status(401).json({
+            error: 'Manifest login required',
+            loginUrl: '/auth/google?returnTo=/taorpg/'
+        });
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    return res.status(401).send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manifest Login Required • TaoRPG</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Georgia, serif;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(31, 122, 92, 0.10), transparent 45%),
+        radial-gradient(circle at 80% 85%, rgba(184, 134, 45, 0.12), transparent 50%),
+        linear-gradient(180deg, #f4f1ea 0%, #e6e2d8 100%);
+      color: #1f2421;
+    }
+    .scroll-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(250, 248, 243, 0.94);
+      border: 1.5px solid rgba(55, 61, 56, 0.28);
+      border-radius: 18px;
+      padding: 36px 28px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(31, 36, 33, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+    }
+    .emblem { margin-bottom: 14px; }
+    h1 { margin: 0 0 8px 0; font-size: 1.5rem; letter-spacing: 0.02em; }
+    .subtitle { margin: 0 0 20px 0; font-size: 0.92rem; line-height: 1.5; color: #4b544e; }
+    .seal {
+      display: inline-block;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #b53a2d;
+      border: 1px solid rgba(181, 58, 45, 0.45);
+      background: rgba(181, 58, 45, 0.07);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      font-weight: 700;
+    }
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+    a.btn-primary {
+      display: block;
+      text-decoration: none;
+      background: linear-gradient(135deg, #1f7a5c, #175d46);
+      color: #f9f7f2;
+      font-weight: 700;
+      padding: 12px 18px;
+      border-radius: 12px;
+      box-shadow: 0 6px 16px rgba(31, 122, 92, 0.25);
+    }
+    a.btn-primary:hover { filter: brightness(1.06); }
+    a.btn-secondary {
+      display: block;
+      text-decoration: none;
+      color: #373d38;
+      border: 1px solid rgba(55, 61, 56, 0.25);
+      background: rgba(230, 226, 216, 0.55);
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 10px 18px;
+      border-radius: 12px;
+    }
+    a.btn-secondary:hover { background: rgba(230, 226, 216, 0.9); }
+  </style>
+</head>
+<body>
+  <main class="scroll-card">
+    <div class="emblem">
+      <svg width="72" height="72" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" fill="#ebe6da" stroke="#1f7a5c" stroke-width="2" />
+        <circle cx="40" cy="40" r="29" stroke="#b8862d" stroke-width="1.2" stroke-dasharray="4 3" />
+        <path d="M40 16C52 16 62 27 62 40C62 53 52 64 40 64C46 64 51 58.6 51 52C51 45.4 46 40 40 40C34 40 29 34.6 29 28C29 21.4 34 16 40 16Z" fill="#1f2421" opacity="0.88" />
+        <circle cx="40" cy="28" r="3.5" fill="#f4f1ea" />
+        <circle cx="40" cy="52" r="3.5" fill="#1f7a5c" />
+      </svg>
+    </div>
+    <div class="seal">Mountain Gate Sealed</div>
+    <h1>Manifest Login Required</h1>
+    <p class="subtitle">The Xianxia Lineage &amp; Cultivation realm at <strong>/taorpg/</strong> is bound to your Manifest account. Sign in to unseal the sect gate and resume your bloodline.</p>
+    <div class="actions">
+      <a class="btn-primary" href="/auth/google?returnTo=/taorpg/">Login with Manifest (Google)</a>
+      <a class="btn-secondary" href="/">Return to Manifest</a>
+    </div>
+  </main>
+</body>
+</html>`);
+}
+
+app.use('/taorpg', (req, res, next) => {
+    if (req.originalUrl === '/taorpg') {
+        return res.redirect(302, '/taorpg/');
+    }
+    next();
+}, ensureTaoRpgAuth, express.static(path.join(__dirname, '../taorpg/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/taorpg/assets/*', ensureTaoRpgAuth, (req, res) => res.status(404).end());
+app.get(['/taorpg', '/taorpg/*'], ensureTaoRpgAuth, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../taorpg/dist', 'index.html'));
+});
+
 // Serve development environment build at /dev
 app.use('/dev', express.static(path.join(__dirname, '../dev/dist'), {
     setHeaders: (res, filePath) => {
