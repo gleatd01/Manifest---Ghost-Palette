@@ -243,14 +243,6 @@ const modalTempoNote = document.getElementById('modalTempoNote');
 const modalReplayBtn = document.getElementById('modalReplayBtn');
 const modalNextBtn = document.getElementById('modalNextBtn');
 
-const FINGER_NAMES = {
-    1: 'Finger 1 (Thumb)',
-    2: 'Finger 2 (Index)',
-    3: 'Finger 3 (Middle)',
-    4: 'Finger 4 (Ring)',
-    5: 'Finger 5 (Pinky)'
-};
-
 function getEffectiveBpm() {
     return Math.round((SONG_META.bpm * tempoPercent) / 100);
 }
@@ -459,7 +451,7 @@ function updateKeyboardHighlight() {
         lhCalloutGroup.classList.remove('hidden');
         calloutLhNote.textContent = lhInfo ? lhInfo.label : target.lhNote;
         calloutLhNote.style.background = lhInfo ? lhInfo.color : '#6366f1';
-        calloutLhHint.textContent = `LH ${target.lhFinger} (${target.chord})`;
+        calloutLhHint.textContent = `${target.chord}`;
     } else {
         lhCalloutGroup.classList.add('hidden');
     }
@@ -467,9 +459,13 @@ function updateKeyboardHighlight() {
     calloutNote.textContent = keyInfo ? keyInfo.label : target.note;
     calloutNote.style.background = keyInfo ? keyInfo.color : '#38bdf8';
     calloutLyric.textContent = `"${target.lyric}"`;
-    calloutHint.textContent = target.natural
-        ? `C Natural! (White key) • ${FINGER_NAMES[target.finger] || ''}`
-        : (FINGER_NAMES[target.finger] || target.note);
+    if (target.natural) {
+        calloutHint.textContent = 'C Natural! (White key)';
+        calloutHint.classList.remove('hidden');
+    } else {
+        calloutHint.textContent = '';
+        calloutHint.classList.add('hidden');
+    }
 }
 
 function updateHud() {
@@ -1055,12 +1051,12 @@ function renderStaff(now) {
         ctx.lineTo(bx, botStaffY + 10);
         ctx.stroke();
 
-        // Subtle beat numbers (1, 2, 3, 4) along top of grid
+        // Beat numbers (1, 2, 3, 4) kept clearly visible above notes & chord symbols
         const beatLabel = (((b % 4) + 4) % 4) + 1;
-        ctx.fillStyle = isMeasureLine ? 'rgba(251, 191, 36, 0.55)' : 'rgba(148, 163, 184, 0.32)';
-        ctx.font = `bold ${isMeasureLine ? 11 : 10}px system-ui, sans-serif`;
+        ctx.fillStyle = isMeasureLine ? '#fbbf24' : 'rgba(226, 232, 240, 0.75)';
+        ctx.font = `bold ${isMeasureLine ? 12 : 11}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(String(beatLabel), bx, topStaffY - 20);
+        ctx.fillText(String(beatLabel), bx, Math.max(12, topStaffY - lineSpacing * 1.65));
     }
 
     // 2. Draw 5 Treble Staff Lines (and 5 Bass Staff Lines when 2-Hand mode is ON)
@@ -1199,12 +1195,12 @@ function renderStaff(now) {
         const isCurrent = i === currentIndex;
         const color = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.45)' : (keyInfo ? keyInfo.color : '#38bdf8');
 
-        // Chord symbol above staff on chord change
+        // Chord symbol above staff on chord change (spaced cleanly below beat numbers)
         if (i === 0 || item.chord !== notes[i - 1].chord) {
             ctx.fillStyle = isPast ? 'rgba(148,163,184,0.35)' : '#38bdf8';
             ctx.font = 'bold 13px system-ui, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(item.chord, x, staffPosToY(10.6, h));
+            ctx.fillText(item.chord, x, Math.max(26, topStaffY - lineSpacing * 0.9));
         }
 
         // Duration Ribbon Tail for held notes (>= 1.5 beats, like "Come," = 3 beats or "told" = 2 beats)
@@ -1308,11 +1304,16 @@ function renderStaff(now) {
         ctx.font = `${isCurrent ? '800 15px' : '600 13px'} system-ui, sans-serif`;
         ctx.fillText(item.lyric, x, lyricY);
 
-        // Finger hint
-        if (showFingers && item.finger && !includeLeftHand) {
-            ctx.fillStyle = isCurrent ? '#fde047' : 'rgba(148,163,184,0.55)';
+        // Numeric finger hint (visible in both 1-hand and 2-hand views)
+        if (showFingers && item.finger) {
+            ctx.fillStyle = isCurrent ? '#fde047' : 'rgba(148,163,184,0.65)';
             ctx.font = 'bold 11px system-ui, sans-serif';
-            ctx.fillText(`(${item.finger})`, x, lyricY + 17);
+            ctx.textAlign = 'center';
+            if (includeLeftHand) {
+                ctx.fillText(String(item.finger), x, y - radiusY - 9);
+            } else {
+                ctx.fillText(`(${item.finger})`, x, lyricY + 17);
+            }
         }
 
         // Left-Hand Bass Note on Bass Clef (when 2-Hand mode is enabled and chord attacks!)
