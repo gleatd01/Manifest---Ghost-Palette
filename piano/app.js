@@ -143,6 +143,8 @@ let sectionRunScored = false;
 let preExternalBeatClickEnabled = null;
 let lastSongHudUpdate = 0;
 let songFinishTriggered = false;
+let tempoWithSong = false;
+let tempoSongPhaseOffsetBeats = 0;
 let churchBeatFlashTimer = null;
 let churchFinishTriggered = false;
 let prevChurchState = 'off';
@@ -252,6 +254,7 @@ const sectionSelect = document.getElementById('sectionSelect');
 const modeWaitBtn = document.getElementById('modeWaitBtn');
 const modeTempoBtn = document.getElementById('modeTempoBtn');
 const modeSongBtn = document.getElementById('modeSongBtn');
+const tempoPlaySongBtn = document.getElementById('tempoPlaySongBtn');
 const songStatusPill = document.getElementById('songStatusPill');
 const songStatusText = document.getElementById('songStatusText');
 const songSourceLabel = document.getElementById('songSourceLabel');
@@ -347,10 +350,18 @@ function formatClock(sec) {
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function updateTempoSongButtonUI() {
+    if (!tempoPlaySongBtn) return;
+    tempoPlaySongBtn.classList.toggle('hidden', mode !== 'tempo');
+    tempoPlaySongBtn.classList.toggle('active', tempoWithSong);
+    tempoPlaySongBtn.textContent = tempoWithSong ? '⏹ Stop Song' : '🎵 Play Song';
+}
+
 function updateSongStatusUI(extraLabel) {
     if (!songStatusPill || !songStatusText) return;
     const isErr = backingTrack.state === 'error';
-    const playingNow = backingTrack.state === 'playing' || (mode === 'song' && isPlaying && backingTrack.isActuallyPlaying());
+    const songModeActive = mode === 'song' || (mode === 'tempo' && tempoWithSong);
+    const playingNow = backingTrack.state === 'playing' || (songModeActive && !backingTrack.el.paused && backingTrack.isActuallyPlaying());
     songStatusPill.classList.toggle('playing', playingNow && !isErr);
     songStatusPill.classList.toggle('error', isErr);
 
@@ -360,6 +371,11 @@ function updateSongStatusUI(extraLabel) {
     }
     if (backingTrack.state === 'loading') {
         songStatusText.textContent = '🎵 Loading song...';
+    } else if (mode === 'tempo' && tempoWithSong && waitingForFirstNote && !backingTrack.el.paused) {
+        const target = notes[0];
+        const lbl = target && KEY_MAP[target.note] ? KEY_MAP[target.note].label : 'D';
+        const lyr = target ? target.lyric : 'Come,';
+        songStatusText.textContent = `🎵 Band playing • ${formatClock(backingTrack.getCurrentTimeSec())} — play ${lbl} on "${lyr}"!`;
     } else if (playingNow) {
         const cur = formatClock(backingTrack.getCurrentTimeSec());
         const dur = formatClock(backingTrack.getDurationSec());
@@ -388,7 +404,7 @@ function syncSongSettingsUI() {
 }
 
 function handleBackingStateChange(state) {
-    if (mode !== 'song') return;
+    if (mode !== 'song' && !(mode === 'tempo' && tempoWithSong)) return;
     if (state === 'loading') {
         updateSongStatusUI('🎵 Loading song...');
     } else if (state === 'playing') {
@@ -416,6 +432,16 @@ function handleBackingEnded() {
         songFinishTriggered = true;
         backingTrack.pause();
         showCelebration();
+    } else if (mode === 'tempo' && tempoWithSong) {
+        if (waitingForFirstNote) {
+            backingTrack.pause();
+            playPauseBtn.textContent = '▶ Play';
+            updateSongStatusUI('🎵 Song ended — tap ↺ Restart to try entrance again');
+        } else if (isPlaying && !songFinishTriggered) {
+            songFinishTriggered = true;
+            backingTrack.pause();
+            showCelebration();
+        }
     }
 }
 
@@ -491,6 +517,45 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
     if (mode !== 'tempo' || !waitingForFirstNote || currentIndex !== 0 || !target) {
         return false;
     }
+
+    if (tempoWithSong) {
+        if (!backingTrack.el.paused) {
+            const nowMs = performance.now();
+            const songBeatNow = backingTrack.getSmoothBeat(nowMs);
+            tempoSongPhaseOffsetBeats = target.startBeat - songBeatNow;
+            const errSec = -tempoSongPhaseOffsetBeats * (60 / (BACKING_TRACK.bpm * (backingTrack.rate || 1)));
+
+            waitingForFirstNote = false;
+            playheadBeat = target.startBeat;
+            lastClickedBeatInt = Math.floor(playheadBeat);
+            highlightBeatDot(0);
+            lastMatchedTime = nowMs;
+            lastMatchedPitchClass = target.note.replace(/[0-9]/g, '');
+            silentFramesSinceHit = 0;
+            isPlaying = true;
+            playPauseBtn.textContent = '⏸ Pause';
+            requestScreenWakeLock();
+            lastFrameTime = nowMs;
+            advanceNote(viaMic);
+
+            if (Math.abs(errSec) <= 0.22) {
+                showToast('🎯 Nailed the entrance!', 'good');
+            } else if (errSec < -0.22) {
+                showToast(`⚡ ${Math.abs(errSec).toFixed(1)}s early on "${target.lyric}"!`, 'try');
+            } else {
+                showToast(`🐢 ${errSec.toFixed(1)}s late on "${target.lyric}"!`, 'try');
+            }
+            updateSongStatusUI();
+            return true;
+        }
+
+        // If band intro was paused when he pressed D, start band cleanly right on target.startBeat
+        tempoSongPhaseOffsetBeats = 0;
+        backingTrack.seekToBeat(target.startBeat);
+        backingTrack.setPlaybackRate(tempoPercent / 100);
+        backingTrack.play();
+    }
+
     waitingForFirstNote = false;
     playheadBeat = target.startBeat;
     lastClickedBeatInt = Math.floor(playheadBeat);
@@ -612,7 +677,7 @@ function toggleDisabledNote(noteName) {
 function prepareSectionNotes(sectionKey) {
     const raw = SECTIONS[sectionKey].notes;
     let positioned;
-    if (mode === 'song' || mode === 'church') {
+    if (mode === 'song' || mode === 'church' || (mode === 'tempo' && tempoWithSong)) {
         positioned = raw.map((item) => ({
             ...item,
             startBeat: item.trackBeat,
@@ -688,6 +753,16 @@ function setPlayingState(playing) {
                 backingTrack.seekToBeat(playheadBeat);
             }
             backingTrack.play();
+        } else {
+            backingTrack.pause();
+        }
+        updateSongStatusUI();
+    } else if (mode === 'tempo' && tempoWithSong) {
+        if (isPlaying) {
+            backingTrack.setPlaybackRate(tempoPercent / 100);
+            if (backingTrack.el.paused) {
+                backingTrack.play();
+            }
         } else {
             backingTrack.pause();
         }
@@ -930,12 +1005,12 @@ function advanceNote(viaMic = false) {
 
     if (currentIndex >= notes.length) {
         // In Tempo Mode, let the last note's duration finish scrolling before showing celebration
-        if (mode === 'tempo') {
+        if (mode === 'tempo' && !tempoWithSong) {
             setTimeout(() => {
                 if (currentIndex >= notes.length) showCelebration();
             }, 900);
-        } else if (mode === 'song' || mode === 'church') {
-            // In Song / Church modes, let renderStaff finish the last ~2.5 beats so the band lands cleanly
+        } else if (mode === 'song' || mode === 'church' || (mode === 'tempo' && tempoWithSong)) {
+            // Let renderStaff finish the last ~2.5 beats so the band lands cleanly
         } else {
             showCelebration();
         }
@@ -1333,11 +1408,26 @@ function resetSection(sectionKey = currentSectionKey, autoPlay = false) {
     } else if (mode === 'tempo') {
         // Tempo Mode waits on the first note right at the blue vertical line until played
         waitingForFirstNote = true;
+        tempoSongPhaseOffsetBeats = 0;
         const firstBeat = notes[0] ? notes[0].startBeat : 0;
         playheadBeat = firstBeat;
         lastClickedBeatInt = Math.floor(firstBeat);
         lastFrameTime = performance.now();
-        setPlayingState(false);
+        if (tempoWithSong) {
+            const introBeat = BACKING_TRACK.sectionStartBeats[sectionKey] ?? 0;
+            backingTrack.seekToBeat(introBeat);
+            isPlaying = false;
+            if (autoPlay) {
+                backingTrack.setPlaybackRate(tempoPercent / 100);
+                backingTrack.play();
+                playPauseBtn.textContent = '⏸ Pause';
+            } else {
+                playPauseBtn.textContent = '▶ Play';
+            }
+            updateSongStatusUI();
+        } else {
+            setPlayingState(false);
+        }
     } else {
         waitingForFirstNote = false;
         const firstBeat = notes[0] ? notes[0].startBeat : 0;
@@ -1403,29 +1493,74 @@ function renderStaff(now) {
             lastClickedBeatInt = currBeatInt;
             triggerBeatClick(currBeatInt);
         }
-    } else if (isPlaying && mode === 'tempo' && currentIndex < notes.length) {
+    } else if (mode === 'tempo' && !isDemoPlaying) {
         if (waitingForFirstNote && currentIndex === 0) {
             playheadBeat = targetNote ? targetNote.startBeat : 0;
-        } else {
-            // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
-            playheadBeat += dtSec * beatsPerSec;
-            const currBeatInt = Math.floor(playheadBeat);
-            if (currBeatInt > lastClickedBeatInt) {
-                lastClickedBeatInt = currBeatInt;
-                triggerBeatClick(currBeatInt);
+            if (tempoWithSong && !backingTrack.el.paused && now - lastSongHudUpdate >= 250) {
+                lastSongHudUpdate = now;
+                updateSongStatusUI();
             }
-
-            // If a note passes past the late margin-of-error cutoff, count it as missed and advance
-            if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
-                streak = 0;
-                showToast('Missed!', 'try');
-                currentIndex++;
-                updateHud();
-                if (currentIndex >= notes.length) {
-                    showCelebration();
-                } else {
-                    updateKeyboardHighlight();
+        } else if (isPlaying && currentIndex < notes.length) {
+            if (tempoWithSong) {
+                // Gently ease small entrance phase offset toward 0 without any jarring jump
+                if (Math.abs(tempoSongPhaseOffsetBeats) > 0.005 && Math.abs(tempoSongPhaseOffsetBeats) <= 1.5) {
+                    const step = Math.min(Math.abs(tempoSongPhaseOffsetBeats), dtSec * 0.45);
+                    tempoSongPhaseOffsetBeats -= Math.sign(tempoSongPhaseOffsetBeats) * step;
                 }
+                playheadBeat = backingTrack.getSmoothBeat(now) + tempoSongPhaseOffsetBeats;
+                const currBeatInt = Math.floor(playheadBeat);
+                if (currBeatInt > lastClickedBeatInt) {
+                    lastClickedBeatInt = currBeatInt;
+                    triggerBeatClick(currBeatInt);
+                }
+
+                if (now - lastSongHudUpdate >= 250) {
+                    lastSongHudUpdate = now;
+                    updateSongStatusUI();
+                }
+
+                let missedAny = false;
+                while (currentIndex < notes.length && playheadBeat > notes[currentIndex].startBeat + getTimingMargin().late) {
+                    streak = 0;
+                    missedAny = true;
+                    currentIndex++;
+                }
+                if (missedAny) {
+                    showToast('Missed!', 'try');
+                    updateHud();
+                    if (currentIndex < notes.length) {
+                        updateKeyboardHighlight();
+                    }
+                }
+            } else {
+                // Continuous SimplyPiano Tempo Scroll with live metronome beat clicks!
+                playheadBeat += dtSec * beatsPerSec;
+                const currBeatInt = Math.floor(playheadBeat);
+                if (currBeatInt > lastClickedBeatInt) {
+                    lastClickedBeatInt = currBeatInt;
+                    triggerBeatClick(currBeatInt);
+                }
+
+                // If a note passes past the late margin-of-error cutoff, count it as missed and advance
+                if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
+                    streak = 0;
+                    showToast('Missed!', 'try');
+                    currentIndex++;
+                    updateHud();
+                    if (currentIndex >= notes.length) {
+                        showCelebration();
+                    } else {
+                        updateKeyboardHighlight();
+                    }
+                }
+            }
+        } else if (tempoWithSong && !waitingForFirstNote && isPlaying && currentIndex >= notes.length && !songFinishTriggered) {
+            playheadBeat = backingTrack.getSmoothBeat(now) + tempoSongPhaseOffsetBeats;
+            const lastNote = notes[notes.length - 1];
+            if (!lastNote || playheadBeat >= lastNote.endBeat + 2.5) {
+                songFinishTriggered = true;
+                backingTrack.pause();
+                showCelebration();
             }
         }
     } else if (mode === 'song' && !isDemoPlaying) {
@@ -1712,9 +1847,20 @@ function renderStaff(now) {
         const firstInfo = KEY_MAP[targetNote.note];
         const firstLabel = firstInfo ? firstInfo.label : targetNote.note;
         ctx.fillStyle = '#4ade80';
-        ctx.font = '800 22px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`🎹 Play ${firstLabel} to start!`, playheadX + 190, staffPosToY(4, h));
+        if (tempoWithSong) {
+            ctx.font = '800 17px system-ui, sans-serif';
+            const promptX = Math.min(w - 230, playheadX + 260);
+            const msg = backingTrack.el.paused
+                ? `🎵 Tap ▶ Play for band intro, then play ${firstLabel} on "${targetNote.lyric}"!`
+                : `🥁 Listen to the band... Play ${firstLabel} on "${targetNote.lyric}" to start!`;
+            ctx.fillText(msg, promptX, staffPosToY(4, h));
+        } else {
+            ctx.font = '800 22px system-ui, sans-serif';
+            ctx.fillText(`🎹 Play ${firstLabel} to start!`, playheadX + 190, staffPosToY(4, h));
+        }
+    } else if (mode === 'tempo' && tempoWithSong && !waitingForFirstNote && isPlaying && !isDemoPlaying && targetNote && targetNote.startBeat - playheadBeat > 2.2) {
+        drawInterludeCue();
     } else if (mode === 'tempo' && isPlaying && playheadBeat < 0) {
         const countNum = Math.min(4, Math.max(1, 5 + Math.floor(playheadBeat)));
         ctx.fillStyle = '#fbbf24';
@@ -2037,6 +2183,18 @@ playPauseBtn.addEventListener('click', () => {
         return;
     }
     if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (tempoWithSong) {
+            if (backingTrack.el.paused) {
+                backingTrack.setPlaybackRate(tempoPercent / 100);
+                backingTrack.play();
+                playPauseBtn.textContent = '⏸ Pause';
+            } else {
+                backingTrack.pause();
+                playPauseBtn.textContent = '▶ Play';
+            }
+            updateSongStatusUI();
+            return;
+        }
         waitingForFirstNote = false;
         const firstBeat = notes[0] ? notes[0].startBeat : 0;
         playheadBeat = firstBeat - 2.0;
@@ -2048,7 +2206,7 @@ playPauseBtn.addEventListener('click', () => {
 });
 
 sectionSelect.addEventListener('change', (e) => resetSection(e.target.value, false));
-restartBtn.addEventListener('click', () => resetSection(currentSectionKey, mode === 'wait'));
+restartBtn.addEventListener('click', () => resetSection(currentSectionKey, mode === 'wait' || (mode === 'tempo' && tempoWithSong)));
 demoBtn.addEventListener('click', startDemo);
 
 function updateModeButtons() {
@@ -2060,6 +2218,7 @@ function updateModeButtons() {
         churchSyncBtn.classList.toggle('active', isChurch);
         churchSyncBtn.textContent = isChurch ? '⛪ Church Sync: ON' : '⛪ Sync to Church';
     }
+    updateTempoSongButtonUI();
 }
 
 function restoreBeatClickAfterExternalMode() {
@@ -2083,6 +2242,19 @@ function muteBeatClickForExternalMode() {
 function switchMode(nextMode) {
     if (mode === nextMode) return;
     const prevMode = mode;
+    const wasTempoWithSong = prevMode === 'tempo' && tempoWithSong;
+
+    if (wasTempoWithSong && nextMode !== 'tempo') {
+        tempoWithSong = false;
+        tempoSongPhaseOffsetBeats = 0;
+        if (nextMode !== 'song') {
+            backingTrack.pause();
+            if (songStatusPill) songStatusPill.classList.add('hidden');
+        }
+        if (nextMode !== 'song' && nextMode !== 'church') {
+            restoreBeatClickAfterExternalMode();
+        }
+    }
 
     if (prevMode === 'song' && nextMode !== 'song') {
         backingTrack.pause();
@@ -2131,7 +2303,7 @@ function switchMode(nextMode) {
 
     mode = nextMode;
     updateModeButtons();
-    if (prevMode === 'song' || prevMode === 'church') {
+    if (prevMode === 'song' || prevMode === 'church' || (wasTempoWithSong && nextMode === 'wait')) {
         resetSection(currentSectionKey, nextMode === 'wait');
         return;
     }
@@ -2159,6 +2331,35 @@ function switchMode(nextMode) {
 modeWaitBtn.addEventListener('click', () => switchMode('wait'));
 modeTempoBtn.addEventListener('click', () => switchMode('tempo'));
 if (modeSongBtn) modeSongBtn.addEventListener('click', () => switchMode('song'));
+
+if (tempoPlaySongBtn) {
+    tempoPlaySongBtn.addEventListener('click', () => {
+        if (mode !== 'tempo') return;
+        if (!tempoWithSong) {
+            stopDemo();
+            audio.ensureAudioContext();
+            muteBeatClickForExternalMode();
+            tempoWithSong = true;
+            if (songStatusPill) songStatusPill.classList.remove('hidden');
+            updateTempoSongButtonUI();
+            backingTrack.prepare();
+            resetSection(currentSectionKey, true);
+            const target = notes[0];
+            const lbl = target && KEY_MAP[target.note] ? KEY_MAP[target.note].label : 'D';
+            const lyr = target ? target.lyric : 'Come,';
+            showToast(`🥁 Listen for "${lyr}" then play ${lbl} to start!`, 'good');
+        } else {
+            tempoWithSong = false;
+            tempoSongPhaseOffsetBeats = 0;
+            backingTrack.pause();
+            if (songStatusPill) songStatusPill.classList.add('hidden');
+            restoreBeatClickAfterExternalMode();
+            updateTempoSongButtonUI();
+            resetSection(currentSectionKey, false);
+            showToast('Switched back to silent Tempo mode', 'good');
+        }
+    });
+}
 
 function jumpChurchToVerse(verseBeat, label) {
     if (mode !== 'church') return;
@@ -2371,6 +2572,7 @@ window.addEventListener('resize', resizeCanvas);
 beatToggleBtn.classList.add('beat-on');
 applyTempoPercent(adaptiveState.tempoPercent);
 syncSongSettingsUI();
+updateTempoSongButtonUI();
 updateAdaptiveTempoStatusUI();
 renderDisableNotesUI();
 buildKeyboard();

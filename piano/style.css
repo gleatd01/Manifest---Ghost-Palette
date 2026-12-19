@@ -847,6 +847,12 @@ html, body {
 }
 
 /* Live Church Mic Sync UI */
+.pill-btn.tempo-song-btn.active {
+    background: linear-gradient(135deg, #22c55e, #06b6d4);
+    color: #052e16;
+    border-color: #67e8f9;
+}
+
 .pill-btn.church-btn.active {
     background: linear-gradient(135deg, #f59e0b, #eab308);
     color: #1c1917;
