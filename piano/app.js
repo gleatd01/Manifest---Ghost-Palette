@@ -29,6 +29,28 @@ let waitPulseTimer = null;
 let waitPulseBeat = 0;
 let particles = [];
 
+// Timing margin-of-error presets around the blue vertical playhead line (in beats)
+const TIMING_MARGINS = {
+    tight:   { early: 0.22, late: 0.28 },
+    normal:  { early: 0.35, late: 0.40 },
+    relaxed: { early: 0.50, late: 0.55 }
+};
+let timingMarginKey = 'normal';
+let lastTooEarlyToastTime = 0;
+
+function getTimingMargin() {
+    return TIMING_MARGINS[timingMarginKey] || TIMING_MARGINS.normal;
+}
+
+function getNoteTimingState(target) {
+    // delta < 0 means early (note is right of blue line); delta > 0 means late (note passed blue line)
+    const delta = playheadBeat - target.startBeat;
+    const { early, late } = getTimingMargin();
+    if (delta < -early) return { status: 'early', delta };
+    if (delta > late) return { status: 'late', delta };
+    return { status: 'in_zone', delta };
+}
+
 // Microphone validation & repeated-note debounce state
 let micActive = false;
 let wakeLockSentinel = null;
@@ -108,6 +130,7 @@ const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
 const micMeterFill = document.getElementById('micMeterFill');
 const micGainSelect = document.getElementById('micGainSelect');
+const timingMarginSelect = document.getElementById('timingMarginSelect');
 const octaveFlexCheck = document.getElementById('octaveFlexCheck');
 const showFingersCheck = document.getElementById('showFingersCheck');
 const streakVal = document.getElementById('streakVal');
@@ -389,9 +412,9 @@ function advanceNote(viaMic = false) {
     if (streak > 0 && streak % 8 === 0) {
         showToast(`🔥 ${streak} in a row!`, 'good');
     } else if (mode === 'tempo') {
-        if (Math.abs(delta) <= 0.22) {
+        if (Math.abs(delta) <= 0.16) {
             showToast(`🎯 Perfect! ${keyInfo.label}`, 'good');
-        } else if (delta < -0.22) {
+        } else if (delta < -0.16) {
             showToast(`⚡ Early (${keyInfo.label})`, 'good');
         } else {
             showToast(`✓ Good! ${keyInfo.label}`, 'good');
@@ -433,9 +456,14 @@ function handleManualKeyPress(keyInfo) {
         return;
     }
 
-    // In Tempo Mode, only accept a hit when the note is approaching the playhead line
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
-        showToast('Wait for the line!', 'try');
+    // Require the note to be within the margin of error around the blue vertical line to be counted
+    const timing = getNoteTimingState(target);
+    if (timing.status === 'early') {
+        showToast('Wait for the blue line!', 'try');
+        return;
+    }
+    if (timing.status === 'late') {
+        showToast('Too late — missed line!', 'try');
         return;
     }
 
@@ -485,21 +513,24 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     const displayInfo = matchedInfo || primaryHeard;
     micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
 
-    // If paused at the start (or paused mid-song), playing the target note on the real piano auto-starts!
+    // If paused at the start (or paused mid-song), playing the target note starts scrolling (without teleporting or counting early)
     if (!isPlaying) {
         if (matchedInfo) {
-            if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
-                playheadBeat = 0;
-                lastClickedBeatInt = -1;
-            }
             setPlayingState(true);
-        } else {
-            return;
         }
+        return;
     }
 
-    // In Tempo Mode, accept hits up to 1.35 beats early so anticipating the line is never silently ignored
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
+    // Require the note to be within the margin of error around the blue vertical line to be counted
+    const timing = getNoteTimingState(target);
+    if (timing.status !== 'in_zone') {
+        if (matchedInfo && timing.status === 'early') {
+            const nowEarly = performance.now();
+            if (nowEarly - lastTooEarlyToastTime > 700) {
+                lastTooEarlyToastTime = nowEarly;
+                showToast('Wait for the blue line!', 'try');
+            }
+        }
         return;
     }
 
@@ -507,7 +538,7 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     if (matchedInfo) {
         const isSameNoteAsLastHit = lastMatchedPitchClass === matchedInfo.pitchClass;
         const hasFreshOnset = isAttack || !!matchedInfo.isOnset || silentFramesSinceHit >= 2;
-        if (isSameNoteAsLastHit && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - 0.15) {
+        if (isSameNoteAsLastHit && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - Math.min(0.15, getTimingMargin().early)) {
             return;
         }
         const minCooldown = isSameNoteAsLastHit ? (hasFreshOnset ? 165 : 540) : 115;
@@ -705,9 +736,10 @@ function renderStaff(now) {
             triggerBeatClick(currBeatInt);
         }
 
-        // If a note passes past the playhead grace window (0.95 beats late), advance to the next note
-        if (targetNote && playheadBeat > targetNote.startBeat + 0.95) {
+        // If a note passes past the late margin-of-error cutoff, count it as missed and advance
+        if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
             streak = 0;
+            showToast('Missed!', 'try');
             currentIndex++;
             updateHud();
             if (currentIndex >= notes.length) {
@@ -815,12 +847,39 @@ function renderStaff(now) {
         ctx.fillText('♯', 76, bassPosToY(3, h)); // C#3
     }
 
-    // 4. SimplyPiano Approaching Playhead Line & Hit Zone
+    // 4. SimplyPiano Approaching Playhead Line & Margin-of-Error Hit Band
+    const { early, late } = getTimingMargin();
+    const earlyPx = early * pixelsPerBeat;
+    const latePx = late * pixelsPerBeat;
+    const targetInZone = Boolean(targetNote && getNoteTimingState(targetNote).status === 'in_zone');
+
+    // Translucent hit zone spanning [playheadX - latePx, playheadX + earlyPx]
+    ctx.fillStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.16)'
+        : 'rgba(56, 189, 248, 0.10)';
+    ctx.fillRect(playheadX - latePx, 16, latePx + earlyPx, h - 30);
+
+    // Subtle dashed boundaries marking exact margin-of-error window
+    ctx.save();
+    ctx.strokeStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.55)'
+        : 'rgba(56, 189, 248, 0.38)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(playheadX - latePx, 16);
+    ctx.lineTo(playheadX - latePx, h - 14);
+    ctx.moveTo(playheadX + earlyPx, 16);
+    ctx.lineTo(playheadX + earlyPx, h - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
     const beatPulsePhase = 1 - (Math.abs(playheadBeat - Math.round(playheadBeat)) * 2);
     const glowAlpha = 0.14 + Math.max(0, beatPulsePhase) * 0.12;
     const grad = ctx.createLinearGradient(playheadX - 28, 0, playheadX + 28, 0);
     grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    grad.addColorStop(0.5, `rgba(56, 189, 248, ${glowAlpha})`);
+    grad.addColorStop(0.5, targetInZone ? `rgba(34, 197, 94, ${glowAlpha + 0.08})` : `rgba(56, 189, 248, ${glowAlpha})`);
     grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(playheadX - 28, 10, 56, h - 20);
@@ -891,13 +950,14 @@ function renderStaff(now) {
         const radiusX = isCurrent ? lineSpacing * 0.64 : lineSpacing * 0.52;
         const radiusY = isCurrent ? lineSpacing * 0.48 : lineSpacing * 0.39;
 
-        // Pulsing ring when the active note is right at or approaching the playhead line
+        // Pulsing ring when the active note is inside the valid margin-of-error hit window
         if (isCurrent) {
             const distBeats = Math.abs(item.startBeat - playheadBeat);
-            const ringScale = distBeats < 0.35 ? 10 : 6;
+            const inWindow = getNoteTimingState(item).status === 'in_zone';
+            const ringScale = inWindow ? 10 : distBeats < early + 0.25 ? 8 : 6;
             ctx.beginPath();
             ctx.arc(x, y, radiusX + ringScale, 0, Math.PI * 2);
-            ctx.fillStyle = distBeats < 0.35 ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255, 255, 255, 0.12)';
+            ctx.fillStyle = inWindow ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255, 255, 255, 0.12)';
             ctx.fill();
         }
 
@@ -1147,6 +1207,13 @@ if (micGainSelect) {
     audio.setSensitivity(Number(micGainSelect.value) || 2.4);
     micGainSelect.addEventListener('change', (e) => {
         audio.setSensitivity(Number(e.target.value) || 2.4);
+    });
+}
+
+if (timingMarginSelect) {
+    timingMarginKey = timingMarginSelect.value || 'normal';
+    timingMarginSelect.addEventListener('change', (e) => {
+        timingMarginKey = e.target.value || 'normal';
     });
 }
 

@@ -46,6 +46,37 @@ let waitPulseTimer = null;
 let waitPulseBeat = 0;
 let particles = [];
 
+// Timing margin-of-error presets around the blue vertical playhead line (in beats)
+const TIMING_MARGINS = {
+    tight:   { early: 0.22, late: 0.28 },
+    normal:  { early: 0.35, late: 0.40 },
+    relaxed: { early: 0.50, late: 0.55 }
+};
+let timingMarginKey = 'normal';
+let lastTooEarlyToastTime = 0;
+
+function getTimingMargin() {
+    return TIMING_MARGINS[timingMarginKey] || TIMING_MARGINS.normal;
+}
+
+function getNoteTimingState(target) {
+    // delta < 0 means early (note is right of blue line); delta > 0 means late (note passed blue line)
+    const delta = playheadBeat - target.startBeat;
+    const { early, late } = getTimingMargin();
+    if (delta < -early) return { status: 'early', delta };
+    if (delta > late) return { status: 'late', delta };
+    return { status: 'in_zone', delta };
+}
+
+function getBeatsPerMeasure() {
+    return activeSong?.beatsPerMeasure || 4;
+}
+
+function updateBeatDotsVisibility() {
+    const bpmCount = getBeatsPerMeasure();
+    beatDotEls.forEach((el, i) => el.classList.toggle('hidden', i >= bpmCount));
+}
+
 // Mic & Wake Lock state
 let micActive = false;
 let wakeLockSentinel = null;
@@ -88,6 +119,7 @@ const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
 const micMeterFill = document.getElementById('micMeterFill');
 const micGainSelect = document.getElementById('micGainSelect');
+const timingMarginSelect = document.getElementById('timingMarginSelect');
 const octaveFlexCheck = document.getElementById('octaveFlexCheck');
 const showFingersCheck = document.getElementById('showFingersCheck');
 const backupLibBtn = document.getElementById('backupLibBtn');
@@ -204,27 +236,32 @@ async function refreshSongLibrary(selectSongId = null) {
         songSelect.appendChild(localGroup);
     }
 
-    const pdGroup = document.createElement('optgroup');
-    pdGroup.label = '🎼 Public Domain Starters';
+    const grouped = new Map();
     STARTER_SONGS.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.id;
-        opt.textContent = s.title;
-        pdGroup.appendChild(opt);
+        const cat = s.category || '🎼 Public Domain Starters';
+        if (!grouped.has(cat)) grouped.set(cat, []);
+        grouped.get(cat).push(s);
     });
-    songSelect.appendChild(pdGroup);
+    for (const [cat, list] of grouped.entries()) {
+        const group = document.createElement('optgroup');
+        group.label = cat;
+        list.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.title;
+            group.appendChild(opt);
+        });
+        songSelect.appendChild(group);
+    }
 
     const targetId = selectSongId || activeSong?.id || allSongs[0].id;
     const found = allSongs.find(s => s.id === targetId) || allSongs[0];
     loadSong(found, false);
 }
 
-function prepareTimelineNotes(rawNotes) {
-    let cursorBeat = 0;
-    return rawNotes.map((item, idx) => {
-        if (idx > 0 && item.phrase && rawNotes[idx - 1].phrase && item.phrase !== rawNotes[idx - 1].phrase) {
-            cursorBeat += 1;
-        }
+function prepareTimelineNotes(rawNotes, pickupBeats = 0) {
+    let cursorBeat = -(pickupBeats || 0);
+    return rawNotes.map((item) => {
         const entry = {
             ...item,
             startBeat: cursorBeat,
@@ -242,18 +279,23 @@ function loadSong(song, autoPlay = false) {
     activeSong = song;
     songSelect.value = song.id;
 
+    updateBeatDotsVisibility();
+    const bpmCount = getBeatsPerMeasure();
     songTitleHeading.textContent = song.title;
-    songMetaSubtitle.textContent = `${song.key || 'C Major'} • ${song.notes.length} notes • ${song.isBuiltIn ? 'Public Domain Starter' : '🔒 Stored in Local Browser Cache'}`;
+    songMetaSubtitle.textContent = `${song.key || 'C Major'} • ${bpmCount}/4 • ${song.notes.length} notes • ${song.isBuiltIn ? 'Public Domain Starter' : '🔒 Stored in Local Browser Cache'}`;
     editSongBtn.classList.toggle('hidden', !!song.isBuiltIn);
     tempoBpmVal.textContent = String(getEffectiveBpm());
 
-    notes = prepareTimelineNotes(song.notes);
+    notes = prepareTimelineNotes(song.notes, song.pickupBeats || 0);
     currentIndex = 0;
     hits = 0;
     streak = 0;
     bestStreak = 0;
 
-    playheadBeat = mode === 'tempo' ? -4.0 : -1.5;
+    const firstBeat = notes[0]?.startBeat ?? 0;
+    playheadBeat = mode === 'tempo'
+        ? Math.floor((firstBeat - 3) / bpmCount) * bpmCount
+        : firstBeat - 1.5;
     lastClickedBeatInt = Math.floor(playheadBeat) - 1;
     lastFrameTime = performance.now();
 
@@ -264,12 +306,14 @@ function loadSong(song, autoPlay = false) {
 
 // --- Beat Metronome ---
 function highlightBeatDot(beatInMeasure) {
-    const idx = ((beatInMeasure % 4) + 4) % 4;
+    const bpmCount = getBeatsPerMeasure();
+    const idx = ((beatInMeasure % bpmCount) + bpmCount) % bpmCount;
     beatDotEls.forEach((el, i) => el.classList.toggle('active', i === idx));
 }
 
 function triggerBeatClick(beatInt) {
-    const beatInMeasure = ((beatInt % 4) + 4) % 4;
+    const bpmCount = getBeatsPerMeasure();
+    const beatInMeasure = ((beatInt % bpmCount) + bpmCount) % bpmCount;
     highlightBeatDot(beatInMeasure);
     if (beatClickEnabled) {
         audio.playClick(beatInMeasure === 0);
@@ -301,7 +345,7 @@ function syncWaitPulse() {
         const beatMs = 60000 / getEffectiveBpm();
         waitPulseTimer = setInterval(() => {
             if (mode !== 'wait' || !isPlaying || !beatClickEnabled || isDemoPlaying) return;
-            waitPulseBeat = (waitPulseBeat + 1) % 4;
+            waitPulseBeat = (waitPulseBeat + 1) % getBeatsPerMeasure();
             highlightBeatDot(waitPulseBeat);
             if (audio.audioCtx && audio.audioCtx.state === 'running') {
                 audio.playClick(waitPulseBeat === 0);
@@ -478,7 +522,13 @@ function advanceNote(viaMic = false) {
     if (streak > 0 && streak % 8 === 0) {
         showToast(`🔥 ${streak} in a row!`, 'good');
     } else if (mode === 'tempo') {
-        showToast(Math.abs(delta) <= 0.24 ? `🎯 Perfect! ${keyInfo.label}` : `✓ ${keyInfo.label}`, 'good');
+        if (Math.abs(delta) <= 0.16) {
+            showToast(`🎯 Perfect! ${keyInfo.label}`, 'good');
+        } else if (delta < -0.16) {
+            showToast(`⚡ Early (${keyInfo.label})`, 'good');
+        } else {
+            showToast(`✓ Good! ${keyInfo.label}`, 'good');
+        }
     } else {
         showToast(`✓ ${keyInfo.label}!`, 'good');
     }
@@ -506,8 +556,13 @@ function handleManualKeyPress(keyInfo) {
         return;
     }
 
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) {
-        showToast('Wait for the line!', 'try');
+    const timing = getNoteTimingState(target);
+    if (timing.status === 'early') {
+        showToast('Wait for the blue line!', 'try');
+        return;
+    }
+    if (timing.status === 'late') {
+        showToast('Too late — missed line!', 'try');
         return;
     }
 
@@ -556,23 +611,28 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
 
     if (!isPlaying) {
         if (matchedInfo) {
-            if (mode === 'tempo' && currentIndex === 0 && playheadBeat < -0.5) {
-                playheadBeat = 0;
-                lastClickedBeatInt = -1;
-            }
             setPlayingState(true);
-        } else {
-            return;
         }
+        return;
     }
 
-    if (mode === 'tempo' && target.startBeat - playheadBeat > 1.35) return;
+    const timing = getNoteTimingState(target);
+    if (timing.status !== 'in_zone') {
+        if (matchedInfo && timing.status === 'early') {
+            const nowEarly = performance.now();
+            if (nowEarly - lastTooEarlyToastTime > 700) {
+                lastTooEarlyToastTime = nowEarly;
+                showToast('Wait for the blue line!', 'try');
+            }
+        }
+        return;
+    }
 
     const now = performance.now();
     if (matchedInfo) {
         const isSameNote = lastMatchedPitchClass === matchedInfo.pitchClass;
         const hasFreshOnset = isAttack || !!matchedInfo.isOnset || silentFramesSinceHit >= 2;
-        if (isSameNote && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - 0.15) {
+        if (isSameNote && !hasFreshOnset && mode === 'tempo' && playheadBeat < target.startBeat - Math.min(0.15, getTimingMargin().early)) {
             return;
         }
         const minCooldown = isSameNote ? (hasFreshOnset ? 165 : 540) : 115;
@@ -725,8 +785,9 @@ function renderStaff(now) {
             lastClickedBeatInt = currBeatInt;
             triggerBeatClick(currBeatInt);
         }
-        if (targetNote && playheadBeat > targetNote.startBeat + 0.95) {
+        if (targetNote && playheadBeat > targetNote.startBeat + getTimingMargin().late) {
             streak = 0;
+            showToast('Missed!', 'try');
             currentIndex++;
             updateHud();
             if (currentIndex >= notes.length) showCelebration();
@@ -753,10 +814,11 @@ function renderStaff(now) {
     const topStaffY = staffPosToY(8, h);
     const botStaffY = includeLeftHand ? bassPosToY(0, h) : staffPosToY(0, h);
 
+    const bpmCount = getBeatsPerMeasure();
     for (let b = firstVisibleBeat; b <= lastVisibleBeat; b++) {
         const bx = playheadX + (b - playheadBeat) * pixelsPerBeat;
         if (bx < 96 || bx > w - 12) continue;
-        const isMeasureLine = ((b % 4) + 4) % 4 === 0;
+        const isMeasureLine = ((b % bpmCount) + bpmCount) % bpmCount === 0;
         ctx.strokeStyle = isMeasureLine ? 'rgba(148, 163, 184, 0.34)' : 'rgba(148, 163, 184, 0.11)';
         ctx.lineWidth = isMeasureLine ? 1.8 : 1;
         ctx.beginPath();
@@ -764,7 +826,7 @@ function renderStaff(now) {
         ctx.lineTo(bx, botStaffY + 10);
         ctx.stroke();
 
-        const beatLabel = (((b % 4) + 4) % 4) + 1;
+        const beatLabel = (((b % bpmCount) + bpmCount) % bpmCount) + 1;
         ctx.fillStyle = isMeasureLine ? 'rgba(251, 191, 36, 0.55)' : 'rgba(148, 163, 184, 0.32)';
         ctx.font = `bold ${isMeasureLine ? 11 : 10}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -829,12 +891,37 @@ function renderStaff(now) {
         ctx.fillText('𝄢', 24, bassPosToY(5.2, h));
     }
 
-    // 4. Playhead Line
+    // 4. Playhead Line & Margin-of-Error Hit Band
+    const { early, late } = getTimingMargin();
+    const earlyPx = early * pixelsPerBeat;
+    const latePx = late * pixelsPerBeat;
+    const targetInZone = Boolean(targetNote && getNoteTimingState(targetNote).status === 'in_zone');
+
+    ctx.fillStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.16)'
+        : 'rgba(56, 189, 248, 0.10)';
+    ctx.fillRect(playheadX - latePx, 16, latePx + earlyPx, h - 30);
+
+    ctx.save();
+    ctx.strokeStyle = targetInZone
+        ? 'rgba(34, 197, 94, 0.55)'
+        : 'rgba(56, 189, 248, 0.38)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(playheadX - latePx, 16);
+    ctx.lineTo(playheadX - latePx, h - 14);
+    ctx.moveTo(playheadX + earlyPx, 16);
+    ctx.lineTo(playheadX + earlyPx, h - 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
     const beatPulsePhase = 1 - (Math.abs(playheadBeat - Math.round(playheadBeat)) * 2);
     const glowAlpha = 0.14 + Math.max(0, beatPulsePhase) * 0.12;
     const grad = ctx.createLinearGradient(playheadX - 28, 0, playheadX + 28, 0);
     grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    grad.addColorStop(0.5, `rgba(56, 189, 248, ${glowAlpha})`);
+    grad.addColorStop(0.5, targetInZone ? `rgba(34, 197, 94, ${glowAlpha + 0.08})` : `rgba(56, 189, 248, ${glowAlpha})`);
     grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(playheadX - 28, 10, 56, h - 20);
@@ -846,13 +933,14 @@ function renderStaff(now) {
     ctx.lineTo(playheadX, h - 14);
     ctx.stroke();
 
+    const firstBeat = notes[0]?.startBeat ?? 0;
     if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
         ctx.fillStyle = '#38bdf8';
         ctx.font = '800 20px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('Tap ▶ Play (or play first key) to start scrolling!', playheadX + 225, staffPosToY(4, h));
-    } else if (mode === 'tempo' && isPlaying && playheadBeat < 0) {
-        const countNum = Math.min(4, Math.max(1, 5 + Math.floor(playheadBeat)));
+    } else if (mode === 'tempo' && isPlaying && playheadBeat < firstBeat) {
+        const countNum = Math.min(bpmCount, Math.max(1, bpmCount + 1 + Math.floor(playheadBeat - firstBeat)));
         ctx.fillStyle = '#fbbf24';
         ctx.font = '900 32px system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -903,9 +991,12 @@ function renderStaff(now) {
         const radiusY = isCurrent ? lineSpacing * 0.48 : lineSpacing * 0.39;
 
         if (isCurrent) {
+            const distBeats = Math.abs(item.startBeat - playheadBeat);
+            const inWindow = getNoteTimingState(item).status === 'in_zone';
+            const ringScale = inWindow ? 10 : distBeats < early + 0.25 ? 8 : 6;
             ctx.beginPath();
-            ctx.arc(x, y, radiusX + 8, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+            ctx.arc(x, y, radiusX + ringScale, 0, Math.PI * 2);
+            ctx.fillStyle = inWindow ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255, 255, 255, 0.12)';
             ctx.fill();
         }
 
@@ -1380,8 +1471,10 @@ modeTempoBtn.addEventListener('click', () => {
     modeWaitBtn.classList.remove('active');
     stopWaitPulse();
     if (currentIndex === 0) {
-        playheadBeat = -4.0;
-        lastClickedBeatInt = -5;
+        const bpmCount = getBeatsPerMeasure();
+        const firstBeat = notes[0]?.startBeat ?? 0;
+        playheadBeat = Math.floor((firstBeat - 3) / bpmCount) * bpmCount;
+        lastClickedBeatInt = Math.floor(playheadBeat) - 1;
     } else if (notes[currentIndex]) {
         playheadBeat = notes[currentIndex].startBeat - 2.0;
         lastClickedBeatInt = Math.floor(playheadBeat) - 1;
@@ -1400,6 +1493,13 @@ if (micGainSelect) {
     audio.setSensitivity(Number(micGainSelect.value) || 2.4);
     micGainSelect.addEventListener('change', (e) => {
         audio.setSensitivity(Number(e.target.value) || 2.4);
+    });
+}
+
+if (timingMarginSelect) {
+    timingMarginKey = timingMarginSelect.value || 'normal';
+    timingMarginSelect.addEventListener('change', (e) => {
+        timingMarginKey = e.target.value || 'normal';
     });
 }
 
