@@ -1,10 +1,11 @@
-import { ArrowLeft, Coins, Hourglass, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Coins, Hourglass, Settings, Sparkles, Swords, TrendingUp } from 'lucide-react';
 import { DerivedCultivationStats, GameState, ManifestUser } from '../types/game';
 
 interface TopHudProps {
   state: GameState;
   stats: DerivedCultivationStats;
   user: ManifestUser;
+  onOpenSettings: () => void;
 }
 
 function formatNum(value: number): string {
@@ -13,7 +14,7 @@ function formatNum(value: number): string {
   return Math.floor(value).toLocaleString();
 }
 
-export function TopHud({ state, stats, user }: TopHudProps) {
+export function TopHud({ state, stats, user, onOpenSettings }: TopHudProps) {
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
   const agePct = Math.min(100, (stats.self.age / Math.max(1, stats.self.maxLifespan)) * 100);
 
@@ -35,20 +36,42 @@ export function TopHud({ state, stats, user }: TopHudProps) {
               {stats.realm.name}
             </h1>
             <p className="text-[9.5px] text-ink-500 truncate">
-              Gen {state.generation} • {user.username || user.email || 'Daoist'}
-              {user.isLocalPreview ? ' (Preview)' : ''}
+              Gen {state.generation} • {stats.powerBreakdown.tierTitle}
+              {user.isOfflineSession ? ' • Offline' : user.isLocalPreview ? ' (Preview)' : ''}
             </p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[9.5px] font-semibold text-parchment-100">
-          {stats.sectRank.name}
-        </span>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[9.5px] font-semibold text-parchment-100">
+            {stats.sectRank.name}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-ink-700/20 bg-parchment-200/85 text-ink-800 hover:bg-parchment-300 transition-colors"
+            title="Settings, Offline App (PWA), & Save Scroll"
+            aria-label="Open Settings"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Stat Chips */}
-      <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+      {/* Stat Chips (5-column with prominent Combat Power!) */}
+      <div className="grid grid-cols-5 gap-1 text-[9.5px]">
+        <div className="rounded-lg bg-cinnabar-100/70 border border-cinnabar-500/35 px-1.5 py-1">
+          <div className="flex items-center gap-0.5 text-cinnabar-600 font-semibold text-[8.5px]">
+            <Swords className="h-2.5 w-2.5" />
+            <span>Power</span>
+          </div>
+          <div className="font-bold text-ink-900 leading-tight truncate">
+            {formatNum(stats.combatPower)}
+          </div>
+        </div>
+
         <div className="rounded-lg bg-parchment-200/80 border border-jade-500/25 px-1.5 py-1">
-          <div className="flex items-center gap-0.5 text-jade-600 font-semibold text-[9px]">
+          <div className="flex items-center gap-0.5 text-jade-600 font-semibold text-[8.5px]">
             <Sparkles className="h-2.5 w-2.5" />
             <span>Qi</span>
           </div>
@@ -56,17 +79,17 @@ export function TopHud({ state, stats, user }: TopHudProps) {
         </div>
 
         <div className="rounded-lg bg-parchment-200/80 border border-jade-500/20 px-1.5 py-1">
-          <div className="flex items-center gap-0.5 text-jade-600 font-semibold text-[9px]">
+          <div className="flex items-center gap-0.5 text-jade-600 font-semibold text-[8.5px]">
             <TrendingUp className="h-2.5 w-2.5" />
             <span>Qi/s</span>
           </div>
           <div className="font-bold text-ink-900 leading-tight truncate">
-            +{stats.qiPerSec.toFixed(1)}
+            +{stats.qiPerSec >= 100 ? formatNum(stats.qiPerSec) : stats.qiPerSec.toFixed(1)}
           </div>
         </div>
 
         <div className="rounded-lg bg-parchment-200/80 border border-imperial-500/30 px-1.5 py-1">
-          <div className="flex items-center gap-0.5 text-imperial-600 font-semibold text-[9px]">
+          <div className="flex items-center gap-0.5 text-imperial-600 font-semibold text-[8.5px]">
             <Coins className="h-2.5 w-2.5" />
             <span>Stones</span>
           </div>
@@ -83,7 +106,7 @@ export function TopHud({ state, stats, user }: TopHudProps) {
           }`}
         >
           <div
-            className={`flex items-center gap-0.5 font-semibold text-[9px] ${
+            className={`flex items-center gap-0.5 font-semibold text-[8.5px] ${
               agePct >= 88 ? 'text-cinnabar-600' : 'text-ink-500'
             }`}
           >
@@ -91,7 +114,7 @@ export function TopHud({ state, stats, user }: TopHudProps) {
             <span>Age</span>
           </div>
           <div className="font-bold text-ink-900 leading-tight truncate">
-            {Math.floor(stats.self.age)}/{stats.self.maxLifespan}
+            {Math.floor(stats.self.age)}/{stats.self.maxLifespan >= 9000 ? '∞' : stats.self.maxLifespan}
           </div>
         </div>
       </div>

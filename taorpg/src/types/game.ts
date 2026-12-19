@@ -4,13 +4,20 @@ export type SectRankId = 'outer' | 'inner' | 'core' | 'top' | 'elder';
 
 export type PhysiqueRarity = 'common' | 'rare' | 'epic' | 'immortal';
 
-export type NavTab = 'lineage' | 'cultivate' | 'sect' | 'codex';
+export type NavTab = 'lineage' | 'cultivate' | 'disciples' | 'sect' | 'codex';
+
+export type MethodRarity = 'mortal' | 'spirit' | 'earth' | 'heaven' | 'immortal';
+
+export type DiscipleAssignment = 'cultivate' | 'tribute' | 'mine' | 'raid';
+
+export type BreakthroughStance = 'guarded' | 'balanced' | 'gamble';
 
 export interface ManifestUser {
   id: number | string;
   username?: string;
   email?: string;
   isLocalPreview?: boolean;
+  isOfflineSession?: boolean;
 }
 
 export interface ElementMeta {
@@ -213,6 +220,86 @@ export interface FloatingText {
   color: string;
 }
 
+export interface CultivationMethod {
+  id: string;
+  name: string;
+  cnTitle: string;
+  rarity: MethodRarity;
+  element?: ElementType;
+  unlockCost: number;
+  minRealmIndex: number;
+  baseQiPct: number;
+  qiPerLevelPct: number;
+  basePowerPct: number;
+  powerPerLevelPct: number;
+  baseBreakthrough: number;
+  breakthroughPerLevel: number;
+  discipleQiPct: number;
+  discipleTributeBonusPct: number;
+  maxLevel: number;
+  description: string;
+}
+
+export interface Disciple {
+  id: string;
+  name: string;
+  title: string;
+  masterId: string; // 'self' for Tier 1 direct disciples, or Tier 1 disciple id for Tier 2 grand-disciples
+  tier: 1 | 2;
+  realmIndex: number;
+  qi: number;
+  power: number;
+  roots: ElementType[];
+  physiqueIds: string[];
+  potential: number; // 0.8 .. 1.6 multiplier on disciple growth
+  loyalty: number; // 70 .. 100
+  assignment: DiscipleAssignment;
+  assignedTerritoryId?: string;
+  avatar: AvatarSeed;
+  recruitedYear: number;
+}
+
+export interface SpiritTerritory {
+  id: string;
+  name: string;
+  cnName: string;
+  description: string;
+  requiredPower: number;
+  siegeSeconds: number;
+  rewardStonesPerMin: number;
+  rewardQiBonusPct: number;
+  rewardPowerBonusPct: number;
+  rewardDiscipleQiPct: number;
+  progress: number; // 0 .. 100
+  conquered: boolean;
+}
+
+export interface BreakthroughResult {
+  won: boolean;
+  stance: BreakthroughStance;
+  fromRealmName: string;
+  toRealmName: string;
+  oddsPct: number;
+  bonusPower?: number;
+  bonusStones?: number;
+  insightGained?: number;
+  retainedPct?: number;
+}
+
+export interface PowerBreakdown {
+  realmBase: number;
+  cultivationBonus: number;
+  methodBonusPct: number;
+  physiqueBonusPct: number;
+  sectBonusPct: number;
+  resonanceBonusPct: number;
+  territoryBonusPct: number;
+  discipleTributePower: number;
+  disciplePowerMultPct: number;
+  totalPower: number;
+  tierTitle: string;
+}
+
 export interface GameState {
   version: number;
   generation: number;
@@ -225,6 +312,13 @@ export interface GameState {
   discoveredPhysiqueIds: string[];
   highestRealmIndex: number;
   clearedTrialIds: string[];
+  activeMethodId: string;
+  unlockedMethodIds: string[];
+  methodLevels: Record<string, number>;
+  disciples: Disciple[];
+  territories: SpiritTerritory[];
+  autoAdvanceDisciples: boolean;
+  showFloatingText: boolean;
   lastSavedAt: number;
   lastEventAt: number;
   eventCount: number;
@@ -253,4 +347,24 @@ export interface DerivedCultivationStats {
   canFoundNextGeneration: boolean;
   lifespanExhausted: boolean;
   ancestorBreakthroughBonus: number;
+  activeMethod: CultivationMethod;
+  activeMethodLevel: number;
+  methodAffinityActive: boolean;
+  methodQiBonusPct: number;
+  methodPowerBonusPct: number;
+  methodBreakthroughBonus: number;
+  discipleCap: number;
+  grandDiscipleCapPerElder: number;
+  discipleEffectivePowers: Record<string, number>;
+  discipleTributePowerById: Record<string, number>;
+  discipleTributePower: number;
+  discipleTributeQiPerSec: number;
+  discipleStonePerMin: number;
+  discipleBreakthroughBonus: number;
+  territoryStonePerMin: number;
+  territoryQiBonusPct: number;
+  territoryPowerBonusPct: number;
+  territoryDiscipleQiPct: number;
+  totalStonePerMin: number;
+  powerBreakdown: PowerBreakdown;
 }

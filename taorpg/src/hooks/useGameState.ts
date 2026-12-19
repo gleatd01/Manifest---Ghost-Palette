@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlchemyPill,
+  BreakthroughResult,
+  BreakthroughStance,
   CombatLogEntry,
   CultivationEvent,
   CultivationEventChoice,
   Cultivator,
   DaoCompanionCandidate,
   DerivedCultivationStats,
+  DiscipleAssignment,
   GameState,
   LastTrialResult,
   ResonanceBonus,
@@ -20,6 +23,7 @@ import {
   REALMS,
   SECT_RANKS,
   doesElementOvercome,
+  getPowerTierTitle,
   getRealmByIndex,
   getWuXingRelation
 } from '../data/realms';
@@ -32,6 +36,21 @@ import {
   inheritRoots
 } from '../data/names';
 import { CULTIVATION_EVENTS, SECT_TRIALS } from '../data/events';
+import {
+  CULTIVATION_METHODS,
+  METHOD_MAP,
+  evaluateMethodStats,
+  getMethodUpgradeCost
+} from '../data/methods';
+import {
+  computeDisciplePyramid,
+  createInitialTerritories,
+  generateDiscipleCandidate,
+  getDisciplePersonalPower,
+  getDiscipleQiGainPerSec,
+  getDiscipleQiRequired,
+  getDiscipleRecruitCost
+} from '../data/disciples';
 
 const MAX_OFFLINE_SECONDS = 8 * 3600;
 const AUTO_EVENT_INTERVAL_MS = 55 * 1000;
@@ -57,7 +76,49 @@ function isValidGameState(candidate: unknown): candidate is GameState {
   );
 }
 
-export function computeCultivationStats(state: GameState): DerivedCultivationStats {
+export function migrateGameState(raw: GameState): GameState {
+  const defaultTerrs = createInitialTerritories();
+  const existingTerrMap = new Map(
+    (Array.isArray(raw.territories) ? raw.territories : []).map((t) => [t.id, t])
+  );
+  const mergedTerritories = defaultTerrs.map((def) => {
+    const saved = existingTerrMap.get(def.id);
+    if (!saved) return def;
+    return {
+      ...def,
+      progress: Number.isFinite(saved.progress) ? Math.max(0, Math.min(100, saved.progress)) : 0,
+      conquered: Boolean(saved.conquered)
+    };
+  });
+
+  const unlocked =
+    Array.isArray(raw.unlockedMethodIds) && raw.unlockedMethodIds.length > 0
+      ? Array.from(new Set(['azure_breath', ...raw.unlockedMethodIds.filter((id) => Boolean(METHOD_MAP[id]))]))
+      : ['azure_breath'];
+
+  const activeMethodId =
+    raw.activeMethodId && unlocked.includes(raw.activeMethodId) ? raw.activeMethodId : unlocked[0];
+
+  const methodLevels: Record<string, number> = { ...(raw.methodLevels || {}) };
+  for (const id of unlocked) {
+    methodLevels[id] = Math.max(1, Math.min(METHOD_MAP[id].maxLevel, Number(methodLevels[id]) || 1));
+  }
+
+  return {
+    ...raw,
+    version: 2,
+    activeMethodId,
+    unlockedMethodIds: unlocked,
+    methodLevels,
+    disciples: Array.isArray(raw.disciples) ? raw.disciples : [],
+    territories: mergedTerritories,
+    autoAdvanceDisciples: typeof raw.autoAdvanceDisciples === 'boolean' ? raw.autoAdvanceDisciples : true,
+    showFloatingText: typeof raw.showFloatingText === 'boolean' ? raw.showFloatingText : true
+  };
+}
+
+export function computeCultivationStats(stateInput: GameState): DerivedCultivationStats {
+  const state = stateInput.version >= 2 ? stateInput : migrateGameState(stateInput);
   const self =
     state.cultivators.find((c) => c.isSelf) || state.cultivators[state.cultivators.length - 1];
   const realm = getRealmByIndex(self.realmIndex);
@@ -115,6 +176,32 @@ export function computeCultivationStats(state: GameState): DerivedCultivationSta
     physiqueCombatPct += trait.combatBonusPct;
   }
 
+  // Active Cultivation Method bonuses
+  const activeMethod = METHOD_MAP[state.activeMethodId] || CULTIVATION_METHODS[0];
+  const activeMethodLevel = Math.max(1, state.methodLevels[activeMethod.id] || 1);
+  const methodEval = evaluateMethodStats(activeMethod, activeMethodLevel, self.roots);
+
+  // Conquered RTS Spirit Territories bonuses
+  let territoryStonePerMin = 0;
+  let territoryQiBonusPct = 0;
+  let territoryPowerBonusPct = 0;
+  let territoryDiscipleQiPct = 0;
+  for (const terr of state.territories) {
+    if (!terr.conquered) continue;
+    territoryStonePerMin += terr.rewardStonesPerMin;
+    territoryQiBonusPct += terr.rewardQiBonusPct;
+    territoryPowerBonusPct += terr.rewardPowerBonusPct;
+    territoryDiscipleQiPct += terr.rewardDiscipleQiPct;
+  }
+
+  // Upward Disciple -> Master Pyramid Solver
+  const pyramid = computeDisciplePyramid(
+    state.disciples,
+    methodEval.discipleTributeBonusPct,
+    methodEval.discipleQiPct,
+    territoryDiscipleQiPct
+  );
+
   const ancestors = state.cultivators.filter((c) => !c.isSelf);
   const totalInheritedContribution = ancestors.reduce((acc, a) => {
     const genFactor = Math.max(0.5, 1 - (self.generation - a.generation - 1) * 0.12);
@@ -131,9 +218,10 @@ export function computeCultivationStats(state: GameState): DerivedCultivationSta
 
   const baseQiRate = 2.6 + self.realmIndex * 2.4 + Math.pow(self.realmIndex, 1.8) * 1.4;
   const totalQiMultiplier =
-    (1 + (rootBonusPct + physiqueBonusPct + sectBonusPct) / 100) * ancestralMultiplier;
+    (1 + (rootBonusPct + physiqueBonusPct + sectBonusPct + methodEval.qiBonusPct + territoryQiBonusPct) / 100) *
+    ancestralMultiplier;
 
-  const qiPerSec = Number((baseQiRate * totalQiMultiplier).toFixed(1));
+  const qiPerSec = Number((baseQiRate * totalQiMultiplier + pyramid.discipleTributeQiPerSec).toFixed(1));
   const qiPerClick = Math.max(
     4,
     Math.round((5 + self.realmIndex * 4.5 + qiPerSec * 0.42) * (1 + clickBonusPct / 100))
@@ -153,26 +241,45 @@ export function computeCultivationStats(state: GameState): DerivedCultivationSta
     ? Math.min(
         0.99,
         Math.max(
-          0.12,
+          0.1,
           nextRealm.baseSuccessChance +
             rootBreakthroughBonus +
             physiqueBreakthroughBonus +
+            methodEval.breakthroughBonus +
             ancestorBreakthroughBonus +
+            pyramid.discipleBreakthroughBonus +
             state.breakthroughPillBuff
         )
       )
     : 0;
 
+  const disciplePowerMultPct = Math.round(methodEval.discipleTributeBonusPct * 0.15);
+  const realmBase = realm.powerBase;
+  const cultivationBonus = Math.round(Math.max(0, self.cultivationPower * 1.15));
+  const methodPowerPct = methodEval.powerBonusPct;
+  const sectPowerPct = Math.round(sectRank.qiBonusPct * 0.65);
+  const resPowerPct = Math.round(resonanceBonusPct * 0.5);
+
+  const ownComputedPower =
+    (realmBase + cultivationBonus) *
+    (1 + (methodPowerPct + physiqueCombatPct + sectPowerPct + territoryPowerBonusPct) / 100) *
+    (1 + resPowerPct / 100);
+
   const combatPower = Math.round(
-    (realm.powerBase + self.cultivationPower * 1.15) *
-      (1 + (physiqueCombatPct + sectRank.qiBonusPct * 0.65) / 100) *
-      (1 + (resonanceBonusPct * 0.5) / 100)
+    (ownComputedPower + pyramid.discipleTributePower) * (1 + disciplePowerMultPct / 100)
   );
+
+  const discipleCap = Math.min(12, 3 + Math.floor(self.realmIndex / 2) + sectRank.order);
+  const grandDiscipleCapPerElder = 2;
 
   const lifespanExhausted = self.age >= self.maxLifespan && realm.index < REALMS.length - 1;
   const canBreakthrough = Boolean(nextRealm && state.qi >= realm.qiRequired && !lifespanExhausted);
   const canFoundNextGeneration =
     self.realmIndex >= FOUNDATION_REALM_INDEX || self.age >= self.maxLifespan - 5;
+
+  const totalStonePerMin = Math.round(
+    sectRank.stonePerMin + territoryStonePerMin + pyramid.discipleStonePerMin
+  );
 
   return {
     self,
@@ -194,7 +301,39 @@ export function computeCultivationStats(state: GameState): DerivedCultivationSta
     canBreakthrough,
     canFoundNextGeneration,
     lifespanExhausted,
-    ancestorBreakthroughBonus
+    ancestorBreakthroughBonus,
+    activeMethod,
+    activeMethodLevel: methodEval.level,
+    methodAffinityActive: methodEval.affinityActive,
+    methodQiBonusPct: methodEval.qiBonusPct,
+    methodPowerBonusPct: methodEval.powerBonusPct,
+    methodBreakthroughBonus: methodEval.breakthroughBonus,
+    discipleCap,
+    grandDiscipleCapPerElder,
+    discipleEffectivePowers: pyramid.discipleEffectivePowers,
+    discipleTributePowerById: pyramid.discipleTributePowerById,
+    discipleTributePower: pyramid.discipleTributePower,
+    discipleTributeQiPerSec: pyramid.discipleTributeQiPerSec,
+    discipleStonePerMin: pyramid.discipleStonePerMin,
+    discipleBreakthroughBonus: pyramid.discipleBreakthroughBonus,
+    territoryStonePerMin,
+    territoryQiBonusPct,
+    territoryPowerBonusPct,
+    territoryDiscipleQiPct,
+    totalStonePerMin,
+    powerBreakdown: {
+      realmBase,
+      cultivationBonus,
+      methodBonusPct: methodPowerPct,
+      physiqueBonusPct: physiqueCombatPct,
+      sectBonusPct: sectPowerPct,
+      resonanceBonusPct: resPowerPct,
+      territoryBonusPct: territoryPowerBonusPct,
+      discipleTributePower: pyramid.discipleTributePower,
+      disciplePowerMultPct,
+      totalPower: combatPower,
+      tierTitle: getPowerTierTitle(combatPower)
+    }
   };
 }
 
@@ -205,20 +344,35 @@ function loadStateForUser(userId: string | number): { state: GameState; offlineG
     if (raw) {
       const parsed = JSON.parse(raw);
       if (isValidGameState(parsed)) {
-        const stats = computeCultivationStats(parsed);
+        const migrated = migrateGameState(parsed);
+        const stats = computeCultivationStats(migrated);
         const now = Date.now();
         const elapsedSec = Math.min(
           MAX_OFFLINE_SECONDS,
-          Math.max(0, Math.floor((now - (parsed.lastSavedAt || now)) / 1000))
+          Math.max(0, Math.floor((now - (migrated.lastSavedAt || now)) / 1000))
         );
         if (elapsedSec >= 15 && !stats.lifespanExhausted) {
           const gainedQi = Math.round(elapsedSec * stats.qiPerSec * 0.55);
-          const gainedStones = Math.max(0, Math.floor((elapsedSec / 60) * stats.sectRank.stonePerMin * 0.5));
+          const gainedStones = Math.max(0, Math.floor((elapsedSec / 60) * stats.totalStonePerMin * 0.5));
+          const updatedDisciples = migrated.disciples.map((d) => {
+            const dRate = getDiscipleQiGainPerSec(
+              d,
+              evaluateMethodStats(stats.activeMethod, stats.activeMethodLevel, stats.self.roots).discipleQiPct,
+              stats.territoryDiscipleQiPct
+            );
+            const nextQi = d.qi + dRate * elapsedSec * 0.45;
+            return {
+              ...d,
+              qi: nextQi,
+              power: getDisciplePersonalPower(d.realmIndex, d.potential, nextQi)
+            };
+          });
           const updated: GameState = {
-            ...parsed,
-            qi: parsed.qi + gainedQi,
-            totalQiEarned: parsed.totalQiEarned + gainedQi,
-            spiritStones: parsed.spiritStones + gainedStones,
+            ...migrated,
+            qi: migrated.qi + gainedQi,
+            totalQiEarned: migrated.totalQiEarned + gainedQi,
+            spiritStones: migrated.spiritStones + gainedStones,
+            disciples: updatedDisciples,
             lastSavedAt: now
           };
           const mins = Math.max(1, Math.round(elapsedSec / 60));
@@ -229,7 +383,7 @@ function loadStateForUser(userId: string | number): { state: GameState; offlineG
             }`
           };
         }
-        return { state: { ...parsed, lastSavedAt: now }, offlineGainText: null };
+        return { state: { ...migrated, lastSavedAt: now }, offlineGainText: null };
       }
     }
   } catch {
@@ -297,24 +451,32 @@ export function useGameState(userId: string | number) {
         text,
         tone
       };
-      return [entry, ...prev.chronicle].slice(0, 32);
+      return [entry, ...prev.chronicle].slice(0, 40);
     },
     []
   );
 
-  // 250ms simulation tick: passive Qi, Spirit Stones, Age, and periodic Cultivation Events
+  // 250ms simulation tick: Qi, Stones, Disciples auto-growth, RTS Territory raids, Events
   useEffect(() => {
     let tickCount = 0;
     const timer = window.setInterval(() => {
       tickCount += 1;
+      const conqueredNotices: string[] = [];
+
       setState((prev) => {
         const s = computeCultivationStats(prev);
         if (s.lifespanExhausted) return prev;
 
         const dt = 0.25;
         const qiGain = s.qiPerSec * dt;
-        const stoneGain = (s.sectRank.stonePerMin / 60) * dt;
-        const ageGain = activeEventRef.current ? 0 : 0.035; // gentle aging pace (~1 yr per 7s)
+        const stoneGain = (s.totalStonePerMin / 60) * dt;
+        const ageGain = activeEventRef.current ? 0 : 0.035;
+
+        const methodEval = evaluateMethodStats(
+          s.activeMethod,
+          s.activeMethodLevel,
+          s.self.roots
+        );
 
         const updatedCultivators = prev.cultivators.map((c) => {
           if (!c.isSelf) return c;
@@ -328,18 +490,96 @@ export function useGameState(userId: string | number) {
           };
         });
 
-        const nextState: GameState = {
+        const updatedDisciples = prev.disciples.map((d) => {
+          const dRate = getDiscipleQiGainPerSec(
+            d,
+            methodEval.discipleQiPct,
+            s.territoryDiscipleQiPct
+          );
+          let nextQi = d.qi + dRate * dt;
+          let nextRealm = d.realmIndex;
+
+          const req = getDiscipleQiRequired(nextRealm);
+          if (
+            prev.autoAdvanceDisciples &&
+            nextRealm < s.self.realmIndex &&
+            nextRealm < REALMS.length - 1 &&
+            nextQi >= req
+          ) {
+            nextQi -= req;
+            nextRealm += 1;
+          }
+
+          return {
+            ...d,
+            qi: nextQi,
+            realmIndex: nextRealm,
+            power: getDisciplePersonalPower(nextRealm, d.potential, nextQi)
+          };
+        });
+
+        // Compute raiding squad powers per territory for RTS conquest progression
+        const pyramid = computeDisciplePyramid(
+          updatedDisciples,
+          methodEval.discipleTributeBonusPct,
+          methodEval.discipleQiPct,
+          s.territoryDiscipleQiPct
+        );
+
+        let nextChronicle = prev.chronicle;
+        const updatedTerritories = prev.territories.map((terr) => {
+          if (terr.conquered) return terr;
+          const squadPower = pyramid.territorySquadPowers[terr.id] || 0;
+          if (squadPower <= 0) return terr;
+          const ratio = Math.max(0.25, Math.min(3.5, squadPower / Math.max(1, terr.requiredPower)));
+          const gainPct = (dt / Math.max(8, terr.siegeSeconds)) * 100 * ratio;
+          const nextProgress = Math.min(100, terr.progress + gainPct);
+          if (nextProgress >= 100) {
+            conqueredNotices.push(terr.name);
+            nextChronicle = [
+              {
+                id: makeId('chr'),
+                year: Math.floor(prev.sectYear),
+                text: `Disciples conquered ${terr.name}! (+${terr.rewardStonesPerMin} Stones/min, +${terr.rewardPowerBonusPct}% Power)`,
+                tone: 'sect' as const
+              },
+              ...nextChronicle
+            ].slice(0, 40);
+            return { ...terr, progress: 100, conquered: true };
+          }
+          return { ...terr, progress: nextProgress };
+        });
+
+        // If a territory was just conquered, recall raiders on that territory back to tribute
+        const conqueredIds = new Set(updatedTerritories.filter((t) => t.conquered).map((t) => t.id));
+        const finalDisciples =
+          conqueredNotices.length > 0
+            ? updatedDisciples.map((d) =>
+                d.assignment === 'raid' && d.assignedTerritoryId && conqueredIds.has(d.assignedTerritoryId)
+                  ? { ...d, assignment: 'tribute' as DiscipleAssignment, assignedTerritoryId: undefined }
+                  : d
+              )
+            : updatedDisciples;
+
+        return {
           ...prev,
           qi: prev.qi + qiGain,
           totalQiEarned: prev.totalQiEarned + qiGain,
           spiritStones: prev.spiritStones + stoneGain,
           sectYear: prev.sectYear + ageGain,
           cultivators: updatedCultivators,
+          disciples: finalDisciples,
+          territories: updatedTerritories,
+          chronicle: nextChronicle,
           lastSavedAt: tickCount % 16 === 0 ? Date.now() : prev.lastSavedAt
         };
-
-        return nextState;
       });
+
+      if (conqueredNotices.length > 0) {
+        for (const name of conqueredNotices) {
+          pushToast(`Conquered ${name}! Passive sect bonuses active.`, 'gold');
+        }
+      }
 
       // Check periodic random cultivation event
       if (tickCount % 8 === 0 && !activeEventRef.current) {
@@ -354,7 +594,7 @@ export function useGameState(userId: string | number) {
     }, 250);
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [pushToast]);
 
   const meditate = useCallback((): number => {
     const curr = stateRef.current;
@@ -375,70 +615,322 @@ export function useGameState(userId: string | number) {
     return gain;
   }, [pushToast]);
 
-  const attemptBreakthrough = useCallback((): { won: boolean; newRealmName?: string } => {
-    const curr = stateRef.current;
-    const s = computeCultivationStats(curr);
-    if (!s.nextRealm || curr.qi < s.realm.qiRequired || s.lifespanExhausted) {
-      return { won: false };
-    }
+  const attemptBreakthrough = useCallback(
+    (stance: BreakthroughStance = 'balanced'): BreakthroughResult | null => {
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      if (!s.nextRealm || curr.qi < s.realm.qiRequired || s.lifespanExhausted) {
+        return null;
+      }
 
-    const roll = Math.random();
-    const succeeded = roll <= s.breakthroughChance;
+      const guardCost = stance === 'guarded' ? Math.max(20, Math.round(s.realm.spiritStoneGain * 0.6)) : 0;
+      if (stance === 'guarded' && curr.spiritStones < guardCost) {
+        pushToast(`Need ${guardCost} Spirit Stones for a Guarded Breakthrough.`, 'crimson');
+        return null;
+      }
 
-    if (succeeded) {
+      const chanceDelta = stance === 'guarded' ? 0.1 : stance === 'gamble' ? -0.1 : 0;
+      const effectiveChance = Math.min(0.99, Math.max(0.08, s.breakthroughChance + chanceDelta));
+      const oddsPct = Math.round(effectiveChance * 100);
       const nextRealm = s.nextRealm;
-      setBreakthroughFlash(true);
-      window.setTimeout(() => setBreakthroughFlash(false), 900);
+      const succeeded = Math.random() <= effectiveChance;
 
-      setState((prev) => {
-        const selfPrev = prev.cultivators.find((c) => c.isSelf);
-        const lifespanDelta = Math.max(20, nextRealm.lifespanGrant - s.realm.lifespanGrant);
-        const newSelfPower = Math.max(
-          nextRealm.powerBase,
-          (selfPrev?.cultivationPower || 100) + Math.round(nextRealm.powerBase * 0.35)
-        );
+      if (succeeded) {
+        setBreakthroughFlash(true);
+        window.setTimeout(() => setBreakthroughFlash(false), 950);
+
+        const bonusPower = stance === 'gamble' ? Math.round(nextRealm.powerBase * 0.25) : 0;
+        const bonusStones = stance === 'gamble' ? nextRealm.spiritStoneGain * 2 : nextRealm.spiritStoneGain;
+
+        setState((prev) => {
+          const selfPrev = prev.cultivators.find((c) => c.isSelf);
+          const lifespanDelta = Math.max(20, nextRealm.lifespanGrant - s.realm.lifespanGrant);
+          const newSelfPower = Math.max(
+            nextRealm.powerBase + bonusPower,
+            (selfPrev?.cultivationPower || 100) + Math.round(nextRealm.powerBase * 0.35) + bonusPower
+          );
+          return {
+            ...prev,
+            qi: Math.max(0, prev.qi - s.realm.qiRequired),
+            spiritStones: Math.max(0, prev.spiritStones - guardCost) + bonusStones,
+            breakthroughPillBuff: 0,
+            highestRealmIndex: Math.max(prev.highestRealmIndex, nextRealm.index),
+            cultivators: prev.cultivators.map((c) =>
+              c.isSelf
+                ? {
+                    ...c,
+                    realmIndex: nextRealm.index,
+                    cultivationPower: newSelfPower,
+                    maxLifespan: Math.max(c.maxLifespan + lifespanDelta, nextRealm.lifespanGrant)
+                  }
+                : c
+            ),
+            chronicle: appendChronicle(
+              prev,
+              `Breakthrough (${stance})! Ascended to ${nextRealm.name} (+${bonusStones} Stones${
+                bonusPower > 0 ? `, +${bonusPower.toLocaleString()} Bonus Power` : ''
+              }).`,
+              'breakthrough'
+            )
+          };
+        });
+
+        pushToast(`Breakthrough Success! ${nextRealm.name}`, stance === 'gamble' ? 'mythic' : 'gold');
         return {
+          won: true,
+          stance,
+          fromRealmName: s.realm.name,
+          toRealmName: nextRealm.name,
+          oddsPct,
+          bonusPower,
+          bonusStones
+        };
+      }
+
+      const retention = stance === 'guarded' ? 0.75 : stance === 'gamble' ? 0.45 : 0.6;
+      const insightGain = stance === 'gamble' ? 0.1 : 0.06;
+      const retainedQi = Math.floor(s.realm.qiRequired * retention);
+
+      setState((prev) => ({
+        ...prev,
+        qi: Math.max(0, prev.qi - s.realm.qiRequired + retainedQi),
+        spiritStones: Math.max(0, prev.spiritStones - guardCost),
+        breakthroughPillBuff: Math.min(0.45, prev.breakthroughPillBuff + insightGain),
+        chronicle: appendChronicle(
+          prev,
+          `Breakthrough tribulation resisted at ${s.realm.name} (${stance}). Retained ${Math.round(
+            retention * 100
+          )}% Qi and gained +${Math.round(insightGain * 100)}% insight.`,
+          'normal'
+        )
+      }));
+      pushToast(`Tribulation setback! +${Math.round(insightGain * 100)}% permanent insight.`, 'crimson');
+      return {
+        won: false,
+        stance,
+        fromRealmName: s.realm.name,
+        toRealmName: nextRealm.name,
+        oddsPct,
+        insightGained: Math.round(insightGain * 100),
+        retainedPct: Math.round(retention * 100)
+      };
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const unlockOrEquipMethod = useCallback(
+    (methodId: string) => {
+      const method = METHOD_MAP[methodId];
+      if (!method) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+
+      if (curr.unlockedMethodIds.includes(methodId)) {
+        setState((prev) => ({
           ...prev,
-          qi: Math.max(0, prev.qi - s.realm.qiRequired),
-          spiritStones: prev.spiritStones + nextRealm.spiritStoneGain,
-          breakthroughPillBuff: 0,
-          highestRealmIndex: Math.max(prev.highestRealmIndex, nextRealm.index),
-          cultivators: prev.cultivators.map((c) =>
-            c.isSelf
-              ? {
-                  ...c,
-                  realmIndex: nextRealm.index,
-                  cultivationPower: newSelfPower,
-                  maxLifespan: Math.max(c.maxLifespan + lifespanDelta, nextRealm.lifespanGrant)
-                }
-              : c
-          ),
+          activeMethodId: methodId,
+          chronicle: appendChronicle(prev, `Switched cultivation manual to ${method.name}.`, 'normal')
+        }));
+        pushToast(`Equipped ${method.name}`, 'jade');
+        return;
+      }
+
+      if (s.self.realmIndex < method.minRealmIndex) {
+        pushToast(`Requires ${getRealmByIndex(method.minRealmIndex).shortTag} realm.`, 'crimson');
+        return;
+      }
+
+      if (curr.spiritStones < method.unlockCost) {
+        pushToast(`Need ${method.unlockCost.toLocaleString()} Spirit Stones.`, 'crimson');
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - method.unlockCost,
+        unlockedMethodIds: [...prev.unlockedMethodIds, methodId],
+        methodLevels: { ...prev.methodLevels, [methodId]: 1 },
+        activeMethodId: methodId,
+        chronicle: appendChronicle(prev, `Comprehended ${method.name} (${method.cnTitle})!`, 'breakthrough')
+      }));
+      pushToast(`Learned & equipped ${method.name}!`, 'gold');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const upgradeMethod = useCallback(
+    (methodId: string) => {
+      const method = METHOD_MAP[methodId];
+      if (!method) return;
+      const curr = stateRef.current;
+      if (!curr.unlockedMethodIds.includes(methodId)) return;
+      const level = curr.methodLevels[methodId] || 1;
+      if (level >= method.maxLevel) {
+        pushToast(`${method.name} already at max mastery!`, 'gold');
+        return;
+      }
+      const cost = getMethodUpgradeCost(method, level);
+      if (curr.spiritStones < cost) {
+        pushToast(`Need ${cost.toLocaleString()} Spirit Stones to advance mastery.`, 'crimson');
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - cost,
+        methodLevels: { ...prev.methodLevels, [methodId]: level + 1 },
+        chronicle: appendChronicle(prev, `Refined ${method.name} to Lv.${level + 1}.`, 'normal')
+      }));
+      pushToast(`${method.name} reached Lv.${level + 1}!`, 'jade');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const recruitDisciple = useCallback(
+    (masterId: 'self' | string, tier: 1 | 2) => {
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+
+      if (tier === 1) {
+        const currentDirect = curr.disciples.filter((d) => d.tier === 1).length;
+        if (currentDirect >= s.discipleCap) {
+          pushToast('Disciple cap reached — advance Realm or Sect Rank!', 'crimson');
+          return;
+        }
+        const cost = getDiscipleRecruitCost(currentDirect, 1);
+        if (curr.spiritStones < cost) {
+          pushToast(`Need ${cost.toLocaleString()} Spirit Stones to recruit a disciple.`, 'crimson');
+          return;
+        }
+        const novice = generateDiscipleCandidate('self', 1, s.self.realmIndex, curr.sectYear);
+        setState((prev) => ({
+          ...prev,
+          spiritStones: prev.spiritStones - cost,
+          disciples: [...prev.disciples, novice],
           chronicle: appendChronicle(
             prev,
-            `Breakthrough! Ascended to ${nextRealm.name} (+${nextRealm.spiritStoneGain} Spirit Stones).`,
-            'breakthrough'
+            `Accepted ${novice.name} as a direct disciple (↑ feeding Power upward).`,
+            'sect'
           )
+        }));
+        pushToast(`${novice.name} knelt and joined your peak!`, 'gold');
+        return;
+      }
+
+      // Tier 2 Grand-Disciple under a Senior Disciple
+      const master = curr.disciples.find((d) => d.id === masterId && d.tier === 1);
+      if (!master) return;
+      if (master.realmIndex < 3) {
+        pushToast(`${master.name} must reach Qi Refining I to take apprentices.`, 'crimson');
+        return;
+      }
+      const existingChildren = curr.disciples.filter((d) => d.tier === 2 && d.masterId === masterId).length;
+      if (existingChildren >= s.grandDiscipleCapPerElder) {
+        pushToast(`${master.name} already mentors ${s.grandDiscipleCapPerElder} grand-disciples.`, 'crimson');
+        return;
+      }
+      const totalT2 = curr.disciples.filter((d) => d.tier === 2).length;
+      const cost = getDiscipleRecruitCost(totalT2, 2);
+      if (curr.spiritStones < cost) {
+        pushToast(`Need ${cost.toLocaleString()} Spirit Stones to recruit a grand-disciple.`, 'crimson');
+        return;
+      }
+      const acolyte = generateDiscipleCandidate(masterId, 2, master.realmIndex, curr.sectYear);
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - cost,
+        disciples: [...prev.disciples, acolyte],
+        chronicle: appendChronicle(
+          prev,
+          `${master.name} accepted grand-disciple ${acolyte.name}!`,
+          'sect'
+        )
+      }));
+      pushToast(`${acolyte.name} joined under ${master.name}!`, 'jade');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const setDiscipleAssignment = useCallback(
+    (discipleId: string, assignment: DiscipleAssignment, territoryId?: string) => {
+      setState((prev) => {
+        const firstOpenTerr =
+          prev.territories.find((t) => !t.conquered)?.id || prev.territories[0]?.id;
+        return {
+          ...prev,
+          disciples: prev.disciples.map((d) => {
+            if (d.id !== discipleId) return d;
+            if (assignment === 'raid') {
+              return {
+                ...d,
+                assignment,
+                assignedTerritoryId: territoryId || d.assignedTerritoryId || firstOpenTerr
+              };
+            }
+            return { ...d, assignment, assignedTerritoryId: undefined };
+          })
         };
       });
+    },
+    []
+  );
 
-      pushToast(`Breakthrough Success! ${nextRealm.name}`, 'gold');
-      return { won: true, newRealmName: nextRealm.name };
-    }
+  const promoteDisciple = useCallback(
+    (discipleId: string) => {
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      const disc = curr.disciples.find((d) => d.id === discipleId);
+      if (!disc) return;
+      const req = getDiscipleQiRequired(disc.realmIndex);
+      if (disc.qi < req) {
+        pushToast(`${disc.name} needs more Qi to break through.`, 'crimson');
+        return;
+      }
+      if (disc.realmIndex >= s.self.realmIndex) {
+        pushToast(`A disciple cannot surpass Master's realm (${s.realm.shortTag}).`, 'gold');
+        return;
+      }
+      const nextRealmIdx = Math.min(REALMS.length - 1, disc.realmIndex + 1);
+      setState((prev) => ({
+        ...prev,
+        disciples: prev.disciples.map((d) =>
+          d.id === discipleId
+            ? {
+                ...d,
+                qi: Math.max(0, d.qi - req),
+                realmIndex: nextRealmIdx,
+                power: getDisciplePersonalPower(nextRealmIdx, d.potential, Math.max(0, d.qi - req))
+              }
+            : d
+        ),
+        chronicle: appendChronicle(
+          prev,
+          `Disciple ${disc.name} advanced to ${getRealmByIndex(nextRealmIdx).shortTag}!`,
+          'breakthrough'
+        )
+      }));
+      pushToast(`${disc.name} broke through to ${getRealmByIndex(nextRealmIdx).shortTag}!`, 'gold');
+    },
+    [appendChronicle, pushToast]
+  );
 
-    const retainedQi = Math.floor(s.realm.qiRequired * 0.58);
-    setState((prev) => ({
-      ...prev,
-      qi: Math.max(0, prev.qi - s.realm.qiRequired + retainedQi),
-      breakthroughPillBuff: Math.min(0.45, prev.breakthroughPillBuff + 0.06),
-      chronicle: appendChronicle(
-        prev,
-        `Breakthrough setback at ${s.realm.name}. Retained 58% Qi and gained +6% insight.`,
-        'normal'
-      )
-    }));
-    pushToast('Bottleneck resisted! +6% permanent insight for next attempt.', 'crimson');
-    return { won: false };
-  }, [appendChronicle, pushToast]);
+  const dismissDisciple = useCallback(
+    (discipleId: string) => {
+      setState((prev) => ({
+        ...prev,
+        disciples: prev.disciples.filter((d) => d.id !== discipleId && d.masterId !== discipleId)
+      }));
+      pushToast('Disciple departed the mountain peak.', 'jade');
+    },
+    [pushToast]
+  );
+
+  const setPreference = useCallback(
+    (key: 'autoAdvanceDisciples' | 'showFloatingText', value: boolean) => {
+      setState((prev) => ({ ...prev, [key]: value }));
+    },
+    []
+  );
 
   const buyPill = useCallback(
     (pill: AlchemyPill) => {
@@ -515,15 +1007,15 @@ export function useGameState(userId: string | number) {
       const selfAdv = doesElementOvercome(selfElement, trial.element);
       const foeAdv = doesElementOvercome(trial.element, selfElement);
 
-      let selfPower = s.combatPower * (selfAdv ? 1.2 : 1.0);
-      let foePower = trial.power * (foeAdv ? 1.18 : 1.0);
+      const selfPower = s.combatPower * (selfAdv ? 1.2 : 1.0);
+      const foePower = trial.power * (foeAdv ? 1.18 : 1.0);
 
       let selfHp = 100;
       let foeHp = 100;
       const logs: CombatLogEntry[] = [
         {
           round: 0,
-          text: `${s.self.name} (${ELEMENTS[selfElement].label}) faces ${trial.name} (${ELEMENTS[trial.element].label}).`,
+          text: `${s.self.name} (${ELEMENTS[selfElement].label}, ${s.combatPower.toLocaleString()} Pwr) faces ${trial.name} (${ELEMENTS[trial.element].label}, ${trial.power.toLocaleString()} Pwr).`,
           tone: 'system'
         }
       ];
@@ -551,7 +1043,7 @@ export function useGameState(userId: string | number) {
         foeHp = Math.max(0, foeHp - selfDmg);
         logs.push({
           round,
-          text: `Round ${round}: Your ${ELEMENTS[selfElement].label} art strikes for ${selfDmg}% spirit damage (${foeHp}% left).`,
+          text: `Round ${round}: Your ${s.activeMethod.name} strikes for ${selfDmg}% spirit damage (${foeHp}% left).`,
           tone: 'self'
         });
         if (foeHp <= 0) break;
@@ -580,11 +1072,7 @@ export function useGameState(userId: string | number) {
           promotedTo ? ` • Promoted to ${SECT_RANKS[promotedTo].name}!` : ''
         }`;
 
-        logs.push({
-          round: 7,
-          text: `Victory! ${rewardText}`,
-          tone: 'victory'
-        });
+        logs.push({ round: 7, text: `Victory! ${rewardText}`, tone: 'victory' });
 
         setState((prev) => ({
           ...prev,
@@ -621,7 +1109,7 @@ export function useGameState(userId: string | number) {
         rewardText = `Retreated safely • +${consolationQi} Qi from battle insight`;
         logs.push({
           round: 7,
-          text: `Defeated. ${rewardText}. Cultivate or break through and return stronger!`,
+          text: `Defeated. ${rewardText}. Cultivate or empower disciples and return stronger!`,
           tone: 'defeat'
         });
         setState((prev) => ({
@@ -688,7 +1176,7 @@ export function useGameState(userId: string | number) {
 
         nextCultivators = prev.cultivators.map((c) => {
           if (!c.isSelf) return c;
-          let updated = { ...c };
+          const updated = { ...c };
           if (outcome.lifespanDelta) {
             updated.maxLifespan = Math.max(c.age + 1, c.maxLifespan + outcome.lifespanDelta);
           }
@@ -823,7 +1311,7 @@ export function useGameState(userId: string | number) {
 
         const note = mutatedTo
           ? `Gen ${nextGen} born! ${archivedSelf.name} & ${companion.name} passed down mutated ${mutatedTo}! (+${rebirthBonusGain}% Ancestral Qi)`
-          : `Gen ${nextGen} founded with ${companion.name}! (+${rebirthBonusGain}% permanent Ancestral Qi)`;
+          : `Gen ${nextGen} founded with ${companion.name}! (+${rebirthBonusGain}% permanent Ancestral Qi; disciples & methods preserved)`;
 
         return {
           ...prev,
@@ -867,7 +1355,7 @@ export function useGameState(userId: string | number) {
           pushToast('Invalid TaoRPG save file.', 'crimson');
           return false;
         }
-        setState({ ...parsed, lastSavedAt: Date.now() });
+        setState({ ...migrateGameState(parsed), lastSavedAt: Date.now() });
         setLastTrialResult(null);
         pushToast('Lineage scroll imported successfully!', 'jade');
         return true;
@@ -897,6 +1385,13 @@ export function useGameState(userId: string | number) {
     availableTrials: SECT_TRIALS,
     meditate,
     attemptBreakthrough,
+    unlockOrEquipMethod,
+    upgradeMethod,
+    recruitDisciple,
+    setDiscipleAssignment,
+    promoteDisciple,
+    dismissDisciple,
+    setPreference,
     buyPill,
     challengeSectTrial,
     resolveEvent,

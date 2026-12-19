@@ -1,14 +1,17 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Users } from 'lucide-react';
-import { Cultivator, DerivedCultivationStats, ResonanceBonus } from '../types/game';
-import { ELEMENTS } from '../data/realms';
+import { ArrowUpRight, Sparkles, Users } from 'lucide-react';
+import { Cultivator, DerivedCultivationStats, Disciple, ResonanceBonus } from '../types/game';
+import { ELEMENTS, getRealmByIndex } from '../data/realms';
 import { CultivatorNode } from './CultivatorNode';
+import { CultivatorPortrait } from './CultivatorPortrait';
 
 interface LineageTreeProps {
   cultivators: Cultivator[];
+  disciples: Disciple[];
   stats: DerivedCultivationStats;
   onSelectCultivator: (cultivator: Cultivator) => void;
   onOpenNextGeneration: () => void;
+  onOpenDisciplesTab: () => void;
 }
 
 interface TreeEdge {
@@ -25,14 +28,22 @@ interface TreeEdge {
 
 export function LineageTree({
   cultivators,
+  disciples,
   stats,
   onSelectCultivator,
-  onOpenNextGeneration
+  onOpenNextGeneration,
+  onOpenDisciplesTab
 }: LineageTreeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const nodeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const discRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [svgSize, setSvgSize] = useState({ width: 420, height: 600 });
   const [edges, setEdges] = useState<TreeEdge[]>([]);
+
+  const directDisciples = useMemo(
+    () => disciples.filter((d) => d.tier === 1),
+    [disciples]
+  );
 
   const generations = useMemo(() => {
     const map = new Map<number, Cultivator[]>();
@@ -151,8 +162,34 @@ export function LineageTree({
       }
     }
 
+    // Disciple -> Self UPWARD Qi & Power Tribute Curves (animated particles travel UPWARD into Master!)
+    const selfCult = cultivators.find((c) => c.isSelf);
+    const selfBox = selfCult ? getBox(selfCult.id) : null;
+    if (selfBox && directDisciples.length > 0) {
+      for (const disc of directDisciples) {
+        const el = discRefs.current[disc.id];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const startX = r.left - rootRect.left + rootEl.scrollLeft + r.width / 2;
+        const startY = r.top - rootRect.top + rootEl.scrollTop;
+        const endX = selfBox.cx;
+        const endY = selfBox.bottom;
+        const dy = Math.max(24, (startY - endY) * 0.55);
+        const path = `M ${startX} ${startY} C ${startX} ${startY - dy}, ${endX} ${endY + dy}, ${endX} ${endY}`;
+        nextEdges.push({
+          id: `tribute_${disc.id}`,
+          path,
+          color: '#b8862d',
+          glow: 'rgba(184, 134, 45, 0.55)',
+          midX: (startX + endX) / 2,
+          midY: (startY + endY) / 2,
+          durationSec: disc.assignment === 'tribute' ? 1.9 : 3.0
+        });
+      }
+    }
+
     setEdges(nextEdges);
-  }, [cultivators, resonanceByPair]);
+  }, [cultivators, directDisciples, resonanceByPair]);
 
   useLayoutEffect(() => {
     const raf = window.requestAnimationFrame(recomputeEdges);
@@ -173,7 +210,14 @@ export function LineageTree({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink-900">
             <Sparkles className="h-3.5 w-3.5 text-imperial-500" />
-            <span>Ancestral Qi Flow: ×{stats.ancestralMultiplier.toFixed(2)}</span>
+            <span>
+              ↓ Ancestors: ×{stats.ancestralMultiplier.toFixed(2)}
+              {stats.discipleTributePower > 0 && (
+                <span className="ml-1.5 text-imperial-600">
+                  • ↑ +{stats.discipleTributePower.toLocaleString()} Pwr
+                </span>
+              )}
+            </span>
           </div>
           <p className="text-[9.5px] text-ink-500 truncate">
             {stats.activeResonances.length} Wu Xing link{stats.activeResonances.length === 1 ? '' : 's'} active • Tap any cultivator to inspect
@@ -308,6 +352,7 @@ export function LineageTree({
                       }}
                       cultivator={cultivator}
                       compact={compact}
+                      displayPower={cultivator.isSelf ? stats.combatPower : undefined}
                       onSelect={onSelectCultivator}
                     />
                   ))}
@@ -315,6 +360,50 @@ export function LineageTree({
               </div>
             );
           })}
+
+          {/* Direct Disciples Tier BELOW Self feeding Power & Qi UPWARDS */}
+          {directDisciples.length > 0 && (
+            <div className="flex flex-col items-center gap-2.5 pt-2">
+              <div className="inline-flex items-center gap-1 rounded-full border border-imperial-500/45 bg-imperial-100/85 px-3 py-0.5 text-[9.5px] font-bold uppercase tracking-widest text-imperial-600 shadow-sm">
+                <ArrowUpRight className="h-3 w-3" />
+                <span>
+                  Disciples Feeding Upward (+{stats.discipleTributePower.toLocaleString()} Pwr)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 max-w-[390px]">
+                {directDisciples.map((disc) => {
+                  const dRealm = getRealmByIndex(disc.realmIndex);
+                  const upPwr = stats.discipleTributePowerById[disc.id] || 0;
+                  return (
+                    <button
+                      key={disc.id}
+                      ref={(el) => {
+                        discRefs.current[disc.id] = el;
+                      }}
+                      type="button"
+                      onClick={onOpenDisciplesTab}
+                      className="flex flex-col items-center gap-1 rounded-xl border border-imperial-500/45 bg-parchment-50/95 p-2 shadow-node hover:-translate-y-0.5 transition-all w-[112px]"
+                    >
+                      <CultivatorPortrait
+                        avatar={disc.avatar}
+                        realmIndex={disc.realmIndex}
+                        physiqueIds={disc.physiqueIds}
+                        size={38}
+                        uid={`tree_disc_${disc.id}`}
+                      />
+                      <span className="font-serif text-[10.5px] font-bold text-ink-900 truncate max-w-full">
+                        {disc.name}
+                      </span>
+                      <span className="text-[8.5px] font-semibold text-ink-500">{dRealm.shortTag}</span>
+                      <span className="rounded-full bg-imperial-100 px-1.5 py-px text-[8px] font-bold text-imperial-600">
+                        ↑ +{upPwr.toLocaleString()} Pwr
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Active Wu Xing Resonance Chips */}

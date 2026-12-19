@@ -1,14 +1,23 @@
 import { useState, MouseEvent } from 'react';
-import { Flame, FlaskConical, Sparkles, Users, Zap } from 'lucide-react';
+import { BookMarked, Flame, FlaskConical, Lock, Sparkles, Swords, Users, Zap } from 'lucide-react';
 import { AlchemyPill, DerivedCultivationStats, FloatingText, GameState } from '../types/game';
 import { ALCHEMY_PILLS } from '../data/events';
+import {
+  CULTIVATION_METHODS,
+  METHOD_RARITY_STYLES,
+  evaluateMethodStats,
+  getMethodUpgradeCost
+} from '../data/methods';
+import { ELEMENTS, getRealmByIndex } from '../data/realms';
 import { CultivatorPortrait } from './CultivatorPortrait';
 
 interface CultivatePanelProps {
   state: GameState;
   stats: DerivedCultivationStats;
   onMeditate: () => number;
-  onBreakthrough: () => { won: boolean; newRealmName?: string };
+  onOpenBreakthrough: () => void;
+  onUnlockOrEquipMethod: (methodId: string) => void;
+  onUpgradeMethod: (methodId: string) => void;
   onBuyPill: (pill: AlchemyPill) => void;
   onOpenNextGeneration: () => void;
 }
@@ -17,17 +26,20 @@ export function CultivatePanel({
   state,
   stats,
   onMeditate,
-  onBreakthrough,
+  onOpenBreakthrough,
+  onUnlockOrEquipMethod,
+  onUpgradeMethod,
   onBuyPill,
   onOpenNextGeneration
 }: CultivatePanelProps) {
   const [floats, setFloats] = useState<FloatingText[]>([]);
 
   const qiPct = Math.min(100, (state.qi / Math.max(1, stats.realm.qiRequired)) * 100);
+  const pb = stats.powerBreakdown;
 
   const handleMeditateClick = (e: MouseEvent<HTMLButtonElement>) => {
     const gain = onMeditate();
-    if (gain <= 0) return;
+    if (gain <= 0 || !state.showFloatingText) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = Math.max(20, Math.min(80, ((e.clientX - rect.left) / rect.width) * 100));
@@ -52,10 +64,12 @@ export function CultivatePanel({
           <span>Dantian Meditation Altar</span>
         </div>
         <h2 className="font-serif text-lg font-bold text-ink-900">{stats.self.name}</h2>
-        <p className="text-[11px] font-medium text-ink-500">{stats.realm.name}</p>
+        <p className="text-[11px] font-medium text-ink-500">
+          {stats.realm.name} • <span className="font-bold text-cinnabar-600">{pb.tierTitle}</span>
+        </p>
 
         {/* Active clickable meditation circle */}
-        <div className="relative mx-auto my-3 flex h-[142px] w-[142px] items-center justify-center">
+        <div className="relative mx-auto my-3 flex h-[138px] w-[138px] items-center justify-center">
           <button
             type="button"
             onClick={handleMeditateClick}
@@ -67,7 +81,7 @@ export function CultivatePanel({
               avatar={stats.self.avatar}
               realmIndex={stats.self.realmIndex}
               physiqueIds={stats.self.physiqueIds}
-              size={96}
+              size={94}
               uid="cultivate_altar"
             />
             {floats.map((f) => (
@@ -97,7 +111,7 @@ export function CultivatePanel({
           <span>Meditate / Gather Qi (+{stats.qiPerClick})</span>
         </button>
 
-        {/* Qi Progress Bar & Breakthrough */}
+        {/* Qi Progress Bar & Breakthrough Ritual */}
         <div className="mt-3 text-left">
           <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
             <span className="text-ink-700">
@@ -122,22 +136,23 @@ export function CultivatePanel({
         {stats.nextRealm ? (
           <button
             type="button"
-            onClick={onBreakthrough}
-            disabled={!stats.canBreakthrough}
+            onClick={onOpenBreakthrough}
             className={`mt-2.5 w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all ${
               stats.canBreakthrough
                 ? 'bg-gradient-to-r from-imperial-500 to-cinnabar-500 text-parchment-50 shadow-glow-gold hover:brightness-105 active:scale-[0.98]'
-                : 'border border-ink-700/20 bg-parchment-200 text-ink-500 cursor-not-allowed'
+                : 'border border-ink-700/20 bg-parchment-200 text-ink-700 hover:bg-parchment-300'
             }`}
           >
             <Flame className="h-4 w-4" />
             <span>
-              Breakthrough to {stats.nextRealm.shortTag} ({Math.round(stats.breakthroughChance * 100)}%)
+              {stats.canBreakthrough
+                ? `Breakthrough Ritual → ${stats.nextRealm.shortTag} (${Math.round(stats.breakthroughChance * 100)}%)`
+                : `View Breakthrough Odds (${Math.round(stats.breakthroughChance * 100)}%)`}
             </span>
           </button>
         ) : (
           <div className="mt-2.5 rounded-xl border border-imperial-400 bg-imperial-100 py-2 text-xs font-bold text-imperial-600 rare-glow-gold">
-            Immortal Ascension Achieved!
+            Celestial Sovereignty Achieved!
           </div>
         )}
 
@@ -146,6 +161,172 @@ export function CultivatePanel({
             Active pill &amp; insight buff: +{Math.round(state.breakthroughPillBuff * 100)}% Breakthrough odds
           </p>
         )}
+      </section>
+
+      {/* Combat Power Breakdown */}
+      <section className="parchment-panel rounded-2xl p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Swords className="h-4 w-4 text-cinnabar-500" />
+            <h3 className="font-serif text-sm font-bold text-ink-900">Combat Power Breakdown</h3>
+          </div>
+          <span className="font-serif text-base font-black text-cinnabar-600">
+            {pb.totalPower.toLocaleString()}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Realm Base</span>
+            <span className="font-bold text-ink-900">{pb.realmBase.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Cultivation</span>
+            <span className="font-bold text-ink-900">+{pb.cultivationBonus.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-imperial-100/70 border border-imperial-500/30 px-2 py-1">
+            <span className="text-imperial-600 font-semibold">↑ Disciples Fed</span>
+            <span className="font-bold text-imperial-600">
+              +{pb.discipleTributePower.toLocaleString()}
+            </span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Active Method</span>
+            <span className="font-bold text-jade-700">+{pb.methodBonusPct}%</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">Physiques</span>
+            <span className="font-bold text-mythic-600">+{pb.physiqueBonusPct}%</span>
+          </div>
+          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
+            <span className="text-ink-600">RTS Peaks</span>
+            <span className="font-bold text-cinnabar-600">+{pb.territoryBonusPct}%</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Cultivation Methods Pavilion */}
+      <section className="parchment-panel rounded-2xl p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <BookMarked className="h-4 w-4 text-jade-600" />
+            <h3 className="font-serif text-sm font-bold text-ink-900">Cultivation Methods</h3>
+          </div>
+          <span className="text-[9.5px] font-bold text-jade-700">
+            {stats.activeMethod.name} Lv.{stats.activeMethodLevel}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {CULTIVATION_METHODS.map((method) => {
+            const unlocked = state.unlockedMethodIds.includes(method.id);
+            const active = state.activeMethodId === method.id;
+            const lv = state.methodLevels[method.id] || 1;
+            const evalStats = evaluateMethodStats(method, lv, stats.self.roots);
+            const rarity = METHOD_RARITY_STYLES[method.rarity];
+            const upgradeCost = getMethodUpgradeCost(method, lv);
+            const canUnlock =
+              stats.self.realmIndex >= method.minRealmIndex && state.spiritStones >= method.unlockCost;
+            const canUpgrade = unlocked && lv < method.maxLevel && state.spiritStones >= upgradeCost;
+
+            return (
+              <div
+                key={method.id}
+                className={`rounded-xl border-2 p-2.5 transition-all ${
+                  active
+                    ? 'border-jade-500 bg-jade-100/40'
+                    : unlocked
+                      ? `${rarity.borderClass} bg-parchment-50/95`
+                      : 'border-ink-700/15 bg-parchment-200/55 opacity-85'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-serif text-[12.5px] font-bold text-ink-900">
+                        {method.name}
+                      </span>
+                      <span className={`rounded-full border px-1.5 py-px text-[8.5px] font-bold ${rarity.pillClass}`}>
+                        {rarity.label}
+                      </span>
+                      {method.element && (
+                        <span
+                          className="text-[9.5px] font-bold"
+                          style={{ color: ELEMENTS[method.element].strokeHex }}
+                          title={evalStats.affinityActive ? '+20% Root Affinity Active!' : undefined}
+                        >
+                          {ELEMENTS[method.element].cn}
+                          {evalStats.affinityActive ? '★' : ''}
+                        </span>
+                      )}
+                      {unlocked && (
+                        <span className="text-[9.5px] font-bold text-ink-600">Lv.{lv}/{method.maxLevel}</span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[9.5px] text-ink-600 leading-snug">{method.description}</p>
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[9px] font-bold">
+                      <span className="text-jade-700">+{evalStats.qiBonusPct}% Qi</span>
+                      <span className="text-cinnabar-600">+{evalStats.powerBonusPct}% Pwr</span>
+                      <span className="text-imperial-600">+{evalStats.discipleTributeBonusPct}% Disciple↑</span>
+                      <span className="text-mythic-600">+{Math.round(evalStats.breakthroughBonus * 100)}% BT</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-ink-700/10 pt-2">
+                  {!unlocked ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-ink-500">
+                        <Lock className="h-3 w-3" />
+                        Requires {getRealmByIndex(method.minRealmIndex).shortTag}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canUnlock}
+                        onClick={() => onUnlockOrEquipMethod(method.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                          canUnlock
+                            ? 'bg-imperial-500 text-parchment-50 hover:bg-imperial-600'
+                            : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
+                        }`}
+                      >
+                        Learn ({method.unlockCost} 靈)
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onUnlockOrEquipMethod(method.id)}
+                        disabled={active}
+                        className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                          active
+                            ? 'bg-jade-600 text-parchment-50'
+                            : 'border border-jade-500/45 bg-parchment-50 text-jade-700 hover:bg-jade-100'
+                        }`}
+                      >
+                        {active ? 'Equipped' : 'Equip'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canUpgrade}
+                        onClick={() => onUpgradeMethod(method.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                          lv >= method.maxLevel
+                            ? 'bg-parchment-200 text-ink-400 cursor-not-allowed'
+                            : canUpgrade
+                              ? 'bg-ink-900 text-parchment-100 hover:bg-ink-700'
+                              : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {lv >= method.maxLevel ? 'Maxed' : `Advance (${upgradeCost} 靈)`}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Next Generation Card */}
@@ -166,7 +347,7 @@ export function CultivatePanel({
               {stats.lifespanExhausted
                 ? 'Your lifespan has ended! Choose a Dao Companion to continue your lineage.'
                 : stats.canFoundNextGeneration
-                  ? 'Milestone reached! Enshrine yourself and birth an heir with inherited traits.'
+                  ? 'Milestone reached! Disciples, territories, and methods stay loyal to your heir.'
                   : 'Unlocks at Foundation Establishment - Early or near lifespan limit.'}
             </p>
           </div>
@@ -196,24 +377,24 @@ export function CultivatePanel({
             <span className="font-bold text-jade-600">+{stats.rootBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Physiques</span>
-            <span className="font-bold text-mythic-600">+{stats.physiqueBonusPct}%</span>
+            <span className="text-ink-600">Active Method</span>
+            <span className="font-bold text-jade-600">+{stats.methodQiBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Sect Rank</span>
-            <span className="font-bold text-ink-900">+{stats.sectBonusPct}%</span>
+            <span className="text-ink-600">Physiques</span>
+            <span className="font-bold text-mythic-600">+{stats.physiqueBonusPct}%</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
             <span className="text-ink-600">Ancestors</span>
             <span className="font-bold text-imperial-600">+{stats.ancestralPowerBonusPct}%</span>
           </div>
-          <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Wu Xing Links</span>
-            <span className="font-bold text-jade-600">+{stats.resonanceBonusPct}%</span>
+          <div className="flex justify-between rounded-lg bg-imperial-100/70 px-2 py-1">
+            <span className="text-imperial-600 font-semibold">↑ Disciple Qi</span>
+            <span className="font-bold text-imperial-600">+{stats.discipleTributeQiPerSec.toFixed(1)}/s</span>
           </div>
           <div className="flex justify-between rounded-lg bg-parchment-200/70 px-2 py-1">
-            <span className="text-ink-600">Rebirth Legacy</span>
-            <span className="font-bold text-cinnabar-600">+{stats.rebirthBonusPct}%</span>
+            <span className="text-ink-600">RTS Peaks</span>
+            <span className="font-bold text-cinnabar-600">+{stats.territoryQiBonusPct}%</span>
           </div>
         </div>
       </section>

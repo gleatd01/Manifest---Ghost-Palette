@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { ScrollText, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, ScrollText, Sparkles, Swords } from 'lucide-react';
 import { Cultivator, ManifestUser, NavTab } from './types/game';
 import { ELEMENTS } from './data/realms';
+import { getDiscipleQiRequired, getDiscipleRecruitCost } from './data/disciples';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import { useGameState } from './hooks/useGameState';
 import { TopHud } from './components/TopHud';
@@ -9,20 +10,130 @@ import { BottomNav } from './components/BottomNav';
 import { LineageTree } from './components/LineageTree';
 import { AncestorDrawer } from './components/AncestorDrawer';
 import { CultivatePanel } from './components/CultivatePanel';
+import { DisciplesPanel } from './components/DisciplesPanel';
 import { SectPanel } from './components/SectPanel';
 import { CodexPanel } from './components/CodexPanel';
 import { GenerationModal } from './components/GenerationModal';
+import { BreakthroughModal } from './components/BreakthroughModal';
+import { SettingsModal } from './components/SettingsModal';
 import { EventModal } from './components/EventModal';
 import { ToastContainer } from './components/ToastContainer';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 function TaoGameShell({ user }: { user: ManifestUser }) {
   const game = useGameState(user.id);
   const [activeTab, setActiveTab] = useState<NavTab>('lineage');
   const [selectedCultivator, setSelectedCultivator] = useState<Cultivator | null>(null);
   const [genModalOpen, setGenModalOpen] = useState(false);
+  const [btModalOpen, setBtModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // PWA Service Worker & Install Prompt state
+  const [swReg, setSwReg] = useState<ServiceWorkerRegistration | null>(null);
+  const [swCachedReady, setSwCachedReady] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  );
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => {
+          setSwReg(reg);
+          setSwCachedReady(Boolean(navigator.serviceWorker.controller || reg.active));
+          if (reg.installing) {
+            reg.installing.addEventListener('statechange', () => {
+              if (reg.installing?.state === 'activated') setSwCachedReady(true);
+            });
+          }
+          reg.addEventListener('updatefound', () => {
+            const next = reg.installing;
+            if (!next) return;
+            next.addEventListener('statechange', () => {
+              if (next.state === 'activated') setSwCachedReady(true);
+            });
+          });
+        })
+        .catch(() => {
+          // Dev server or unsupported browser — ignore gracefully
+        });
+    }
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    };
+  }, []);
+
+  const handleInstallNative = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      game.pushToast('TaoRPG installed on your device!', 'gold');
+    }
+    setInstallPrompt(null);
+  };
+
+  const handleCheckUpdate = async () => {
+    if (!isOnline) {
+      game.pushToast('Offline — connect to Wi-Fi to update.', 'crimson');
+      return;
+    }
+    if (!swReg) {
+      game.pushToast('Offline cache will initialize on live build.', 'gold');
+      return;
+    }
+    try {
+      const prevActive = swReg.active;
+      await swReg.update();
+      const pending = swReg.waiting || swReg.installing;
+      if (pending) {
+        if (pending === swReg.waiting) {
+          pending.postMessage({ type: 'SKIP_WAITING' });
+        }
+        game.pushToast('Updating TaoRPG offline cache…', 'jade');
+        pending.addEventListener('statechange', () => {
+          if (pending.state === 'activated' && prevActive !== pending) {
+            window.location.reload();
+          }
+        });
+      } else {
+        game.pushToast('TaoRPG is up to date!', 'jade');
+      }
+    } catch {
+      game.pushToast('Could not check for update right now.', 'crimson');
+    }
+  };
 
   const hasAvailableTrial = game.availableTrials.some(
     (t) => !game.state.clearedTrialIds.includes(t.id) && game.stats.combatPower >= t.power * 0.85
+  );
+
+  const directCount = game.state.disciples.filter((d) => d.tier === 1).length;
+  const canRecruitDirect =
+    directCount < game.stats.discipleCap &&
+    game.state.spiritStones >= getDiscipleRecruitCost(directCount, 1);
+  const hasDiscipleReady = game.state.disciples.some(
+    (d) =>
+      d.qi >= getDiscipleQiRequired(d.realmIndex) && d.realmIndex < game.stats.self.realmIndex
   );
 
   return (
@@ -34,15 +145,22 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           <div className="animate-breakthrough-flash pointer-events-none absolute inset-0 z-50 bg-gradient-to-b from-imperial-400/55 via-jade-400/35 to-transparent" />
         )}
 
-        <TopHud state={game.state} stats={game.stats} user={user} />
+        <TopHud
+          state={game.state}
+          stats={game.stats}
+          user={user}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
 
         <main className="relative flex flex-1 flex-col overflow-hidden">
           {activeTab === 'lineage' && (
             <LineageTree
               cultivators={game.state.cultivators}
+              disciples={game.state.disciples}
               stats={game.stats}
               onSelectCultivator={setSelectedCultivator}
               onOpenNextGeneration={() => setGenModalOpen(true)}
+              onOpenDisciplesTab={() => setActiveTab('disciples')}
             />
           )}
 
@@ -51,9 +169,22 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               state={game.state}
               stats={game.stats}
               onMeditate={game.meditate}
-              onBreakthrough={game.attemptBreakthrough}
+              onOpenBreakthrough={() => setBtModalOpen(true)}
+              onUnlockOrEquipMethod={game.unlockOrEquipMethod}
+              onUpgradeMethod={game.upgradeMethod}
               onBuyPill={game.buyPill}
               onOpenNextGeneration={() => setGenModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'disciples' && (
+            <DisciplesPanel
+              state={game.state}
+              stats={game.stats}
+              onRecruitDisciple={game.recruitDisciple}
+              onSetAssignment={game.setDiscipleAssignment}
+              onPromoteDisciple={game.promoteDisciple}
+              onDismissDisciple={game.dismissDisciple}
             />
           )}
 
@@ -85,6 +216,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           canBreakthrough={game.stats.canBreakthrough}
           canFoundGeneration={game.stats.canFoundNextGeneration}
           hasAvailableTrial={hasAvailableTrial}
+          hasDiscipleAction={canRecruitDirect || hasDiscipleReady}
         />
 
         <AncestorDrawer
@@ -105,6 +237,30 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           onClose={() => setGenModalOpen(false)}
         />
 
+        <BreakthroughModal
+          open={btModalOpen}
+          state={game.state}
+          stats={game.stats}
+          onAttempt={game.attemptBreakthrough}
+          onClose={() => setBtModalOpen(false)}
+        />
+
+        <SettingsModal
+          open={settingsOpen}
+          state={game.state}
+          swCachedReady={swCachedReady}
+          isOnline={isOnline}
+          canInstallNative={Boolean(installPrompt)}
+          onClose={() => setSettingsOpen(false)}
+          onInstallNative={handleInstallNative}
+          onCheckUpdate={handleCheckUpdate}
+          onTogglePreference={game.setPreference}
+          onExportSave={game.exportSave}
+          onImportSave={game.importSave}
+          onResetSave={game.resetSave}
+          onToast={game.pushToast}
+        />
+
         <EventModal
           event={game.activeEvent}
           onChoose={game.resolveEvent}
@@ -114,6 +270,40 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
 
       {/* Responsive Desktop Companion Side Panel */}
       <aside className="hidden lg:flex w-80 flex-col gap-3 h-[calc(100dvh-2rem)]">
+        {/* Live Power & Disciple Pyramid Summary */}
+        <section className="parchment-panel rounded-2xl p-4">
+          <div className="flex items-center justify-between border-b border-ink-700/15 pb-2">
+            <div className="flex items-center gap-2">
+              <Swords className="h-4 w-4 text-cinnabar-500" />
+              <h2 className="font-serif text-base font-bold text-ink-900">Power &amp; Peak</h2>
+            </div>
+            <span className="font-serif text-lg font-black text-cinnabar-600">
+              {game.stats.combatPower.toLocaleString()}
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[10.5px]">
+            <div className="rounded-lg bg-parchment-200/75 px-2.5 py-1.5">
+              <div className="text-[9px] font-semibold text-ink-500">Tier Title</div>
+              <div className="font-bold text-ink-900 truncate">
+                {game.stats.powerBreakdown.tierTitle}
+              </div>
+            </div>
+            <div className="rounded-lg bg-imperial-100/75 px-2.5 py-1.5 border border-imperial-500/30">
+              <div className="flex items-center gap-0.5 text-[9px] font-semibold text-imperial-600">
+                <ArrowUpRight className="h-2.5 w-2.5" />
+                <span>Disciple Tribute</span>
+              </div>
+              <div className="font-bold text-imperial-600 truncate">
+                +{game.stats.discipleTributePower.toLocaleString()}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2 text-[10px] text-ink-600">
+            Manual: <strong className="text-jade-700">{game.stats.activeMethod.name}</strong> Lv.
+            {game.stats.activeMethodLevel}
+          </div>
+        </section>
+
         <section className="parchment-panel rounded-2xl p-4">
           <div className="flex items-center gap-2 border-b border-ink-700/15 pb-2">
             <Sparkles className="h-4 w-4 text-imperial-500" />
@@ -125,7 +315,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               ×{game.stats.ancestralMultiplier.toFixed(2)}
             </span>
           </div>
-          <div className="mt-2 flex flex-col gap-1.5 max-h-40 overflow-y-auto scroll-paper">
+          <div className="mt-2 flex flex-col gap-1.5 max-h-32 overflow-y-auto scroll-paper">
             {game.stats.activeResonances.length === 0 ? (
               <p className="text-[11px] italic text-ink-500">
                 Bond matching Wu Xing elements across generations to spark synergy.

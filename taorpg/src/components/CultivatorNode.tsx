@@ -8,13 +8,15 @@ interface CultivatorNodeProps {
   cultivator: Cultivator;
   onSelect: (cultivator: Cultivator) => void;
   compact?: boolean;
+  displayPower?: number;
 }
 
 export const CultivatorNode = forwardRef<HTMLButtonElement, CultivatorNodeProps>(
-  function CultivatorNode({ cultivator, onSelect, compact = false }, ref) {
+  function CultivatorNode({ cultivator, onSelect, compact = false, displayPower }, ref) {
     const realm = getRealmByIndex(cultivator.realmIndex);
     const sect = SECT_RANKS[cultivator.sectRank] || SECT_RANKS.outer;
     const isSelf = cultivator.isSelf;
+    const shownPower = displayPower !== undefined ? displayPower : cultivator.cultivationPower;
 
     const topRarity = cultivator.physiqueIds.reduce<'common' | 'rare' | 'epic' | 'immortal'>(
       (best, pid) => {
@@ -45,7 +47,7 @@ export const CultivatorNode = forwardRef<HTMLButtonElement, CultivatorNodeProps>
         {/* Header: Cultivation Power */}
         <div className="mb-1.5 flex items-center justify-between gap-1 rounded-lg bg-parchment-200/90 px-2 py-0.5 border border-ink-700/10">
           <span className="text-[10px] font-bold tracking-wide text-ink-700 truncate">
-            Cultivation: <span className="text-jade-600">{cultivator.cultivationPower.toLocaleString()}</span>
+            Power: <span className="text-cinnabar-600">{shownPower.toLocaleString()}</span>
           </span>
           {isSelf && (
             <span className="rounded bg-jade-500 px-1 py-px text-[8px] font-bold uppercase tracking-wider text-parchment-50">

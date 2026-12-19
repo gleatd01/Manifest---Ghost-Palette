@@ -7,6 +7,7 @@ import {
 } from '../types/game';
 import { ELEMENT_LIST, ELEMENTS, getRealmByIndex, getWuXingRelation } from './realms';
 import { PHYSIQUE_MAP, pickRandomPhysiqueByRarity } from './physiques';
+import { createInitialTerritories } from './disciples';
 
 const SURNAMES = [
   'Shang',
@@ -404,7 +405,7 @@ export function createInitialGameState(): GameState {
   };
 
   return {
-    version: 1,
+    version: 2,
     generation: 3,
     qi: 18,
     totalQiEarned: 18,
@@ -421,6 +422,13 @@ export function createInitialGameState(): GameState {
     ],
     highestRealmIndex: 0,
     clearedTrialIds: [],
+    activeMethodId: 'azure_breath',
+    unlockedMethodIds: ['azure_breath'],
+    methodLevels: { azure_breath: 1 },
+    disciples: [],
+    territories: createInitialTerritories(),
+    autoAdvanceDisciples: true,
+    showFloatingText: true,
     lastSavedAt: now,
     lastEventAt: now,
     eventCount: 0,

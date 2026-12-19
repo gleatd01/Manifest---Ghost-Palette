@@ -1,6 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ManifestUser } from '../types/game';
 
+const CACHED_USER_KEY = 'taorpg_cached_manifest_user_v1';
+
+function readCachedUser(): ManifestUser | null {
+  try {
+    const raw = localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ManifestUser>;
+    if (parsed && parsed.id) {
+      return {
+        id: parsed.id,
+        username: parsed.username,
+        email: parsed.email
+      };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeCachedUser(user: ManifestUser | null) {
+  try {
+    if (!user) {
+      localStorage.removeItem(CACHED_USER_KEY);
+    } else if (!user.isLocalPreview) {
+      localStorage.setItem(
+        CACHED_USER_KEY,
+        JSON.stringify({ id: user.id, username: user.username, email: user.email })
+      );
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 interface AuthState {
   loading: boolean;
   user: ManifestUser | null;
@@ -22,20 +57,42 @@ export function useManifestAuth(): AuthState {
     setError(null);
     try {
       const res = await fetch('/api/user', { credentials: 'include' });
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        writeCachedUser(null);
         setUser(null);
+        return;
+      }
+      if (!res.ok) {
+        const cached = readCachedUser();
+        if (cached) {
+          setUser({ ...cached, isOfflineSession: true });
+        } else {
+          setUser(null);
+        }
         return;
       }
       const data = await res.json();
       if (data && data.id) {
-        setUser(data);
+        const verified: ManifestUser = {
+          id: data.id,
+          username: data.username,
+          email: data.email
+        };
+        writeCachedUser(verified);
+        setUser(verified);
       } else {
+        writeCachedUser(null);
         setUser(null);
       }
     } catch {
-      setUser(null);
-      if (!isDev) {
-        setError('Unable to verify Manifest session right now.');
+      const cached = readCachedUser();
+      if (cached) {
+        setUser({ ...cached, isOfflineSession: true });
+      } else {
+        setUser(null);
+        if (!isDev) {
+          setError('Unable to verify Manifest session right now.');
+        }
       }
     } finally {
       setLoading(false);

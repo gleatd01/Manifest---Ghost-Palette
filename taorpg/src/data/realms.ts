@@ -250,6 +250,66 @@ export const REALMS: RealmStage[] = [
     spiritStoneGain: 5000,
     auraHex: '#d6a442',
     robeAccentHex: '#b8862d'
+  },
+  {
+    index: 12,
+    id: 'void_shattering',
+    name: 'Void Shattering',
+    shortTag: 'Void Shatter',
+    major: 'Void Shattering',
+    subStage: 'Transcendent',
+    qiRequired: 240000,
+    baseSuccessChance: 0.22,
+    powerBase: 52000,
+    lifespanGrant: 14000,
+    spiritStoneGain: 9000,
+    auraHex: '#6366f1',
+    robeAccentHex: '#3730a3'
+  },
+  {
+    index: 13,
+    id: 'mahayana_dao',
+    name: 'Mahayana Dao Lord',
+    shortTag: 'Mahayana',
+    major: 'Mahayana',
+    subStage: 'Dao Lord',
+    qiRequired: 480000,
+    baseSuccessChance: 0.19,
+    powerBase: 96000,
+    lifespanGrant: 20000,
+    spiritStoneGain: 16000,
+    auraHex: '#be123c',
+    robeAccentHex: '#881337'
+  },
+  {
+    index: 14,
+    id: 'true_immortal',
+    name: 'True Immortal',
+    shortTag: 'True Imm.',
+    major: 'True Immortal',
+    subStage: 'Exalted',
+    qiRequired: 950000,
+    baseSuccessChance: 0.16,
+    powerBase: 180000,
+    lifespanGrant: 50000,
+    spiritStoneGain: 30000,
+    auraHex: '#eab308',
+    robeAccentHex: '#854d0e'
+  },
+  {
+    index: 15,
+    id: 'celestial_sovereign',
+    name: 'Celestial Sovereign',
+    shortTag: 'Sovereign',
+    major: 'Celestial Sovereign',
+    subStage: 'Apex',
+    qiRequired: 1900000,
+    baseSuccessChance: 0.14,
+    powerBase: 350000,
+    lifespanGrant: 99999,
+    spiritStoneGain: 60000,
+    auraHex: '#f59e0b',
+    robeAccentHex: '#78350f'
   }
 ];
 
@@ -318,4 +378,16 @@ export function getWuXingRelation(
 
 export function doesElementOvercome(attacker: ElementType, defender: ElementType): boolean {
   return ELEMENTS[attacker].overcomes === defender;
+}
+
+export function getPowerTierTitle(power: number): string {
+  if (power >= 400_000) return 'Celestial Ancestor';
+  if (power >= 150_000) return 'Immortal Patriarch';
+  if (power >= 65_000) return 'Void Emperor';
+  if (power >= 25_000) return 'Nascent Monarch';
+  if (power >= 10_000) return 'Golden Overlord';
+  if (power >= 4_000) return 'Peak Sovereign';
+  if (power >= 1_500) return 'Outer Champion';
+  if (power >= 500) return 'Meridian Adept';
+  return 'Mortal Spark';
 }

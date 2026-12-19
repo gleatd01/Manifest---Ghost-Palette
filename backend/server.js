@@ -150,7 +150,18 @@ app.use('/pianoteacher', (req, res, next) => {
 }));
 
 // Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)
+const TAORPG_PUBLIC_PWA_PATHS = new Set([
+    '/manifest.json',
+    '/sw.js',
+    '/icon-180.png',
+    '/icon-192.png',
+    '/icon-512.png'
+]);
+
 function ensureTaoRpgAuth(req, res, next) {
+    if (TAORPG_PUBLIC_PWA_PATHS.has(req.path)) {
+        return next();
+    }
     if (req.isAuthenticated && req.isAuthenticated()) {
         return next();
     }
@@ -266,7 +277,7 @@ app.use('/taorpg', (req, res, next) => {
     next();
 }, ensureTaoRpgAuth, express.static(path.join(__dirname, '../taorpg/dist'), {
     setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html')) {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         }
     }

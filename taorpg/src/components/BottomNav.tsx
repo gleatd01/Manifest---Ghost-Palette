@@ -1,4 +1,4 @@
-import { BookOpen, Flame, GitBranch, Shield } from 'lucide-react';
+import { BookOpen, Flame, GitBranch, Shield, Users } from 'lucide-react';
 import { NavTab } from '../types/game';
 
 interface BottomNavProps {
@@ -7,6 +7,7 @@ interface BottomNavProps {
   canBreakthrough: boolean;
   canFoundGeneration: boolean;
   hasAvailableTrial: boolean;
+  hasDiscipleAction: boolean;
 }
 
 export function BottomNav({
@@ -14,7 +15,8 @@ export function BottomNav({
   onChange,
   canBreakthrough,
   canFoundGeneration,
-  hasAvailableTrial
+  hasAvailableTrial,
+  hasDiscipleAction
 }: BottomNavProps) {
   const items: { id: NavTab; label: string; icon: typeof GitBranch; dotColor?: string }[] = [
     {
@@ -30,6 +32,12 @@ export function BottomNav({
       dotColor: canBreakthrough ? 'bg-jade-500' : undefined
     },
     {
+      id: 'disciples',
+      label: 'Disciples',
+      icon: Users,
+      dotColor: hasDiscipleAction ? 'bg-imperial-500' : undefined
+    },
+    {
       id: 'sect',
       label: 'Sect',
       icon: Shield,
@@ -43,7 +51,7 @@ export function BottomNav({
   ];
 
   return (
-    <nav className="sticky bottom-0 z-20 shrink-0 grid grid-cols-4 border-t border-ink-700/20 bg-parchment-50/95 backdrop-blur-md px-2 py-1.5 shadow-[0_-4px_16px_rgba(31,36,33,0.06)]">
+    <nav className="sticky bottom-0 z-20 shrink-0 grid grid-cols-5 border-t border-ink-700/20 bg-parchment-50/95 backdrop-blur-md px-1.5 py-1.5 shadow-[0_-4px_16px_rgba(31,36,33,0.06)]">
       {items.map((item) => {
         const Icon = item.icon;
         const active = activeTab === item.id;
@@ -52,7 +60,7 @@ export function BottomNav({
             key={item.id}
             type="button"
             onClick={() => onChange(item.id)}
-            className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition-all ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[9.5px] font-bold transition-all ${
               active
                 ? 'bg-jade-100/90 text-jade-600 shadow-inner border border-jade-500/25'
                 : 'text-ink-500 hover:bg-parchment-200/70 hover:text-ink-900 border border-transparent'
