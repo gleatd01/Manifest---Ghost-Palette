@@ -1,4 +1,99 @@
 const BACKING_PREFS_KEY = 'piano_backing_track_v1';
+const IDB_NAME = 'piano_offline_audio_db';
+const IDB_STORE = 'tracks';
+const IDB_KEY = 'custom_mp3';
+
+function openAudioDb() {
+    return new Promise((resolve) => {
+        if (typeof indexedDB === 'undefined') {
+            resolve(null);
+            return;
+        }
+        try {
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(IDB_STORE)) {
+                    db.createObjectStore(IDB_STORE);
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        } catch (e) {
+            resolve(null);
+        }
+    });
+}
+
+async function saveOfflineTrackRecord(record) {
+    const db = await openAudioDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(record, IDB_KEY);
+            tx.oncomplete = () => {
+                try { db.close(); } catch (e) {}
+                resolve(true);
+            };
+            tx.onerror = () => {
+                try { db.close(); } catch (e) {}
+                resolve(false);
+            };
+            tx.onabort = () => {
+                try { db.close(); } catch (e) {}
+                resolve(false);
+            };
+        } catch (e) {
+            try { db.close(); } catch (err) {}
+            resolve(false);
+        }
+    });
+}
+
+async function loadOfflineTrackRecord() {
+    const db = await openAudioDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+            req.onsuccess = () => {
+                try { db.close(); } catch (e) {}
+                resolve(req.result || null);
+            };
+            req.onerror = () => {
+                try { db.close(); } catch (e) {}
+                resolve(null);
+            };
+        } catch (e) {
+            try { db.close(); } catch (err) {}
+            resolve(null);
+        }
+    });
+}
+
+async function deleteOfflineTrackRecord() {
+    const db = await openAudioDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).delete(IDB_KEY);
+            tx.oncomplete = () => {
+                try { db.close(); } catch (e) {}
+                resolve(true);
+            };
+            tx.onerror = () => {
+                try { db.close(); } catch (e) {}
+                resolve(false);
+            };
+        } catch (e) {
+            try { db.close(); } catch (err) {}
+            resolve(false);
+        }
+    });
+}
 
 function loadPrefs() {
     try {
@@ -38,6 +133,7 @@ export class BackingTrackPlayer {
         this.syncOffsetMs = prefs.syncOffsetMs;
         this.rate = 1.0;
         this.customObjectUrl = null;
+        this.hasSavedOfflineTrack = false;
         this.sourceName = 'Built-in MP3 stream';
         this.pendingSeekSec = null;
         this.lastRawAudioTime = 0;
@@ -255,8 +351,32 @@ export class BackingTrackPlayer {
         savePrefs({ volume: this.volume, syncOffsetMs: this.syncOffsetMs });
     }
 
-    loadLocalFile(file) {
-        if (!file) return;
+    async restoreSavedLocalTrack() {
+        const rec = await loadOfflineTrackRecord();
+        if (!rec || !rec.buffer) {
+            return { restored: false };
+        }
+        try {
+            const blob = new Blob([rec.buffer], { type: rec.type || 'audio/mpeg' });
+            if (this.customObjectUrl) {
+                try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
+            }
+            this.pause();
+            this.customObjectUrl = URL.createObjectURL(blob);
+            this.el.src = this.customObjectUrl;
+            this.sourceName = rec.name || 'Offline MP3';
+            this.hasSavedOfflineTrack = true;
+            this.pendingSeekSec = null;
+            this.setState('loading');
+            this.el.load();
+            return { restored: true, name: this.sourceName };
+        } catch (e) {
+            return { restored: false };
+        }
+    }
+
+    async loadLocalFile(file) {
+        if (!file) return { savedOffline: false, name: this.sourceName };
         if (this.customObjectUrl) {
             try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
             this.customObjectUrl = null;
@@ -264,13 +384,32 @@ export class BackingTrackPlayer {
         this.pause();
         this.customObjectUrl = URL.createObjectURL(file);
         this.el.src = this.customObjectUrl;
-        this.sourceName = file.name || 'Local audio file';
+        this.sourceName = file.name || 'Offline MP3';
+        this.hasSavedOfflineTrack = false;
         this.pendingSeekSec = null;
         this.setState('loading');
         this.el.load();
+
+        try {
+            if (typeof file.arrayBuffer === 'function') {
+                const buffer = await file.arrayBuffer();
+                const saved = await saveOfflineTrackRecord({
+                    buffer,
+                    type: file.type || 'audio/mpeg',
+                    name: this.sourceName,
+                    savedAt: Date.now()
+                });
+                this.hasSavedOfflineTrack = Boolean(saved);
+            }
+        } catch (e) {
+            this.hasSavedOfflineTrack = false;
+        }
+        return { savedOffline: this.hasSavedOfflineTrack, name: this.sourceName };
     }
 
-    resetToDefaultUrl() {
+    async resetToDefaultUrl() {
+        await deleteOfflineTrackRecord();
+        this.hasSavedOfflineTrack = false;
         if (this.customObjectUrl) {
             try { URL.revokeObjectURL(this.customObjectUrl); } catch (e) {}
             this.customObjectUrl = null;

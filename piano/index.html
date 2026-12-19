@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Piano Trainer" />
+    <meta name="theme-color" content="#0b1120" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <title>Little Drummer Boy • Piano Trainer</title>
     <link rel="stylesheet" href="./style.css" />
 </head>
@@ -262,6 +268,16 @@
                             <input id="localSongFileInput" type="file" accept="audio/*" hidden />
                         </label>
                         <button id="resetSongUrlBtn" class="pill-btn secondary compact-btn hidden" type="button">↺ Default MP3</button>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>📲 Offline App (PWA)</strong>
+                        <span id="pwaOfflineStatus">Checking offline cache... • Share → Add to Home Screen on iPad</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="pwaUpdateBtn" class="pill-btn secondary compact-btn" type="button" title="Refresh cached offline app files while online">🔄 Update App</button>
                     </div>
                 </div>
 

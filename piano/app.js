@@ -266,6 +266,10 @@ const syncResetBtn = document.getElementById('syncResetBtn');
 const syncOffsetVal = document.getElementById('syncOffsetVal');
 const localSongFileInput = document.getElementById('localSongFileInput');
 const resetSongUrlBtn = document.getElementById('resetSongUrlBtn');
+const pwaOfflineStatus = document.getElementById('pwaOfflineStatus');
+const pwaUpdateBtn = document.getElementById('pwaUpdateBtn');
+let swRegistration = null;
+let swCachedReady = false;
 const churchSyncBtn = document.getElementById('churchSyncBtn');
 const churchSyncBar = document.getElementById('churchSyncBar');
 const churchPulseDot = document.getElementById('churchPulseDot');
@@ -396,12 +400,80 @@ function syncSongSettingsUI() {
         syncOffsetVal.textContent = `${ms > 0 ? '+' : ''}${ms}ms`;
     }
     if (songSourceLabel) {
-        songSourceLabel.textContent = `${backingTrack.sourceName} • Pitch preserved at slower BPM`;
+        if (backingTrack.hasSavedOfflineTrack) {
+            songSourceLabel.textContent = `✅ Saved offline on device: ${backingTrack.sourceName} • Works in Airplane Mode`;
+        } else if (backingTrack.customObjectUrl) {
+            songSourceLabel.textContent = `Loaded: ${backingTrack.sourceName} • Pitch preserved at slower BPM`;
+        } else {
+            songSourceLabel.textContent = 'Built-in MP3 stream (needs Wi-Fi) • Pick 📁 Local MP3 to save offline';
+        }
     }
     if (resetSongUrlBtn) {
-        resetSongUrlBtn.classList.toggle('hidden', !backingTrack.customObjectUrl);
+        resetSongUrlBtn.classList.toggle('hidden', !backingTrack.customObjectUrl && !backingTrack.hasSavedOfflineTrack);
     }
 }
+
+function updatePwaStatusUI() {
+    if (!pwaOfflineStatus) return;
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    const parts = [];
+    if (!online) {
+        parts.push('📴 Offline mode active');
+    } else if (swCachedReady) {
+        parts.push('✅ Ready offline');
+    } else {
+        parts.push('Preparing offline cache...');
+    }
+    if (backingTrack.hasSavedOfflineTrack) {
+        parts.push('MP3 saved on device');
+    } else if (swCachedReady) {
+        parts.push('Load 📁 Local MP3 above for offline song track');
+    }
+    parts.push('Share → Add to Home Screen');
+    pwaOfflineStatus.textContent = parts.join(' • ');
+}
+
+async function registerPianoServiceWorker() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+        if (pwaOfflineStatus) {
+            pwaOfflineStatus.textContent = 'Offline cache unavailable in this browser';
+        }
+        return;
+    }
+    try {
+        const reg = await navigator.serviceWorker.register('./sw.js', {
+            scope: './',
+            updateViaCache: 'none'
+        });
+        swRegistration = reg;
+        swCachedReady = Boolean(navigator.serviceWorker.controller || reg.active);
+        if (reg.installing) {
+            reg.installing.addEventListener('statechange', (e) => {
+                if (e.target && e.target.state === 'activated') {
+                    swCachedReady = true;
+                    updatePwaStatusUI();
+                }
+            });
+        }
+        reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+                if (newWorker.state === 'activated') {
+                    swCachedReady = true;
+                    updatePwaStatusUI();
+                }
+            });
+        });
+        updatePwaStatusUI();
+    } catch (err) {
+        console.warn('Piano SW registration failed:', err);
+        updatePwaStatusUI();
+    }
+}
+
+window.addEventListener('online', updatePwaStatusUI);
+window.addEventListener('offline', updatePwaStatusUI);
 
 function handleBackingStateChange(state) {
     if (mode !== 'song' && !(mode === 'tempo' && tempoWithSong)) return;
@@ -2454,27 +2526,68 @@ if (syncResetBtn) {
 }
 
 if (localSongFileInput) {
-    localSongFileInput.addEventListener('change', (e) => {
+    localSongFileInput.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
-        backingTrack.loadLocalFile(file);
+        const result = await backingTrack.loadLocalFile(file);
         syncSongSettingsUI();
+        updatePwaStatusUI();
         if (mode === 'song') {
             resetSection(currentSectionKey, false);
         }
-        showToast(`Loaded ${file.name}`, 'good');
+        showToast(
+            result && result.savedOffline
+                ? `Saved ${file.name} offline on this device!`
+                : `Loaded ${file.name}`,
+            'good'
+        );
         localSongFileInput.value = '';
     });
 }
 
 if (resetSongUrlBtn) {
-    resetSongUrlBtn.addEventListener('click', () => {
-        backingTrack.resetToDefaultUrl();
+    resetSongUrlBtn.addEventListener('click', async () => {
+        await backingTrack.resetToDefaultUrl();
         syncSongSettingsUI();
+        updatePwaStatusUI();
         if (mode === 'song') {
             resetSection(currentSectionKey, false);
         }
         showToast('Restored built-in MP3 stream', 'good');
+    });
+}
+
+if (pwaUpdateBtn) {
+    pwaUpdateBtn.addEventListener('click', async () => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            showToast('Offline — connect to Wi-Fi to update', 'try');
+            return;
+        }
+        if (!swRegistration) {
+            await registerPianoServiceWorker();
+            showToast('Offline app cache refreshed!', 'good');
+            return;
+        }
+        try {
+            const prevWorker = swRegistration.active;
+            await swRegistration.update();
+            const waitingOrInstalling = swRegistration.waiting || swRegistration.installing;
+            if (waitingOrInstalling) {
+                if (waitingOrInstalling === swRegistration.waiting) {
+                    waitingOrInstalling.postMessage({ type: 'SKIP_WAITING' });
+                }
+                showToast('Updating offline app...', 'good');
+                waitingOrInstalling.addEventListener('statechange', () => {
+                    if (waitingOrInstalling.state === 'activated' && prevWorker !== waitingOrInstalling) {
+                        window.location.reload();
+                    }
+                });
+            } else {
+                showToast('Checked for latest app update!', 'good');
+            }
+        } catch (e) {
+            showToast('Could not check for update', 'try');
+        }
     });
 }
 
@@ -2572,12 +2685,18 @@ window.addEventListener('resize', resizeCanvas);
 beatToggleBtn.classList.add('beat-on');
 applyTempoPercent(adaptiveState.tempoPercent);
 syncSongSettingsUI();
+updatePwaStatusUI();
 updateTempoSongButtonUI();
 updateAdaptiveTempoStatusUI();
 renderDisableNotesUI();
 buildKeyboard();
 resizeCanvas();
 resetSection('full');
+registerPianoServiceWorker();
+backingTrack.restoreSavedLocalTrack().then(() => {
+    syncSongSettingsUI();
+    updatePwaStatusUI();
+}).catch(() => {});
 audio.connectMidi(handleMidiNoteOn, handleMidiStatus).catch(() => {});
 autoEnableMicOnLoad();
 requestAnimationFrame(renderStaff);
