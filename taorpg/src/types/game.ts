@@ -301,6 +301,14 @@ export interface ToastMessage {
   tone: 'jade' | 'gold' | 'crimson' | 'mythic';
 }
 
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'local';
+
+export interface CloudSyncState {
+  status: CloudSyncStatus;
+  lastSyncedAt: number | null;
+  errorText: string | null;
+}
+
 export interface ChronicleEntry {
   id: string;
   year: number;

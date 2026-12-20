@@ -152,6 +152,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           state={game.state}
           stats={game.stats}
           user={user}
+          cloudSync={game.cloudSync}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenHelp={() => setHelpTopic(activeTab)}
           onOpenBreakthrough={() => setBtModalOpen(true)}
@@ -284,10 +285,12 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
         <SettingsModal
           open={settingsOpen}
           state={game.state}
+          cloudSync={game.cloudSync}
           swCachedReady={swCachedReady}
           isOnline={isOnline}
           canInstallNative={Boolean(installPrompt)}
           onClose={() => setSettingsOpen(false)}
+          onSyncNow={game.syncNow}
           onInstallNative={handleInstallNative}
           onCheckUpdate={handleCheckUpdate}
           onTogglePreference={game.setPreference}

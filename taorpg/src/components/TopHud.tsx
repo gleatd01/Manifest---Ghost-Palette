@@ -1,20 +1,24 @@
 import {
   ArrowLeft,
+  Cloud,
+  CloudOff,
   Coins,
   Flame,
   HelpCircle,
   Hourglass,
+  RefreshCw,
   Settings,
   Sparkles,
   Swords,
   TrendingUp
 } from 'lucide-react';
-import { DerivedCultivationStats, GameState, ManifestUser } from '../types/game';
+import { CloudSyncState, DerivedCultivationStats, GameState, ManifestUser } from '../types/game';
 
 interface TopHudProps {
   state: GameState;
   stats: DerivedCultivationStats;
   user: ManifestUser;
+  cloudSync: CloudSyncState;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
   onOpenBreakthrough: () => void;
@@ -33,6 +37,7 @@ export function TopHud({
   state,
   stats,
   user,
+  cloudSync,
   onOpenSettings,
   onOpenHelp,
   onOpenBreakthrough,
@@ -71,6 +76,37 @@ export function TopHud({
           <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[9.5px] font-semibold text-parchment-100">
             {stats.sectRank.name}
           </span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border transition-colors ${
+              cloudSync.status === 'synced'
+                ? 'border-jade-500/40 bg-jade-100/80 text-jade-700'
+                : cloudSync.status === 'syncing'
+                  ? 'border-cyan-500/40 bg-cyan-100/80 text-cyan-800'
+                  : cloudSync.status === 'offline' || cloudSync.status === 'error'
+                    ? 'border-amber-500/45 bg-amber-100/80 text-amber-800'
+                    : 'border-ink-700/20 bg-parchment-200/85 text-ink-600'
+            }`}
+            title={
+              cloudSync.status === 'synced'
+                ? 'Synced to Manifest database'
+                : cloudSync.status === 'syncing'
+                  ? 'Syncing to Manifest database…'
+                  : cloudSync.status === 'local'
+                    ? 'Local preview (browser storage only)'
+                    : 'Offline — saved locally until reconnected'
+            }
+            aria-label="Cloud Sync Status"
+          >
+            {cloudSync.status === 'syncing' ? (
+              <RefreshCw className="h-3 w-3 animate-spin" />
+            ) : cloudSync.status === 'offline' || cloudSync.status === 'error' ? (
+              <CloudOff className="h-3 w-3" />
+            ) : (
+              <Cloud className="h-3 w-3" />
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenHelp}

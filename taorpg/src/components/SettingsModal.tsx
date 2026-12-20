@@ -1,14 +1,28 @@
 import { ChangeEvent, useRef, useState } from 'react';
-import { Download, RefreshCw, RotateCcw, Settings, Smartphone, Upload, Wifi, WifiOff, X } from 'lucide-react';
-import { GameState } from '../types/game';
+import {
+  Cloud,
+  CloudOff,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  Smartphone,
+  Upload,
+  Wifi,
+  WifiOff,
+  X
+} from 'lucide-react';
+import { CloudSyncState, GameState } from '../types/game';
 
 interface SettingsModalProps {
   open: boolean;
   state: GameState;
+  cloudSync: CloudSyncState;
   swCachedReady: boolean;
   isOnline: boolean;
   canInstallNative: boolean;
   onClose: () => void;
+  onSyncNow: () => void;
   onInstallNative: () => void;
   onCheckUpdate: () => void;
   onTogglePreference: (key: 'autoAdvanceDisciples' | 'showFloatingText', value: boolean) => void;
@@ -21,10 +35,12 @@ interface SettingsModalProps {
 export function SettingsModal({
   open,
   state,
+  cloudSync,
   swCachedReady,
   isOnline,
   canInstallNative,
   onClose,
+  onSyncNow,
   onInstallNative,
   onCheckUpdate,
   onTogglePreference,
@@ -102,6 +118,56 @@ export function SettingsModal({
 
         {/* Scrollable Content */}
         <div className="scroll-paper flex-1 space-y-3 overflow-y-auto p-3.5">
+          {/* Manifest Database Cloud Sync Card */}
+          <section className="rounded-xl border border-jade-500/40 bg-jade-100/35 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ink-900">
+                  {cloudSync.status === 'offline' || cloudSync.status === 'error' ? (
+                    <CloudOff className="h-3.5 w-3.5 text-amber-700" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 text-jade-700" />
+                  )}
+                  <span>Manifest Database Cloud Sync</span>
+                </div>
+                <p className="mt-1 text-[10.5px] font-semibold text-ink-700">
+                  {cloudSync.status === 'synced'
+                    ? `All stats synced${
+                        cloudSync.lastSyncedAt
+                          ? ` • ${new Date(cloudSync.lastSyncedAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}`
+                          : ''
+                      }`
+                    : cloudSync.status === 'syncing'
+                      ? 'Syncing all stats to Manifest PostgreSQL…'
+                      : cloudSync.status === 'local'
+                        ? 'Local dev preview (browser storage only)'
+                        : cloudSync.errorText || 'Offline — cached locally until reconnected'}
+                </p>
+                <p className="mt-0.5 text-[9.5px] text-ink-600 leading-snug">
+                  Auto-syncs every 15s and on major milestones across iPhone, iPad, and desktop while staying playable offline.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cloudSync.status === 'syncing' || cloudSync.status === 'local'}
+                onClick={onSyncNow}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10.5px] font-bold transition-colors ${
+                  cloudSync.status === 'syncing' || cloudSync.status === 'local'
+                    ? 'bg-parchment-300 text-ink-500 cursor-not-allowed'
+                    : 'bg-jade-600 text-parchment-50 hover:bg-jade-500'
+                }`}
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${cloudSync.status === 'syncing' ? 'animate-spin' : ''}`}
+                />
+                <span>Sync Now</span>
+              </button>
+            </div>
+          </section>
+
           {/* PWA Offline App Card (Piano-style) */}
           <section className="rounded-xl border border-jade-500/35 bg-parchment-50/95 p-3">
             <div className="flex items-start justify-between gap-2">

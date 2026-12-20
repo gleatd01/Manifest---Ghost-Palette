@@ -318,7 +318,7 @@ export function HelpModal({
                   <strong>Legacy &amp; Clan Heirlooms:</strong> Track your System Level, Titles, Astral Channels, Soulbound Relics, Bonded Familiars, Mystic Rifts cleared, and Alignment inside the <strong>Legacy</strong> sub-tab — all preserved across generations!
                 </li>
                 <li>
-                  <strong>Save Scroll &amp; Offline App:</strong> Auto-saves continuously in browser storage. Export/import JSON backups here or inside <strong>⚙️ Settings</strong>, where you can also install TaoRPG as an offline Home Screen app (PWA).
+                  <strong>Cloud Sync &amp; Offline App:</strong> All stats auto-sync to your <strong>Manifest database account</strong> across devices (with offline <code>localStorage</code> caching when away from Wi-Fi). Export/import JSON backups here or check sync / install the offline PWA inside <strong>Settings</strong>.
                 </li>
               </ul>
             </section>

@@ -31,7 +31,8 @@ const inMemoryDb = {
         }
     ],
     users: [{ id: 1, username: 'jules', email: 'jules@example.com', plan_type: 'free' }],
-    topics: []
+    topics: [],
+    taorpg_saves: new Map()
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -100,6 +101,29 @@ pool.query = async (text, params) => {
             inMemoryDb.tasks = inMemoryDb.tasks.filter(t => !(t.id == id && t.user_id == userId));
             return { rows: [] };
         }
+        if (queryText.includes('from taorpg_saves')) {
+            const userId = String(params?.[0]);
+            const row = inMemoryDb.taorpg_saves.get(userId);
+            return { rows: row ? [row] : [] };
+        }
+        if (queryText.includes('insert into taorpg_saves')) {
+            const userId = String(params?.[0]);
+            const nowIso = new Date().toISOString();
+            const parsedSave = typeof params?.[1] === 'string' ? JSON.parse(params[1]) : params?.[1];
+            const row = {
+                user_id: params?.[0],
+                save_json: parsedSave,
+                save_version: Number(params?.[2]) || 4,
+                level: Number(params?.[3]) || 1,
+                generation: Number(params?.[4]) || 3,
+                realm_index: Number(params?.[5]) || 0,
+                combat_power: Number(params?.[6]) || 0,
+                client_saved_at: Number(params?.[7]) || 0,
+                updated_at: nowIso
+            };
+            inMemoryDb.taorpg_saves.set(userId, row);
+            return { rows: [{ updated_at: nowIso }] };
+        }
         return { rows: [] };
     }
 };
@@ -133,6 +157,21 @@ export async function initDB() {
         try { await pool.query(`ALTER TABLE tasks ADD COLUMN handwriting_data TEXT`); } catch (e) {}
 
         await pool.query(`CREATE TABLE IF NOT EXISTS user_api_keys (id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, key_name VARCHAR(100) NOT NULL, api_key_hash VARCHAR(64) UNIQUE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS taorpg_saves (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                save_json JSONB NOT NULL,
+                save_version INTEGER NOT NULL DEFAULT 4,
+                level INTEGER NOT NULL DEFAULT 1,
+                generation INTEGER NOT NULL DEFAULT 3,
+                realm_index INTEGER NOT NULL DEFAULT 0,
+                combat_power BIGINT NOT NULL DEFAULT 0,
+                client_saved_at BIGINT NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
         console.log("Database initialized.");
     } catch (err) { console.error("DB Error:", err); }
 }

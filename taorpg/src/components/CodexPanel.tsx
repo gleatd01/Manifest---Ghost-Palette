@@ -298,8 +298,7 @@ export function CodexPanel({
           <section className="parchment-panel rounded-2xl p-3.5">
             <h3 className="font-serif text-sm font-bold text-ink-900">Export / Import Lineage Save</h3>
             <p className="mt-1 text-[10.5px] text-ink-600 leading-relaxed">
-              Your bloodline auto-saves continuously in browser <code>localStorage</code> bound to your Manifest account.
-              Export a JSON scroll to back up or transfer between devices.
+              All stats auto-sync to your <strong>Manifest PostgreSQL database</strong> across devices and cache locally in browser storage for offline PWA play. Export a JSON scroll anytime as an extra backup.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button

@@ -19,6 +19,7 @@ import topicsRoutes from './routes/topics.js';
 import settingsRoutes from './routes/settings.js';
 import integrationsRoutes from './routes/integrations.js';
 import adminRoutes from './routes/admin.js';
+import taorpgRoutes from './routes/taorpg.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,6 +47,7 @@ app.use('/api/topics', topicsRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api', integrationsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/taorpg', taorpgRoutes);
 
 // Temporary standalone side project: /piano/ (completely independent, safe to delete)
 const PIANO_BACKING_MP3_URL = 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3';

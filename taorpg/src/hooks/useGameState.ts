@@ -5,6 +5,7 @@ import {
   BreakthroughResult,
   BreakthroughStance,
   CharacterAttributes,
+  CloudSyncState,
   CombatLogEntry,
   CultivationEvent,
   CultivationEventChoice,
@@ -608,106 +609,153 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   };
 }
 
-function loadStateForUser(userId: string | number): { state: GameState; offlineGainText: string | null } {
+export function resolveCloudSyncDecision(params: {
+  hadLocalSave: boolean;
+  localSavedAt: number;
+  serverSave: GameState | null;
+  serverSavedAt: number;
+}): 'use_server' | 'push_local' {
+  const { hadLocalSave, localSavedAt, serverSave, serverSavedAt } = params;
+  if (!serverSave) return 'push_local';
+  if (!hadLocalSave) return 'use_server';
+  if (serverSavedAt > localSavedAt + 2000) return 'use_server';
+  return 'push_local';
+}
+
+export function applyOfflineCatchup(
+  rawState: GameState,
+  now = Date.now()
+): { state: GameState; offlineGainText: string | null } {
+  const migrated = migrateGameState(rawState);
+  const stats = computeCultivationStats(migrated);
+  const elapsedSec = Math.min(
+    MAX_OFFLINE_SECONDS,
+    Math.max(0, Math.floor((now - (migrated.lastSavedAt || now)) / 1000))
+  );
+  if (elapsedSec >= 15 && !stats.lifespanExhausted) {
+    const gainedQi = Math.round(elapsedSec * stats.qiPerSec * 0.55);
+    const gainedStones = Math.max(0, Math.floor((elapsedSec / 60) * stats.totalStonePerMin * 0.5));
+    const updatedDisciples = migrated.disciples.map((d) => {
+      const dRate = getDiscipleQiGainPerSec(
+        d,
+        evaluateMethodStats(stats.activeMethod, stats.activeMethodLevel, stats.self.roots).discipleQiPct,
+        stats.territoryDiscipleQiPct
+      );
+      const nextQi = d.qi + dRate * elapsedSec * 0.45;
+      return {
+        ...d,
+        qi: nextQi,
+        power: Math.max(d.power, getDisciplePersonalPower(d.realmIndex, d.potential, nextQi))
+      };
+    });
+    const offlineExtra: Partial<GameState> = {};
+    let extraMsg = '';
+    const nextExp = migrated.activeExpedition;
+    if (nextExp) {
+      const gainPct =
+        (elapsedSec / Math.max(1, nextExp.durationSeconds)) *
+        100 *
+        (1 + stats.riftSpeedBonusPct / 100);
+      const nextProg = Math.min(100, nextExp.progress + gainPct);
+      const realmDef = SECRET_REALM_MAP[nextExp.secretRealmId];
+      if (nextProg >= 100 && realmDef) {
+        const report = resolveSecretRealmExpedition(
+          realmDef,
+          stats.combatPower,
+          stats.realm.qiRequired,
+          stats.activeBeastEval.herbYieldPct + stats.riftLootBonusPct
+        );
+        offlineExtra.activeExpedition = null;
+        offlineExtra.completedExpeditions = migrated.completedExpeditions + 1;
+        offlineExtra.lastExpeditionReport = report;
+        offlineExtra.spiritHerbs = migrated.spiritHerbs + report.herbsGained;
+        offlineExtra.refiningEssence = migrated.refiningEssence + report.essenceGained;
+        offlineExtra.daoHeart = Math.max(0, Math.min(100, migrated.daoHeart + report.daoHeartDelta));
+        offlineExtra.clearedSecretRealmIds = Array.from(
+          new Set([...migrated.clearedSecretRealmIds, realmDef.id])
+        );
+        extraMsg = ` • ${realmDef.name} cleared (+${report.herbsGained} Herbs, +${report.essenceGained} Essence)`;
+      } else {
+        offlineExtra.activeExpedition = { ...nextExp, progress: nextProg };
+      }
+    }
+
+    const updated: GameState = {
+      ...migrated,
+      ...offlineExtra,
+      qi: migrated.qi + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
+      totalQiEarned:
+        migrated.totalQiEarned + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
+      spiritStones:
+        migrated.spiritStones + gainedStones + (offlineExtra.lastExpeditionReport?.stonesGained || 0),
+      disciples: updatedDisciples,
+      lastSavedAt: now
+    };
+    const mins = Math.max(1, Math.round(elapsedSec / 60));
+    return {
+      state: updated,
+      offlineGainText: `Meditation offline (${mins}m): +${gainedQi.toLocaleString()} Essence${
+        gainedStones > 0 ? `, +${gainedStones} Spirit Stones` : ''
+      }${extraMsg}`
+    };
+  }
+  return { state: { ...migrated, lastSavedAt: now }, offlineGainText: null };
+}
+
+function loadStateForUser(userId: string | number): {
+  state: GameState;
+  offlineGainText: string | null;
+  hadLocalSave: boolean;
+  initialLocalSavedAt: number;
+} {
   const key = getSaveKey(userId);
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (isValidGameState(parsed)) {
-        const migrated = migrateGameState(parsed);
-        const stats = computeCultivationStats(migrated);
-        const now = Date.now();
-        const elapsedSec = Math.min(
-          MAX_OFFLINE_SECONDS,
-          Math.max(0, Math.floor((now - (migrated.lastSavedAt || now)) / 1000))
-        );
-        if (elapsedSec >= 15 && !stats.lifespanExhausted) {
-          const gainedQi = Math.round(elapsedSec * stats.qiPerSec * 0.55);
-          const gainedStones = Math.max(0, Math.floor((elapsedSec / 60) * stats.totalStonePerMin * 0.5));
-          const updatedDisciples = migrated.disciples.map((d) => {
-            const dRate = getDiscipleQiGainPerSec(
-              d,
-              evaluateMethodStats(stats.activeMethod, stats.activeMethodLevel, stats.self.roots).discipleQiPct,
-              stats.territoryDiscipleQiPct
-            );
-            const nextQi = d.qi + dRate * elapsedSec * 0.45;
-            return {
-              ...d,
-              qi: nextQi,
-              power: Math.max(d.power, getDisciplePersonalPower(d.realmIndex, d.potential, nextQi))
-            };
-          });
-          const offlineExtra: Partial<GameState> = {};
-          let extraMsg = '';
-          let nextExp = migrated.activeExpedition;
-          if (nextExp) {
-            const gainPct = (elapsedSec / Math.max(1, nextExp.durationSeconds)) * 100;
-            const nextProg = Math.min(100, nextExp.progress + gainPct);
-            const realmDef = SECRET_REALM_MAP[nextExp.secretRealmId];
-            if (nextProg >= 100 && realmDef) {
-              const report = resolveSecretRealmExpedition(
-                realmDef,
-                stats.combatPower,
-                stats.realm.qiRequired,
-                stats.activeBeastEval.herbYieldPct
-              );
-              offlineExtra.activeExpedition = null;
-              offlineExtra.completedExpeditions = migrated.completedExpeditions + 1;
-              offlineExtra.lastExpeditionReport = report;
-              offlineExtra.spiritHerbs = migrated.spiritHerbs + report.herbsGained;
-              offlineExtra.refiningEssence = migrated.refiningEssence + report.essenceGained;
-              offlineExtra.daoHeart = Math.max(0, Math.min(100, migrated.daoHeart + report.daoHeartDelta));
-              offlineExtra.clearedSecretRealmIds = Array.from(
-                new Set([...migrated.clearedSecretRealmIds, realmDef.id])
-              );
-              extraMsg = ` • ${realmDef.name} cleared (+${report.herbsGained} Herbs, +${report.essenceGained} Essence)`;
-              nextExp = null;
-            } else {
-              offlineExtra.activeExpedition = { ...nextExp, progress: nextProg };
-            }
-          }
-
-          const updated: GameState = {
-            ...migrated,
-            ...offlineExtra,
-            qi: migrated.qi + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
-            totalQiEarned:
-              migrated.totalQiEarned + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
-            spiritStones:
-              migrated.spiritStones + gainedStones + (offlineExtra.lastExpeditionReport?.stonesGained || 0),
-            disciples: updatedDisciples,
-            lastSavedAt: now
-          };
-          const mins = Math.max(1, Math.round(elapsedSec / 60));
-          return {
-            state: updated,
-            offlineGainText: `Meditation offline (${mins}m): +${gainedQi.toLocaleString()} Qi${
-              gainedStones > 0 ? `, +${gainedStones} Spirit Stones` : ''
-            }${extraMsg}`
-          };
-        }
-        return { state: { ...migrated, lastSavedAt: now }, offlineGainText: null };
+        const initialLocalSavedAt = Number(parsed.lastSavedAt) || 0;
+        const caughtUp = applyOfflineCatchup(parsed);
+        return {
+          ...caughtUp,
+          hadLocalSave: true,
+          initialLocalSavedAt
+        };
       }
     }
   } catch {
     // Corrupted save falls back to fresh lineage
   }
-  return { state: createInitialGameState(), offlineGainText: null };
+  return {
+    state: createInitialGameState(),
+    offlineGainText: null,
+    hadLocalSave: false,
+    initialLocalSavedAt: 0
+  };
 }
 
 export function useGameState(userId: string | number) {
+  const isLocalPreview = String(userId) === 'local_dev_preview';
   const initialLoad = useMemo(() => loadStateForUser(userId), [userId]);
   const [state, setState] = useState<GameState>(initialLoad.state);
   const [activeEvent, setActiveEvent] = useState<CultivationEvent | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastTrialResult, setLastTrialResult] = useState<LastTrialResult | null>(null);
   const [breakthroughFlash, setBreakthroughFlash] = useState(false);
+  const [cloudSync, setCloudSync] = useState<CloudSyncState>(() => ({
+    status: isLocalPreview ? 'local' : 'idle',
+    lastSyncedAt: null,
+    errorText: null
+  }));
 
   const stateRef = useRef(state);
   stateRef.current = state;
   const activeEventRef = useRef(activeEvent);
   activeEventRef.current = activeEvent;
+  const cloudReadyRef = useRef(false);
+  const pushInFlightRef = useRef(false);
+  const quickSyncTimerRef = useRef<number | null>(null);
+  const prevMilestoneKeyRef = useRef<string | null>(null);
 
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'jade') => {
     const id = makeId('toast');
@@ -717,31 +765,293 @@ export function useGameState(userId: string | number) {
     }, 3400);
   }, []);
 
+  const persistLocalSnapshot = useCallback(
+    (snapshot: GameState) => {
+      try {
+        localStorage.setItem(getSaveKey(userId), JSON.stringify(snapshot));
+      } catch {
+        // Ignore quota errors cleanly
+      }
+    },
+    [userId]
+  );
+
+  const pushToCloud = useCallback(
+    async (
+      snapshotOverride?: GameState,
+      opts?: { force?: boolean; keepalive?: boolean; silent?: boolean }
+    ): Promise<boolean> => {
+      if (isLocalPreview) {
+        setCloudSync({ status: 'local', lastSyncedAt: null, errorText: null });
+        return false;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setCloudSync((prev) => ({
+          status: 'offline',
+          lastSyncedAt: prev.lastSyncedAt,
+          errorText: 'Offline — progress cached locally'
+        }));
+        return false;
+      }
+      if (pushInFlightRef.current && !opts?.force && !opts?.keepalive) {
+        return false;
+      }
+
+      const now = Date.now();
+      const base = snapshotOverride || stateRef.current;
+      const payloadSave: GameState = { ...base, lastSavedAt: now };
+      const combatPower = computeCultivationStats(payloadSave).combatPower;
+      pushInFlightRef.current = true;
+      if (!opts?.silent) {
+        setCloudSync((prev) => ({ status: 'syncing', lastSyncedAt: prev.lastSyncedAt, errorText: null }));
+      }
+
+      try {
+        const res = await fetch('/api/taorpg/save', {
+          method: 'PUT',
+          credentials: 'include',
+          keepalive: Boolean(opts?.keepalive),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            save: payloadSave,
+            force: Boolean(opts?.force),
+            combatPower
+          })
+        });
+
+        if (res.status === 409 && !opts?.force) {
+          const data = await res.json().catch(() => null);
+          if (data?.serverSave && isValidGameState(data.serverSave)) {
+            const adopted = applyOfflineCatchup(data.serverSave, now);
+            persistLocalSnapshot(adopted.state);
+            setState(adopted.state);
+            setCloudSync({ status: 'synced', lastSyncedAt: now, errorText: null });
+            pushToast('Synced newer cloud save from Manifest database!', 'gold');
+            return true;
+          }
+        }
+
+        if (!res.ok) {
+          setCloudSync((prev) => ({
+            status: res.status === 401 ? 'offline' : 'error',
+            lastSyncedAt: prev.lastSyncedAt,
+            errorText: res.status === 401 ? 'Sign in online to sync' : `Sync failed (${res.status})`
+          }));
+          return false;
+        }
+
+        persistLocalSnapshot(payloadSave);
+        setCloudSync({ status: 'synced', lastSyncedAt: now, errorText: null });
+        return true;
+      } catch {
+        setCloudSync((prev) => ({
+          status: 'offline',
+          lastSyncedAt: prev.lastSyncedAt,
+          errorText: 'Offline — progress cached locally'
+        }));
+        return false;
+      } finally {
+        pushInFlightRef.current = false;
+      }
+    },
+    [isLocalPreview, persistLocalSnapshot, pushToast]
+  );
+
+  const syncNow = useCallback(async () => {
+    const ok = await pushToCloud(undefined, { force: false });
+    if (ok) {
+      pushToast('Synced all stats to Manifest database!', 'jade');
+    } else if (isLocalPreview) {
+      pushToast('Local preview saves in browser only.', 'gold');
+    } else {
+      pushToast('Could not reach Manifest database right now — saved locally.', 'gold');
+    }
+  }, [isLocalPreview, pushToCloud, pushToast]);
+
   useEffect(() => {
     if (initialLoad.offlineGainText) {
       pushToast(initialLoad.offlineGainText, 'gold');
     }
   }, [initialLoad.offlineGainText, pushToast]);
 
-  // Reload state if userId changes
+  // Reload state & run initial Manifest DB cloud handshake whenever userId changes
   useEffect(() => {
     const loaded = loadStateForUser(userId);
     setState(loaded.state);
     setActiveEvent(null);
     setLastTrialResult(null);
-  }, [userId]);
+    cloudReadyRef.current = false;
+    prevMilestoneKeyRef.current = null;
+
+    if (isLocalPreview) {
+      setCloudSync({ status: 'local', lastSyncedAt: null, errorText: null });
+      return;
+    }
+
+    let cancelled = false;
+    const bootstrapCloudSync = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        cloudReadyRef.current = true;
+        setCloudSync({ status: 'offline', lastSyncedAt: null, errorText: 'Offline — progress cached locally' });
+        return;
+      }
+
+      setCloudSync({ status: 'syncing', lastSyncedAt: null, errorText: null });
+      try {
+        const res = await fetch('/api/taorpg/save', { credentials: 'include' });
+        if (cancelled) return;
+        if (!res.ok) {
+          cloudReadyRef.current = true;
+          setCloudSync({
+            status: res.status === 401 ? 'offline' : 'error',
+            lastSyncedAt: null,
+            errorText: res.status === 401 ? 'Sign in online to sync' : `Sync check failed (${res.status})`
+          });
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+
+        const serverSave =
+          data?.save && isValidGameState(data.save) ? (data.save as GameState) : null;
+        const serverSavedAt = Number(data?.clientSavedAt) || 0;
+        const decision = resolveCloudSyncDecision({
+          hadLocalSave: loaded.hadLocalSave,
+          localSavedAt: loaded.initialLocalSavedAt,
+          serverSave,
+          serverSavedAt
+        });
+
+        if (decision === 'use_server' && serverSave) {
+          const adopted = applyOfflineCatchup(serverSave);
+          persistLocalSnapshot(adopted.state);
+          setState(adopted.state);
+          cloudReadyRef.current = true;
+          setCloudSync({ status: 'synced', lastSyncedAt: Date.now(), errorText: null });
+          pushToast(
+            adopted.offlineGainText
+              ? `Loaded cloud save • ${adopted.offlineGainText}`
+              : 'Loaded your cloud save from Manifest database!',
+            'jade'
+          );
+        } else {
+          cloudReadyRef.current = true;
+          await pushToCloud(loaded.state, { force: !serverSave, silent: false });
+        }
+      } catch {
+        if (cancelled) return;
+        cloudReadyRef.current = true;
+        setCloudSync({
+          status: 'offline',
+          lastSyncedAt: null,
+          errorText: 'Offline — progress cached locally'
+        });
+      }
+    };
+
+    bootstrapCloudSync();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalPreview, persistLocalSnapshot, pushToCloud, pushToast, userId]);
 
   const stats = useMemo(() => computeCultivationStats(state), [state]);
 
-  // Persist save regularly to localStorage
+  // Persist save regularly to localStorage (offline-first cache)
   useEffect(() => {
-    try {
-      const key = getSaveKey(userId);
-      localStorage.setItem(key, JSON.stringify({ ...state, lastSavedAt: Date.now() }));
-    } catch {
-      // Ignore quota errors cleanly
+    persistLocalSnapshot({ ...state, lastSavedAt: Date.now() });
+  }, [persistLocalSnapshot, state]);
+
+  // Quick debounced cloud push after major milestones (level up, breakthrough, class, trial, relic, etc.)
+  const milestoneKey = useMemo(() => {
+    const channelSum = Object.values(state.meridianLevels || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+    return [
+      state.level,
+      state.highestRealmIndex,
+      state.generation,
+      state.classId || '',
+      state.totalTrialsWon || 0,
+      state.totalPillsBrewed || 0,
+      state.completedExpeditions || 0,
+      state.unlockedArtifactIds.length,
+      state.unlockedBeastIds.length,
+      state.unlockedTitleIds.length,
+      state.disciples.length,
+      channelSum
+    ].join('|');
+  }, [
+    state.classId,
+    state.completedExpeditions,
+    state.disciples.length,
+    state.generation,
+    state.highestRealmIndex,
+    state.level,
+    state.meridianLevels,
+    state.totalPillsBrewed,
+    state.totalTrialsWon,
+    state.unlockedArtifactIds.length,
+    state.unlockedBeastIds.length,
+    state.unlockedTitleIds.length
+  ]);
+
+  useEffect(() => {
+    if (prevMilestoneKeyRef.current === null) {
+      prevMilestoneKeyRef.current = milestoneKey;
+      return;
     }
-  }, [state, userId]);
+    if (prevMilestoneKeyRef.current === milestoneKey) return;
+    prevMilestoneKeyRef.current = milestoneKey;
+    if (isLocalPreview || !cloudReadyRef.current) return;
+
+    if (quickSyncTimerRef.current) {
+      window.clearTimeout(quickSyncTimerRef.current);
+    }
+    quickSyncTimerRef.current = window.setTimeout(() => {
+      pushToCloud(undefined, { silent: true });
+    }, 1200);
+    return () => {
+      if (quickSyncTimerRef.current) {
+        window.clearTimeout(quickSyncTimerRef.current);
+      }
+    };
+  }, [isLocalPreview, milestoneKey, pushToCloud]);
+
+  // Periodic 15s Manifest DB sync + flush on online / hidden / pagehide
+  useEffect(() => {
+    if (isLocalPreview) return;
+
+    const interval = window.setInterval(() => {
+      if (cloudReadyRef.current && navigator.onLine !== false) {
+        pushToCloud(undefined, { silent: true });
+      }
+    }, 15000);
+
+    const handleOnline = () => {
+      if (cloudReadyRef.current) {
+        pushToCloud(undefined, { silent: false });
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden' && cloudReadyRef.current) {
+        pushToCloud(undefined, { keepalive: true, silent: true });
+      }
+    };
+    const handlePageHide = () => {
+      if (cloudReadyRef.current) {
+        pushToCloud(undefined, { keepalive: true, silent: true });
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [isLocalPreview, pushToCloud]);
 
   const appendChronicle = useCallback(
     (
@@ -2418,29 +2728,40 @@ export function useGameState(userId: string | number) {
           pushToast('Invalid TaoRPG save file.', 'crimson');
           return false;
         }
-        setState({ ...migrateGameState(parsed), lastSavedAt: Date.now() });
+        const imported = { ...migrateGameState(parsed), lastSavedAt: Date.now() };
+        setState(imported);
         setLastTrialResult(null);
-        pushToast('Lineage scroll imported successfully!', 'jade');
+        persistLocalSnapshot(imported);
+        if (!isLocalPreview && cloudReadyRef.current) {
+          pushToCloud(imported, { force: true });
+        }
+        pushToast('Lineage scroll imported & queued for cloud sync!', 'jade');
         return true;
       } catch {
         pushToast('Could not parse save JSON.', 'crimson');
         return false;
       }
     },
-    [pushToast]
+    [isLocalPreview, persistLocalSnapshot, pushToCloud, pushToast]
   );
 
   const resetSave = useCallback(() => {
-    const fresh = createInitialGameState();
+    const fresh = { ...createInitialGameState(), lastSavedAt: Date.now() };
     setState(fresh);
     setActiveEvent(null);
     setLastTrialResult(null);
+    persistLocalSnapshot(fresh);
+    if (!isLocalPreview && cloudReadyRef.current) {
+      pushToCloud(fresh, { force: true });
+    }
     pushToast('A new founding lineage has begun.', 'gold');
-  }, [pushToast]);
+  }, [isLocalPreview, persistLocalSnapshot, pushToCloud, pushToast]);
 
   return {
     state,
     stats,
+    cloudSync,
+    syncNow,
     activeEvent,
     toasts,
     lastTrialResult,
