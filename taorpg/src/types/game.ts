@@ -739,6 +739,7 @@ export interface PowerBreakdown {
   classBonusPct: number;
   titleBonusPct: number;
   tornBonusPct: number;
+  worldBonusPct: number;
   discipleTributePower: number;
   disciplePowerMultPct: number;
   totalPower: number;
@@ -921,6 +922,158 @@ export interface TribulationInfo {
   summary: string;
 }
 
+export type WorldEncounterKind = 'bandit' | 'rogue' | 'monster' | 'treasure' | 'gym' | 'league';
+
+export type SpiritSealTier = 'basic' | 'jade' | 'imperial';
+
+export type MonsterArchetype = 'fox' | 'serpent' | 'crane' | 'golem' | 'wolf' | 'drake' | 'stag' | 'moth';
+
+export interface SpiritSealDef {
+  tier: SpiritSealTier;
+  name: string;
+  costStones: number;
+  catchMult: number;
+  colorClass: string;
+  description: string;
+}
+
+export interface WildMonsterDef {
+  id: string;
+  regionId: string;
+  name: string;
+  element: ElementType;
+  rarity: 'common' | 'rare' | 'mythic';
+  archetype: MonsterArchetype;
+  accentHex: string;
+  basePowerPct: number;
+  baseQiPct: number;
+  catchRate: number;
+  sigMoveName: string;
+  stageNames: [string, string, string];
+  description: string;
+}
+
+export interface CapturedMonster {
+  uid: string;
+  speciesId: string;
+  nickname?: string;
+  level: number;
+  xp: number;
+  isRadiant: boolean;
+  caughtAt: number;
+  caughtRegionId: string;
+}
+
+export interface NaturalTreasureDef {
+  id: string;
+  regionId: string;
+  name: string;
+  rarity: 'common' | 'rare' | 'legendary';
+  element: ElementType;
+  absorbPower: number;
+  absorbQiPct: number;
+  absorbEssence: number;
+  absorbLifespan: number;
+  harvestStones: number;
+  harvestHerbs: number;
+  description: string;
+}
+
+export interface GymOpponentDef {
+  name: string;
+  title: string;
+  element: ElementType;
+  power: number;
+  sigMoveName: string;
+  quote: string;
+  avatar: AvatarSeed;
+}
+
+export interface WorldRegionDef {
+  index: number;
+  id: string;
+  name: string;
+  biome: string;
+  element: ElementType;
+  mapX: number;
+  mapY: number;
+  recommendedPower: number;
+  minRealmIndex: number;
+  gymName: string;
+  badgeId: string;
+  badgeName: string;
+  badgeSummary: string;
+  badgePowerPct: number;
+  badgeQiPct: number;
+  badgeCritPct: number;
+  badgeMaxEnergy: number;
+  badgeCapturePct: number;
+  badgeBtBonus: number;
+  badgeDiscipleCap: number;
+  gymStages: [GymOpponentDef, GymOpponentDef, GymOpponentDef];
+  description: string;
+}
+
+export interface DaoLeagueStageDef {
+  stageIndex: number;
+  name: string;
+  title: string;
+  element: ElementType;
+  power: number;
+  sigMoveName: string;
+  quote: string;
+  rewardStones: number;
+  rewardXp: number;
+  avatar: AvatarSeed;
+}
+
+export interface ActiveWorldEncounter {
+  id: string;
+  kind: WorldEncounterKind;
+  regionId: string;
+  usedEnergy: boolean;
+  enemyName: string;
+  enemyTitle: string;
+  enemyElement: ElementType;
+  enemyPower: number;
+  enemyMaxHp: number;
+  enemyHp: number;
+  enemySigMove: string;
+  enemyAvatar?: AvatarSeed;
+  monsterSpeciesId?: string;
+  monsterLevel?: number;
+  monsterIsRadiant?: boolean;
+  treasureId?: string;
+  gymStageIndex?: number;
+  gymTotalStages?: number;
+  leagueStageIndex?: number;
+  playerMaxHp: number;
+  playerHp: number;
+  guardedNextBoost: boolean;
+  turn: number;
+  logs: CombatLogEntry[];
+  resolved?: 'won' | 'lost' | 'caught' | 'claimed';
+}
+
+export interface WorldJourneyBonuses {
+  badgeCount: number;
+  leagueChampion: boolean;
+  powerBonusPct: number;
+  qiBonusPct: number;
+  critChancePct: number;
+  breakthroughBonus: number;
+  maxEnergyBonus: number;
+  discipleCapBonus: number;
+  captureRateBonusPct: number;
+  uniqueSpeciesCount: number;
+  uniqueTreasureCount: number;
+  completedTreasureRegions: number;
+  activeMonsterName: string | null;
+  activeMonsterStageName: string | null;
+  activeMonsterLevel: number;
+  activeMonsterElement: ElementType | null;
+}
+
 export interface GameState {
   version: number;
   generation: number;
@@ -997,6 +1150,20 @@ export interface GameState {
   loginStreak: number;
   lastLoginDateKey: string;
   totalWorldBossDamage: number;
+  unlockedRegionIndex: number;
+  activeRegionId: string;
+  regionProgress: Record<string, number>;
+  earnedBadgeIds: string[];
+  leagueClearedStage: number;
+  capturedMonsters: CapturedMonster[];
+  activeMonsterUid: string | null;
+  bestiarySpeciesIds: string[];
+  discoveredTreasureIds: string[];
+  treasureCounts: Record<string, number>;
+  spiritSeals: Record<SpiritSealTier, number>;
+  activeWorldEncounter: ActiveWorldEncounter | null;
+  worldBattlesWon: number;
+  worldTreasuresFound: number;
   lastSavedAt: number;
   lastEventAt: number;
   eventCount: number;
@@ -1075,5 +1242,6 @@ export interface DerivedCultivationStats {
   courseSpeedPct: number;
   opSuccessBonusPct: number;
   tornBonuses: TornBonuses;
+  worldBonuses: WorldJourneyBonuses;
   powerBreakdown: PowerBreakdown;
 }

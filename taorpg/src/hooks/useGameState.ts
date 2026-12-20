@@ -5,6 +5,7 @@ import {
   AttributeKey,
   BreakthroughResult,
   BreakthroughStance,
+  CapturedMonster,
   CareerTrackId,
   CharacterAttributes,
   CloudSyncState,
@@ -22,6 +23,7 @@ import {
   MeritId,
   ResonanceBonus,
   SectTrialOpponent,
+  SpiritSealTier,
   ToastMessage
 } from '../types/game';
 import {
@@ -113,6 +115,23 @@ import {
   getUtcDateKey,
   getUtcWeekKey
 } from '../data/tornWorld';
+import {
+  DAO_LEAGUE_STAGES,
+  NATURAL_TREASURE_MAP,
+  SPIRIT_SEAL_MAP,
+  WILD_MONSTER_MAP,
+  WORLD_REGIONS,
+  WORLD_REGION_MAP,
+  computeCaptureChance,
+  computeWorldBattleRewards,
+  createGymEncounter,
+  createLeagueEncounter,
+  createWildEncounter,
+  evaluateWorldJourneyBonuses,
+  getMonsterEvolutionStage,
+  getMonsterXpRequired,
+  resolveCombatTurn
+} from '../data/worldJourney';
 
 function bumpQuestCounters(
   prev: GameState,
@@ -301,7 +320,7 @@ export function migrateGameState(raw: GameState): GameState {
 
   return {
     ...raw,
-    version: 5,
+    version: 6,
     activeMethodId,
     unlockedMethodIds: unlocked,
     methodLevels,
@@ -378,12 +397,59 @@ export function migrateGameState(raw: GameState): GameState {
     weeklyClaimedIds: raw.weeklyKey === curWeekKey && Array.isArray(raw.weeklyClaimedIds) ? [...raw.weeklyClaimedIds] : [],
     loginStreak: advanceLoginStreak(raw.lastLoginDateKey || '', Number(raw.loginStreak) || 1, curDayKey),
     lastLoginDateKey: curDayKey,
-    totalWorldBossDamage: Number.isFinite(raw.totalWorldBossDamage) ? Math.max(0, raw.totalWorldBossDamage) : 0
+    totalWorldBossDamage: Number.isFinite(raw.totalWorldBossDamage) ? Math.max(0, raw.totalWorldBossDamage) : 0,
+    unlockedRegionIndex: Number.isFinite(raw.unlockedRegionIndex)
+      ? Math.max(0, Math.min(WORLD_REGIONS.length - 1, Math.floor(raw.unlockedRegionIndex)))
+      : 0,
+    activeRegionId:
+      raw.activeRegionId && WORLD_REGION_MAP[raw.activeRegionId] ? raw.activeRegionId : 'verdant_valley',
+    regionProgress:
+      raw.regionProgress && typeof raw.regionProgress === 'object' ? { ...raw.regionProgress } : {},
+    earnedBadgeIds: Array.isArray(raw.earnedBadgeIds)
+      ? Array.from(
+          new Set(
+            raw.earnedBadgeIds.filter((id) => WORLD_REGIONS.some((r) => r.badgeId === id))
+          )
+        )
+      : [],
+    leagueClearedStage: Number.isFinite(raw.leagueClearedStage)
+      ? Math.max(0, Math.min(DAO_LEAGUE_STAGES.length, Math.floor(raw.leagueClearedStage)))
+      : 0,
+    capturedMonsters: Array.isArray(raw.capturedMonsters)
+      ? raw.capturedMonsters.filter((m) => m && typeof m.uid === 'string' && Boolean(WILD_MONSTER_MAP[m.speciesId]))
+      : [],
+    activeMonsterUid:
+      raw.activeMonsterUid &&
+      Array.isArray(raw.capturedMonsters) &&
+      raw.capturedMonsters.some((m) => m && m.uid === raw.activeMonsterUid && WILD_MONSTER_MAP[m.speciesId])
+        ? raw.activeMonsterUid
+        : null,
+    bestiarySpeciesIds: Array.isArray(raw.bestiarySpeciesIds)
+      ? Array.from(new Set(raw.bestiarySpeciesIds.filter((id) => Boolean(WILD_MONSTER_MAP[id]))))
+      : [],
+    discoveredTreasureIds: Array.isArray(raw.discoveredTreasureIds)
+      ? Array.from(new Set(raw.discoveredTreasureIds.filter((id) => Boolean(NATURAL_TREASURE_MAP[id]))))
+      : [],
+    treasureCounts:
+      raw.treasureCounts && typeof raw.treasureCounts === 'object' ? { ...raw.treasureCounts } : {},
+    spiritSeals: {
+      basic: Number.isFinite(raw.spiritSeals?.basic) ? Math.max(0, Math.floor(raw.spiritSeals.basic)) : 5,
+      jade: Number.isFinite(raw.spiritSeals?.jade) ? Math.max(0, Math.floor(raw.spiritSeals.jade)) : 1,
+      imperial: Number.isFinite(raw.spiritSeals?.imperial) ? Math.max(0, Math.floor(raw.spiritSeals.imperial)) : 0
+    },
+    activeWorldEncounter:
+      raw.activeWorldEncounter && typeof raw.activeWorldEncounter === 'object' && raw.activeWorldEncounter.id
+        ? raw.activeWorldEncounter
+        : null,
+    worldBattlesWon: Number.isFinite(raw.worldBattlesWon) ? Math.max(0, Math.floor(raw.worldBattlesWon)) : 0,
+    worldTreasuresFound: Number.isFinite(raw.worldTreasuresFound)
+      ? Math.max(0, Math.floor(raw.worldTreasuresFound))
+      : 0
   };
 }
 
 export function computeCultivationStats(stateInput: GameState): DerivedCultivationStats {
-  const state = stateInput.version >= 5 ? stateInput : migrateGameState(stateInput);
+  const state = stateInput.version >= 6 ? stateInput : migrateGameState(stateInput);
   const self =
     state.cultivators.find((c) => c.isSelf) || state.cultivators[state.cultivators.length - 1];
   const realm = getRealmByIndex(self.realmIndex);
@@ -469,7 +535,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     wil: (state.attributes?.wil || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.wil || 0)
   };
   const tornBonuses = aggregateTornBonuses(state);
-  const maxEnergy = 100 + tornBonuses.maxEnergyBonus;
+  const worldBonuses = evaluateWorldJourneyBonuses(state);
+  const maxEnergy = 100 + tornBonuses.maxEnergyBonus + worldBonuses.maxEnergyBonus;
   const maxNerve = 25 + tornBonuses.maxNerveBonus;
   const energyRegenSec = 60; // +1 Energy / 60s (fast enough to stay lively + stacks offline)
   const nerveRegenSec = 90;  // +1 Nerve / 90s
@@ -486,7 +553,10 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   const xpGainMult = 1 + titleBonuses.xpBonusPct / 100;
   const critChancePct = Math.min(
     80,
-    attributeBonuses.critChancePct + classEval.critChancePct + tornBonuses.critChancePct
+    attributeBonuses.critChancePct +
+      classEval.critChancePct +
+      tornBonuses.critChancePct +
+      worldBonuses.critChancePct
   );
   const riftSpeedBonusPct = Math.min(75, attributeBonuses.riftSpeedBonusPct + classEval.riftSpeedBonusPct);
   const riftLootBonusPct = classEval.riftLootBonusPct + tornBonuses.riftLootBonusPct;
@@ -574,7 +644,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         attributeBonuses.qiBonusPct +
         classEval.qiBonusPct +
         titleBonuses.qiBonusPct +
-        tornBonuses.qiBonusPct) /
+        tornBonuses.qiBonusPct +
+        worldBonuses.qiBonusPct) /
         100) *
     ancestralMultiplier;
 
@@ -615,6 +686,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
             classEval.breakthroughBonus +
             titleBonuses.breakthroughBonus +
             tornBonuses.breakthroughBonus +
+            worldBonuses.breakthroughBonus +
             tribDefBtBonus +
             ancestorBreakthroughBonus +
             pyramid.discipleBreakthroughBonus +
@@ -644,7 +716,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         attributeBonuses.powerBonusPct +
         classEval.powerBonusPct +
         titleBonuses.powerBonusPct +
-        tornBonuses.powerBonusPct) /
+        tornBonuses.powerBonusPct +
+        worldBonuses.powerBonusPct) /
         100) *
     (1 + resPowerPct / 100);
 
@@ -653,8 +726,13 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   );
 
   const discipleCap = Math.min(
-    18,
-    3 + Math.floor(self.realmIndex / 2) + sectRank.order + classEval.extraDiscipleCap + tornBonuses.discipleCapBonus
+    22,
+    3 +
+      Math.floor(self.realmIndex / 2) +
+      sectRank.order +
+      classEval.extraDiscipleCap +
+      tornBonuses.discipleCapBonus +
+      worldBonuses.discipleCapBonus
   );
   const grandDiscipleCapPerElder = 2;
 
@@ -740,6 +818,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     courseSpeedPct,
     opSuccessBonusPct,
     tornBonuses,
+    worldBonuses,
     powerBreakdown: {
       realmBase,
       cultivationBonus,
@@ -756,6 +835,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
       classBonusPct: classEval.powerBonusPct,
       titleBonusPct: titleBonuses.powerBonusPct,
       tornBonusPct: tornBonuses.powerBonusPct,
+      worldBonusPct: worldBonuses.powerBonusPct,
       discipleTributePower: pyramid.discipleTributePower,
       disciplePowerMultPct,
       totalPower: combatPower,
@@ -1155,18 +1235,28 @@ export function useGameState(userId: string | number) {
       state.careerTrackId || '',
       state.careerRankIndex,
       state.meritPoints,
+      state.earnedBadgeIds.length,
+      state.leagueClearedStage,
+      state.bestiarySpeciesIds.length,
+      state.discoveredTreasureIds.length,
+      state.capturedMonsters.length,
       Object.values(state.stockHoldings || {}).reduce((s, n) => s + (Number(n) || 0), 0),
       channelSum
     ].join('|');
   }, [
+    state.bestiarySpeciesIds.length,
+    state.capturedMonsters.length,
     state.careerRankIndex,
     state.careerTrackId,
     state.classId,
     state.completedCourseIds.length,
     state.completedExpeditions,
     state.disciples.length,
+    state.discoveredTreasureIds.length,
+    state.earnedBadgeIds.length,
     state.generation,
     state.highestRealmIndex,
+    state.leagueClearedStage,
     state.level,
     state.meridianLevels,
     state.meritPoints,
@@ -3490,6 +3580,557 @@ export function useGameState(userId: string | number) {
     [appendChronicle, pushToast]
   );
 
+  // =========================================================================
+  // Pokémon-Style World Journey (Regions, Gyms, Monsters, Bandits, Treasures)
+  // =========================================================================
+
+  const applyMonsterXpToList = useCallback(
+    (
+      list: CapturedMonster[],
+      targetUid: string | null,
+      xpGain: number
+    ): { list: CapturedMonster[]; evolvedName: string | null; leveledTo: number | null } => {
+      if (!targetUid || xpGain <= 0) {
+        return { list, evolvedName: null, leveledTo: null };
+      }
+      let evolvedName: string | null = null;
+      let leveledTo: number | null = null;
+      const next = list.map((m) => {
+        if (m.uid !== targetUid) return m;
+        const species = WILD_MONSTER_MAP[m.speciesId];
+        const prevStage = getMonsterEvolutionStage(m.level);
+        let lv = m.level;
+        let xp = m.xp + xpGain;
+        while (lv < 100 && xp >= getMonsterXpRequired(lv)) {
+          xp -= getMonsterXpRequired(lv);
+          lv += 1;
+        }
+        if (lv > m.level) {
+          leveledTo = lv;
+          const nextStage = getMonsterEvolutionStage(lv);
+          if (nextStage > prevStage && species) {
+            evolvedName = species.stageNames[nextStage];
+          }
+        }
+        return { ...m, level: lv, xp };
+      });
+      return { list: next, evolvedName, leveledTo };
+    },
+    []
+  );
+
+  const travelToRegion = useCallback(
+    (regionId: string) => {
+      const region = WORLD_REGION_MAP[regionId];
+      if (!region) return;
+      const curr = stateRef.current;
+      if (region.index > curr.unlockedRegionIndex) {
+        pushToast(`Earn the previous Sect Badge to unlock ${region.name}!`, 'crimson');
+        return;
+      }
+      if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+        pushToast('Finish or flee your current encounter before traveling.', 'gold');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        activeRegionId: region.id,
+        activeWorldEncounter: null
+      }));
+      pushToast(`Arrived in ${region.name} (${region.biome}).`, 'jade');
+    },
+    [pushToast]
+  );
+
+  const exploreCurrentRegion = useCallback(
+    (useEnergy: boolean) => {
+      const curr = stateRef.current;
+      if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+        pushToast('Resolve your active encounter first!', 'gold');
+        return;
+      }
+      if (useEnergy && curr.energy < 5) {
+        pushToast('Need 5 Energy to explore with 2× Loot (try Free Wander!).', 'crimson');
+        return;
+      }
+      const region = WORLD_REGION_MAP[curr.activeRegionId] || WORLD_REGIONS[0];
+      const liveStats = computeCultivationStats(curr);
+      const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
+      const enc = createWildEncounter(region, liveStats.combatPower, totalCon, useEnergy);
+      const gainPct = useEnergy ? 20 : 10;
+
+      setState((prev) => ({
+        ...prev,
+        energy: useEnergy ? Math.max(0, prev.energy - 5) : prev.energy,
+        regionProgress: {
+          ...prev.regionProgress,
+          [region.id]: Math.min(100, (prev.regionProgress?.[region.id] || 0) + gainPct)
+        },
+        activeWorldEncounter: enc
+      }));
+
+      if (enc.kind === 'treasure') {
+        pushToast(`Found ${enc.enemyName}!`, 'gold');
+      } else if (enc.kind === 'monster') {
+        pushToast(
+          enc.monsterIsRadiant ? `Rare Radiant ${enc.enemyName} spotted!` : `Encountered ${enc.enemyName}!`,
+          enc.monsterIsRadiant ? 'mythic' : 'jade'
+        );
+      }
+    },
+    [pushToast]
+  );
+
+  const challengeRegionGym = useCallback(
+    (regionId: string) => {
+      const curr = stateRef.current;
+      const region = WORLD_REGION_MAP[regionId];
+      if (!region) return;
+      if (region.index > curr.unlockedRegionIndex) {
+        pushToast(`${region.name} is still locked.`, 'crimson');
+        return;
+      }
+      const progress = curr.regionProgress?.[region.id] || 0;
+      const hasBadge = curr.earnedBadgeIds.includes(region.badgeId);
+      if (progress < 100 && !hasBadge) {
+        pushToast(`Explore ${region.name} to 100% before challenging ${region.gymName}!`, 'gold');
+        return;
+      }
+      if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+        pushToast('Finish or flee your active encounter first!', 'gold');
+        return;
+      }
+      const liveStats = computeCultivationStats(curr);
+      const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
+      const enc = createGymEncounter(region, liveStats.combatPower, totalCon, 0);
+      setState((prev) => ({ ...prev, activeWorldEncounter: enc }));
+      pushToast(`Entering ${region.gymName} Gauntlet (3 Stages)!`, 'gold');
+    },
+    [pushToast]
+  );
+
+  const challengeDaoLeague = useCallback(() => {
+    const curr = stateRef.current;
+    if (curr.earnedBadgeIds.length < WORLD_REGIONS.length) {
+      pushToast(`Collect all ${WORLD_REGIONS.length} Sect Badges to enter the Grand Dao League!`, 'crimson');
+      return;
+    }
+    if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+      pushToast('Finish or flee your active encounter first!', 'gold');
+      return;
+    }
+    const stageIdx =
+      curr.leagueClearedStage >= DAO_LEAGUE_STAGES.length
+        ? DAO_LEAGUE_STAGES.length - 1
+        : Math.max(0, curr.leagueClearedStage);
+    const liveStats = computeCultivationStats(curr);
+    const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
+    const enc = createLeagueEncounter(stageIdx, liveStats.combatPower, totalCon);
+    setState((prev) => ({ ...prev, activeWorldEncounter: enc }));
+    pushToast(`Grand Dao League: Challenging ${enc.enemyName}!`, 'mythic');
+  }, [pushToast]);
+
+  const performWorldBattleAction = useCallback(
+    (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => {
+      const curr = stateRef.current;
+      const enc = curr.activeWorldEncounter;
+      if (!enc || enc.kind === 'treasure' || enc.resolved) return;
+
+      if (action === 'flee') {
+        setState((prev) => ({ ...prev, activeWorldEncounter: null }));
+        pushToast('You withdrew safely from battle.', 'jade');
+        return;
+      }
+
+      const liveStats = computeCultivationStats(curr);
+      const selfEl = liveStats.self.roots[0] || 'wood';
+      const activeMonEl = liveStats.worldBonuses.activeMonsterElement;
+      const attackerEl = options?.useMonsterElement && activeMonEl ? activeMonEl : selfEl;
+
+      const updated = resolveCombatTurn(
+        enc,
+        action,
+        liveStats.combatPower,
+        attackerEl,
+        liveStats.critChancePct
+      );
+
+      if (updated.resolved === 'won') {
+        const rewards = computeWorldBattleRewards(updated, liveStats.realm.qiRequired);
+        const region = WORLD_REGION_MAP[updated.regionId] || WORLD_REGIONS[0];
+        let badgeEarned: string | null = null;
+        let regionUnlocked: string | null = null;
+        let leagueBanner: string | null = null;
+        let evolvedNotice: string | null = null;
+
+        setState((prev) => {
+          const lvRes = applyXpGain(prev.level, prev.xp, rewards.xp);
+          const monRes = applyMonsterXpToList(
+            prev.capturedMonsters,
+            prev.activeMonsterUid,
+            rewards.monsterXp
+          );
+          if (monRes.evolvedName) {
+            evolvedNotice = monRes.evolvedName;
+          }
+
+          let nextBadges = prev.earnedBadgeIds;
+          let nextUnlockedIdx = prev.unlockedRegionIndex;
+          let nextLeagueStage = prev.leagueClearedStage;
+          let nextChronicle = prev.chronicle;
+
+          if (updated.kind === 'gym' && !prev.earnedBadgeIds.includes(region.badgeId)) {
+            nextBadges = [...prev.earnedBadgeIds, region.badgeId];
+            badgeEarned = region.badgeName;
+            if (region.index + 1 > nextUnlockedIdx && region.index + 1 < WORLD_REGIONS.length) {
+              nextUnlockedIdx = region.index + 1;
+              regionUnlocked = WORLD_REGIONS[nextUnlockedIdx].name;
+            }
+            nextChronicle = appendChronicle(
+              prev,
+              `Earned the ${region.badgeName} at ${region.gymName}!${regionUnlocked ? ` Unlocked ${regionUnlocked}.` : ''}`,
+              'sect'
+            );
+          } else if (updated.kind === 'league') {
+            const cleared = (updated.leagueStageIndex ?? 0) + 1;
+            if (cleared > nextLeagueStage) {
+              nextLeagueStage = Math.min(DAO_LEAGUE_STAGES.length, cleared);
+            }
+            leagueBanner =
+              nextLeagueStage >= DAO_LEAGUE_STAGES.length && prev.leagueClearedStage < DAO_LEAGUE_STAGES.length
+                ? 'Grand Dao League Champion!'
+                : `Cleared League Stage ${cleared}/5!`;
+            nextChronicle = appendChronicle(
+              { ...prev, chronicle: nextChronicle },
+              leagueBanner === 'Grand Dao League Champion!'
+                ? `Claimed the throne as Grand Dao League Champion!`
+                : `Defeated ${updated.enemyName} in the Grand Dao League (${cleared}/5).`,
+              'breakthrough'
+            );
+          }
+
+          const nextSeals = { ...prev.spiritSeals };
+          if (rewards.sealDropTier) {
+            nextSeals[rewards.sealDropTier] = (nextSeals[rewards.sealDropTier] || 0) + 1;
+          }
+
+          return {
+            ...prev,
+            ...bumpQuestCounters(prev, 'battle', 1),
+            qi: prev.qi + rewards.qi,
+            totalQiEarned: prev.totalQiEarned + rewards.qi,
+            spiritStones: prev.spiritStones + rewards.stones,
+            spiritHerbs: prev.spiritHerbs + rewards.herbs,
+            refiningEssence: prev.refiningEssence + rewards.essence,
+            spiritSeals: nextSeals,
+            level: lvRes.level,
+            xp: lvRes.xp,
+            unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+            cultivators: prev.cultivators.map((c) =>
+              c.isSelf
+                ? { ...c, cultivationPower: c.cultivationPower + rewards.power + lvRes.levelsGained * 5 }
+                : c
+            ),
+            capturedMonsters: monRes.list,
+            earnedBadgeIds: nextBadges,
+            unlockedRegionIndex: nextUnlockedIdx,
+            leagueClearedStage: nextLeagueStage,
+            worldBattlesWon: (prev.worldBattlesWon || 0) + 1,
+            activeWorldEncounter: updated,
+            chronicle: nextChronicle
+          };
+        });
+
+        const sealNote = rewards.sealDropTier ? ` • +1 ${SPIRIT_SEAL_MAP[rewards.sealDropTier].name}` : '';
+        if (badgeEarned) {
+          pushToast(
+            `BADGE EARNED: ${badgeEarned}!${regionUnlocked ? ` Unlocked ${regionUnlocked}!` : ''}`,
+            'mythic'
+          );
+        } else if (leagueBanner) {
+          pushToast(`${leagueBanner} +${rewards.stones.toLocaleString()} Stn`, 'mythic');
+        } else {
+          pushToast(
+            `Victory! +${rewards.stones} Stn, +${rewards.power} Pwr, +${rewards.xp} XP${sealNote}`,
+            'jade'
+          );
+        }
+        if (evolvedNotice) {
+          pushToast(`Your battle monster evolved into ${evolvedNotice}!`, 'gold');
+        }
+        return;
+      }
+
+      setState((prev) => ({ ...prev, activeWorldEncounter: updated }));
+      if (updated.resolved === 'lost') {
+        pushToast(`Defeated by ${updated.enemyName}. Train up and try again!`, 'crimson');
+      }
+    },
+    [appendChronicle, applyMonsterXpToList, pushToast]
+  );
+
+  const throwSpiritSeal = useCallback(
+    (tier: SpiritSealTier) => {
+      const curr = stateRef.current;
+      const enc = curr.activeWorldEncounter;
+      if (!enc || enc.kind !== 'monster' || enc.resolved || !enc.monsterSpeciesId) return;
+      const sealCount = curr.spiritSeals?.[tier] || 0;
+      if (sealCount <= 0) {
+        pushToast(`No ${SPIRIT_SEAL_MAP[tier].name}s left! Buy more in Bestiary.`, 'crimson');
+        return;
+      }
+      const liveStats = computeCultivationStats(curr);
+      const chance = computeCaptureChance(enc, tier, liveStats.worldBonuses.captureRateBonusPct);
+      const caught = Math.random() < chance;
+      const species = WILD_MONSTER_MAP[enc.monsterSpeciesId];
+      const seal = SPIRIT_SEAL_MAP[tier];
+
+      if (caught && species) {
+        const monUid = `mon_${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+        const newMonster: CapturedMonster = {
+          uid: monUid,
+          speciesId: species.id,
+          level: enc.monsterLevel || 1,
+          xp: 0,
+          isRadiant: Boolean(enc.monsterIsRadiant),
+          caughtAt: Date.now(),
+          caughtRegionId: enc.regionId
+        };
+        const isNewSpecies = !curr.bestiarySpeciesIds.includes(species.id);
+
+        setState((prev) => {
+          const lvRes = applyXpGain(prev.level, prev.xp, isNewSpecies ? 65 : 30);
+          return {
+            ...prev,
+            spiritSeals: { ...prev.spiritSeals, [tier]: Math.max(0, (prev.spiritSeals?.[tier] || 0) - 1) },
+            capturedMonsters: [newMonster, ...prev.capturedMonsters],
+            activeMonsterUid: prev.activeMonsterUid || monUid,
+            bestiarySpeciesIds: isNewSpecies
+              ? [...prev.bestiarySpeciesIds, species.id]
+              : prev.bestiarySpeciesIds,
+            level: lvRes.level,
+            xp: lvRes.xp,
+            unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+            activeWorldEncounter: {
+              ...enc,
+              resolved: 'caught',
+              logs: [
+                ...enc.logs,
+                {
+                  round: enc.turn,
+                  text: `Success! Your ${seal.name} sealed ${enc.enemyName} (${Math.round(chance * 100)}% odds)${isNewSpecies ? ' — NEW Bestiary entry!' : ''}!`,
+                  tone: 'victory' as const
+                }
+              ].slice(-14)
+            },
+            chronicle:
+              enc.monsterIsRadiant || isNewSpecies
+                ? appendChronicle(
+                    prev,
+                    `Tamed ${enc.monsterIsRadiant ? 'Radiant ' : ''}${species.name} (${Math.round(chance * 100)}% capture).`,
+                    'event'
+                  )
+                : prev.chronicle
+          };
+        });
+        pushToast(
+          `Captured ${enc.enemyName}!${isNewSpecies ? ' (+Bestiary)' : ''}`,
+          enc.monsterIsRadiant ? 'mythic' : 'gold'
+        );
+        return;
+      }
+
+      // Escaped seal — enemy gets 1 counterattack turn!
+      const foeDmg = Math.max(5, Math.round(enc.enemyPower * 0.2 * (0.85 + Math.random() * 0.25)));
+      const nextHp = Math.max(0, enc.playerHp - foeDmg);
+      const lost = nextHp <= 0;
+      setState((prev) => ({
+        ...prev,
+        spiritSeals: { ...prev.spiritSeals, [tier]: Math.max(0, (prev.spiritSeals?.[tier] || 0) - 1) },
+        activeWorldEncounter: {
+          ...enc,
+          playerHp: nextHp,
+          turn: enc.turn + 1,
+          resolved: lost ? 'lost' : undefined,
+          logs: [
+            ...enc.logs,
+            {
+              round: enc.turn,
+              text: `${enc.enemyName} broke free from your ${seal.name} (${Math.round(chance * 100)}% odds) and struck for ${foeDmg.toLocaleString()} dmg!`,
+              tone: 'foe' as const
+            }
+          ].slice(-14)
+        }
+      }));
+      pushToast(
+        lost
+          ? `${enc.enemyName} broke free and knocked you back!`
+          : `Broke free! Lower its HP more for higher odds.`,
+        lost ? 'crimson' : 'gold'
+      );
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const resolveWorldTreasure = useCallback(
+    (mode: 'absorb' | 'harvest') => {
+      const curr = stateRef.current;
+      const enc = curr.activeWorldEncounter;
+      if (!enc || enc.kind !== 'treasure' || !enc.treasureId) return;
+      const treasure = NATURAL_TREASURE_MAP[enc.treasureId];
+      if (!treasure) return;
+
+      const isNew = !curr.discoveredTreasureIds.includes(treasure.id);
+      const energyMult = enc.usedEnergy ? 1.5 : 1.0;
+
+      setState((prev) => {
+        const liveStats = computeCultivationStats(prev);
+        const qiGain = mode === 'absorb' ? Math.round(liveStats.realm.qiRequired * treasure.absorbQiPct * energyMult) : 0;
+        const pwrGain = mode === 'absorb' ? Math.round(treasure.absorbPower * energyMult) : 0;
+        const essGain = mode === 'absorb' ? Math.round(treasure.absorbEssence * energyMult) : 0;
+        const stoneGain = mode === 'harvest' ? Math.round(treasure.harvestStones * energyMult) : 0;
+        const herbGain = mode === 'harvest' ? Math.round(treasure.harvestHerbs * energyMult) : 0;
+        const lifeGain = mode === 'absorb' ? treasure.absorbLifespan : 0;
+        const xpGain = Math.round((isNew ? 55 : 28) * energyMult);
+        const lvRes = applyXpGain(prev.level, prev.xp, xpGain);
+
+        const nextSeals = { ...prev.spiritSeals };
+        if (mode === 'harvest' && Math.random() < 0.4) {
+          nextSeals.jade = (nextSeals.jade || 0) + 1;
+        }
+
+        return {
+          ...prev,
+          qi: prev.qi + qiGain,
+          totalQiEarned: prev.totalQiEarned + qiGain,
+          spiritStones: prev.spiritStones + stoneGain,
+          spiritHerbs: prev.spiritHerbs + herbGain,
+          refiningEssence: prev.refiningEssence + essGain,
+          spiritSeals: nextSeals,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          cultivators: prev.cultivators.map((c) =>
+            c.isSelf
+              ? {
+                  ...c,
+                  cultivationPower: c.cultivationPower + pwrGain + lvRes.levelsGained * 5,
+                  maxLifespan: c.maxLifespan + lifeGain
+                }
+              : c
+          ),
+          discoveredTreasureIds: isNew
+            ? [...prev.discoveredTreasureIds, treasure.id]
+            : prev.discoveredTreasureIds,
+          treasureCounts: {
+            ...prev.treasureCounts,
+            [treasure.id]: (prev.treasureCounts?.[treasure.id] || 0) + 1
+          },
+          worldTreasuresFound: (prev.worldTreasuresFound || 0) + 1,
+          activeWorldEncounter: null,
+          chronicle: isNew
+            ? appendChronicle(prev, `Discovered Natural Treasure: ${treasure.name} (${mode}).`, 'event')
+            : prev.chronicle
+        };
+      });
+
+      pushToast(
+        mode === 'absorb'
+          ? `Absorbed ${treasure.name}! +${Math.round(treasure.absorbPower * energyMult)} Pwr, +${treasure.absorbLifespan}y Life${isNew ? ' (+Atlas)' : ''}`
+          : `Harvested ${treasure.name}! +${Math.round(treasure.harvestStones * energyMult)} Stn, +${Math.round(treasure.harvestHerbs * energyMult)} Herbs${isNew ? ' (+Atlas)' : ''}`,
+        treasure.rarity === 'legendary' ? 'mythic' : 'gold'
+      );
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const buySpiritSeal = useCallback(
+    (tier: SpiritSealTier, qty = 1) => {
+      const seal = SPIRIT_SEAL_MAP[tier];
+      if (!seal) return;
+      const safeQty = Math.max(1, Math.floor(qty));
+      const cost = seal.costStones * safeQty;
+      const curr = stateRef.current;
+      if (curr.spiritStones < cost) {
+        pushToast(`Need ${cost.toLocaleString()} Spirit Stones.`, 'crimson');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - cost,
+        spiritSeals: { ...prev.spiritSeals, [tier]: (prev.spiritSeals?.[tier] || 0) + safeQty }
+      }));
+      pushToast(`Bought ${safeQty}× ${seal.name}!`, 'jade');
+    },
+    [pushToast]
+  );
+
+  const setActiveBattleMonster = useCallback(
+    (uid: string | null) => {
+      setState((prev) => ({ ...prev, activeMonsterUid: uid }));
+      if (uid) pushToast('Active battle monster updated!', 'jade');
+    },
+    [pushToast]
+  );
+
+  const trainBattleMonster = useCallback(
+    (uid: string) => {
+      const curr = stateRef.current;
+      const mon = curr.capturedMonsters.find((m) => m.uid === uid);
+      if (!mon) return;
+      const stoneCost = 30 + mon.level * 15;
+      const herbCost = 2;
+      if (curr.spiritStones < stoneCost || curr.spiritHerbs < herbCost) {
+        pushToast(`Need ${stoneCost} Stones & ${herbCost} Herbs to train.`, 'crimson');
+        return;
+      }
+      const xpGain = Math.round(getMonsterXpRequired(mon.level) * 0.72 + 25);
+      let evolvedName: string | null = null;
+      let newLv = mon.level;
+
+      setState((prev) => {
+        const res = applyMonsterXpToList(prev.capturedMonsters, uid, xpGain);
+        evolvedName = res.evolvedName;
+        newLv = res.leveledTo || mon.level;
+        return {
+          ...prev,
+          spiritStones: prev.spiritStones - stoneCost,
+          spiritHerbs: prev.spiritHerbs - herbCost,
+          capturedMonsters: res.list
+        };
+      });
+
+      if (evolvedName) {
+        pushToast(`EVOLVED into ${evolvedName} (Lv.${newLv})!`, 'mythic');
+      } else {
+        pushToast(`Trained monster (+${xpGain} XP)${newLv > mon.level ? ` → Lv.${newLv}!` : ''}`, 'jade');
+      }
+    },
+    [applyMonsterXpToList, pushToast]
+  );
+
+  const releaseCapturedMonster = useCallback(
+    (uid: string) => {
+      const curr = stateRef.current;
+      const mon = curr.capturedMonsters.find((m) => m.uid === uid);
+      if (!mon) return;
+      const rewardStones = 20 + mon.level * 8;
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones + rewardStones,
+        refiningEssence: prev.refiningEssence + 1,
+        capturedMonsters: prev.capturedMonsters.filter((m) => m.uid !== uid),
+        activeMonsterUid: prev.activeMonsterUid === uid ? null : prev.activeMonsterUid
+      }));
+      pushToast(`Released monster (+${rewardStones} Stones, +1 Essence).`, 'gold');
+    },
+    [pushToast]
+  );
+
+  const dismissWorldEncounter = useCallback(() => {
+    setState((prev) => ({ ...prev, activeWorldEncounter: null }));
+  }, []);
+
   const exportSave = useCallback((): string => {
     return JSON.stringify(stateRef.current, null, 2);
   }, []);
@@ -3578,6 +4219,18 @@ export function useGameState(userId: string | number) {
     respecMerits,
     claimQuest,
     applyWorldBossHit,
+    travelToRegion,
+    exploreCurrentRegion,
+    challengeRegionGym,
+    challengeDaoLeague,
+    performWorldBattleAction,
+    throwSpiritSeal,
+    resolveWorldTreasure,
+    buySpiritSeal,
+    setActiveBattleMonster,
+    trainBattleMonster,
+    releaseCapturedMonster,
+    dismissWorldEncounter,
     resolveEvent,
     dismissEvent: () => setActiveEvent(null),
     triggerManualEncounter,

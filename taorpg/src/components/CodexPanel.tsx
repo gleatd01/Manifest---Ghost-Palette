@@ -309,6 +309,14 @@ export function CodexPanel({
                   <div className="text-[9px] font-semibold text-purple-800">Mystic Rifts Cleared</div>
                   <div className="font-bold text-ink-900">{state.clearedSecretRealmIds.length} / {SECRET_REALMS.length} ({state.completedExpeditions} runs)</div>
                 </div>
+                <div className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-imperial-700">Sect Badges</div>
+                  <div className="font-bold text-ink-900">{state.earnedBadgeIds.length} / 8{state.leagueClearedStage >= 5 ? ' ★' : ''}</div>
+                </div>
+                <div className="rounded-xl border border-jade-500/35 bg-jade-100/45 p-2">
+                  <div className="text-[9px] font-semibold text-jade-700">Bestiary &amp; Treasures</div>
+                  <div className="font-bold text-ink-900">{state.bestiarySpeciesIds.length}/24 • {state.discoveredTreasureIds.length}/24</div>
+                </div>
               </div>
             </section>
           </div>

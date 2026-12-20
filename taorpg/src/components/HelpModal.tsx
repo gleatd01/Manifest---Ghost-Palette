@@ -30,7 +30,7 @@ const TOPICS: { id: NavTab; label: string }[] = [
   { id: 'cultivate', label: 'Cultivate' },
   { id: 'city', label: 'City' },
   { id: 'disciples', label: 'Disciples' },
-  { id: 'sect', label: 'Sect' },
+  { id: 'sect', label: 'World' },
   { id: 'codex', label: 'Codex' }
 ];
 
@@ -310,9 +310,21 @@ export function HelpModal({
             <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-2.5">
               <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
                 <Shield className="h-3.5 w-3.5 text-ink-800" />
-                <span>Sect Trials &amp; Random Encounters</span>
+                <span>World Map, Sect Gyms, Monsters &amp; Treasures</span>
               </h3>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                <li>
+                  <strong>8 Regions &amp; Exploration:</strong> Spend <strong>5 Energy (2× Loot, +20%)</strong> or <strong>Free Wander (+10%)</strong> to explore each region&apos;s trail and encounter wild <strong>Magical Monsters</strong>, <strong>Rogue Cultivators</strong>, <strong>Bandits</strong>, and <strong>Natural Treasures</strong>.
+                </li>
+                <li>
+                  <strong>Spirit Seals &amp; Bestiary (24 Species):</strong> Weaken wild monsters in turn-based combat to boost capture odds, then throw <em>Spirit / Jade / Imperial Seals</em>. Set an active partner to share its element, earn XP, evolve at <strong>Lv.10 &amp; Lv.25</strong>, and hunt 3% <em>Radiant</em> variants!
+                </li>
+                <li>
+                  <strong>24 Natural Treasures:</strong> Choose <strong>Absorb &amp; Refine</strong> (permanent Power, Qi, Essence &amp; Lifespan) or <strong>Harvest &amp; Sell</strong> (Stones, Herbs &amp; 40% Jade Seal). Complete all 3 treasures in a region for a +6% Set Bonus.
+                </li>
+                <li>
+                  <strong>8 Sect Gyms &amp; Grand Dao League:</strong> Reach 100% route exploration to enter each region&apos;s 3-stage Gym Gauntlet, earn its <strong>Sect Badge</strong>, and unlock the next region. Collect all 8 badges to challenge the Elite Four &amp; Champion!
+                </li>
                 <li>
                   <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top → Elder → Sect Patriarch</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
                 </li>

@@ -4,6 +4,7 @@ import { Cultivator, ManifestUser, NavTab } from './types/game';
 import { ELEMENTS } from './data/realms';
 import { getDiscipleQiRequired, getDiscipleRecruitCost } from './data/disciples';
 import { ESTATE_MAP } from './data/tornWorld';
+import { WORLD_REGIONS } from './data/worldJourney';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import { useGameState } from './hooks/useGameState';
 import { TopHud } from './components/TopHud';
@@ -128,9 +129,17 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
     }
   };
 
-  const hasAvailableTrial = game.availableTrials.some(
-    (t) => !game.state.clearedTrialIds.includes(t.id) && game.stats.combatPower >= t.power * 0.85
+  const hasGymReady = WORLD_REGIONS.some(
+    (r) =>
+      r.index <= game.state.unlockedRegionIndex &&
+      !game.state.earnedBadgeIds.includes(r.badgeId) &&
+      (game.state.regionProgress?.[r.id] || 0) >= 100
   );
+  const hasAvailableTrial =
+    hasGymReady ||
+    game.availableTrials.some(
+      (t) => !game.state.clearedTrialIds.includes(t.id) && game.stats.combatPower >= t.power * 0.85
+    );
 
   const directCount = game.state.disciples.filter((d) => d.tier === 1).length;
   const canRecruitDirect =
@@ -256,6 +265,18 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onStartExpedition={game.startExpedition}
               onApplyArenaRewards={game.applyArenaRewards}
               onApplyWorldBossHit={game.applyWorldBossHit}
+              onTravelToRegion={game.travelToRegion}
+              onExploreRegion={game.exploreCurrentRegion}
+              onChallengeGym={game.challengeRegionGym}
+              onChallengeLeague={game.challengeDaoLeague}
+              onBattleAction={game.performWorldBattleAction}
+              onThrowSeal={game.throwSpiritSeal}
+              onResolveTreasure={game.resolveWorldTreasure}
+              onBuySeal={game.buySpiritSeal}
+              onSetActiveMonster={game.setActiveBattleMonster}
+              onTrainMonster={game.trainBattleMonster}
+              onReleaseMonster={game.releaseCapturedMonster}
+              onDismissEncounter={game.dismissWorldEncounter}
               onToast={game.pushToast}
               onOpenHelp={() => setHelpTopic('sect')}
             />
@@ -410,6 +431,9 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
             </div>
             <div>
               Honors: <strong className="text-imperial-700">{game.state.unlockedHonorIds.length}/40</strong> • Merits <strong>{game.state.meritPoints}</strong>
+            </div>
+            <div>
+              Badges: <strong className="text-imperial-700">{game.state.earnedBadgeIds.length}/8</strong> • Bestiary <strong>{game.state.bestiarySpeciesIds.length}/24</strong>
             </div>
             {game.state.activeExpedition && (
               <div className="font-bold text-cinnabar-600">

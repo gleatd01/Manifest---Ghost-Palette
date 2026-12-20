@@ -1,4 +1,4 @@
-import { BookOpen, Building2, Flame, GitBranch, Shield, Users } from 'lucide-react';
+import { BookOpen, Building2, Compass, Flame, GitBranch, Users } from 'lucide-react';
 import { NavTab } from '../types/game';
 
 interface BottomNavProps {
@@ -47,8 +47,8 @@ export function BottomNav({
     },
     {
       id: 'sect',
-      label: 'Sect',
-      icon: Shield,
+      label: 'World',
+      icon: Compass,
       dotColor: hasAvailableTrial ? 'bg-cinnabar-500' : undefined
     },
     {
