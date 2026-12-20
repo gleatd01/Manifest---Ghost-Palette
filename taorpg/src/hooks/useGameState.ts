@@ -3699,7 +3699,7 @@ export function useGameState(userId: string | number) {
   );
 
   const challengeRegionGym = useCallback(
-    (regionId: string) => {
+    (regionId: string, bypassProgressGate = false) => {
       const curr = stateRef.current;
       const region = WORLD_REGION_MAP[regionId];
       if (!region) return;
@@ -3709,7 +3709,7 @@ export function useGameState(userId: string | number) {
       }
       const progress = curr.regionProgress?.[region.id] || 0;
       const hasBadge = curr.earnedBadgeIds.includes(region.badgeId);
-      if (progress < 100 && !hasBadge) {
+      if (!bypassProgressGate && progress < 100 && !hasBadge) {
         pushToast(`Explore ${region.name} to 100% before challenging ${region.gymName}!`, 'gold');
         return;
       }
@@ -3725,6 +3725,56 @@ export function useGameState(userId: string | number) {
     },
     [pushToast]
   );
+
+  const triggerOverworldEncounter = useCallback(
+    (kind: 'monster' | 'rogue' | 'bandit' | 'treasure', useEnergy: boolean) => {
+      const curr = stateRef.current;
+      if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+        return;
+      }
+      const spendEnergy = useEnergy && curr.energy >= 5;
+      const region = WORLD_REGION_MAP[curr.activeRegionId] || WORLD_REGIONS[0];
+      const liveStats = computeCultivationStats(curr);
+      const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
+      const enc = createWildEncounter(region, liveStats.combatPower, totalCon, spendEnergy, Math.random, kind);
+      const gainPct = spendEnergy ? 20 : 10;
+
+      setState((prev) => ({
+        ...prev,
+        energy: spendEnergy ? Math.max(0, prev.energy - 5) : prev.energy,
+        regionProgress: {
+          ...prev.regionProgress,
+          [region.id]: Math.min(100, (prev.regionProgress?.[region.id] || 0) + gainPct)
+        },
+        activeWorldEncounter: enc
+      }));
+
+      if (enc.kind === 'treasure') {
+        pushToast(`Found ${enc.enemyName}!`, 'gold');
+      } else if (enc.kind === 'monster') {
+        pushToast(
+          enc.monsterIsRadiant ? `Rare Radiant ${enc.enemyName} appeared!` : `Wild ${enc.enemyName} jumped out!`,
+          enc.monsterIsRadiant ? 'mythic' : 'jade'
+        );
+      } else if (enc.kind === 'bandit') {
+        pushToast(`Ambushed by ${enc.enemyName}!`, 'crimson');
+      } else {
+        pushToast(`${enc.enemyName} challenges you to a duel!`, 'gold');
+      }
+    },
+    [pushToast]
+  );
+
+  const restAtOverworldShrine = useCallback(() => {
+    setState((prev) => {
+      const liveStats = computeCultivationStats(prev);
+      return {
+        ...prev,
+        energy: Math.min(liveStats.maxEnergy, prev.energy + 2)
+      };
+    });
+    pushToast('Rested at the Spirit Shrine (+2 Energy).', 'jade');
+  }, [pushToast]);
 
   const challengeDaoLeague = useCallback(() => {
     const curr = stateRef.current;
@@ -4300,6 +4350,8 @@ export function useGameState(userId: string | number) {
     applyWorldBossHit,
     travelToRegion,
     exploreCurrentRegion,
+    triggerOverworldEncounter,
+    restAtOverworldShrine,
     challengeRegionGym,
     challengeDaoLeague,
     performWorldBattleAction,

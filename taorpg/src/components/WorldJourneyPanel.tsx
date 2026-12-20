@@ -32,6 +32,7 @@ import {
 } from '../data/worldJourney';
 import { CultivatorPortrait } from './CultivatorPortrait';
 import { MonsterEmblemSvg, WorldMapSvg } from './WorldMapSvg';
+import { OverworldTileMap } from './OverworldTileMap';
 
 type JourneySubTab = 'map' | 'bestiary' | 'treasures';
 
@@ -40,6 +41,9 @@ interface WorldJourneyPanelProps {
   stats: DerivedCultivationStats;
   onTravelToRegion: (regionId: string) => void;
   onExploreRegion: (useEnergy: boolean) => void;
+  onTriggerOverworldEncounter: (kind: 'monster' | 'rogue' | 'bandit' | 'treasure', useEnergy: boolean) => void;
+  onEnterGymFromMap: (regionId: string) => void;
+  onRestShrine: () => void;
   onChallengeGym: (regionId: string) => void;
   onChallengeLeague: () => void;
   onBattleAction: (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => void;
@@ -51,6 +55,7 @@ interface WorldJourneyPanelProps {
   onTrainMonster: (uid: string) => void;
   onReleaseMonster: (uid: string) => void;
   onDismissEncounter: () => void;
+  onToast: (msg: string, tone?: 'jade' | 'gold' | 'crimson' | 'mythic') => void;
 }
 
 export function WorldJourneyPanel({
@@ -58,6 +63,9 @@ export function WorldJourneyPanel({
   stats,
   onTravelToRegion,
   onExploreRegion,
+  onTriggerOverworldEncounter,
+  onEnterGymFromMap,
+  onRestShrine,
   onChallengeGym,
   onChallengeLeague,
   onBattleAction,
@@ -67,9 +75,11 @@ export function WorldJourneyPanel({
   onResolveMonsterSwap,
   onTrainMonster,
   onReleaseMonster,
-  onDismissEncounter
+  onDismissEncounter,
+  onToast
 }: WorldJourneyPanelProps) {
   const [subTab, setSubTab] = useState<JourneySubTab>('map');
+  const [mapMode, setMapMode] = useState<'walk' | 'atlas'>('walk');
   const [originFilter, setOriginFilter] = useState<'all' | MonsterOrigin>('all');
   const [useMonsterElement, setUseMonsterElement] = useState(false);
 
@@ -479,22 +489,101 @@ export function WorldJourneyPanel({
       {subTab === 'map' && (
         <>
           <section className="parchment-panel rounded-2xl p-3 space-y-2.5">
-            <div className="flex items-center justify-between text-[10px] font-bold">
-              <span className="uppercase tracking-widest text-jade-700">World Atlas</span>
-              <span className="text-imperial-700">
-                World Bonus: +{stats.worldBonuses.powerBonusPct}% Pwr • +{stats.worldBonuses.qiBonusPct}% Qi
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
+              <div className="inline-flex rounded-lg border border-ink-700/15 bg-parchment-200/85 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMapMode('walk')}
+                  className={`rounded-md px-2 py-0.5 text-[9.5px] font-bold transition-colors ${
+                    mapMode === 'walk'
+                      ? 'bg-jade-600 text-parchment-50 shadow-sm'
+                      : 'text-ink-600 hover:text-ink-900'
+                  }`}
+                >
+                  Walk Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapMode('atlas')}
+                  className={`rounded-md px-2 py-0.5 text-[9.5px] font-bold transition-colors ${
+                    mapMode === 'atlas'
+                      ? 'bg-ink-900 text-parchment-50 shadow-sm'
+                      : 'text-ink-600 hover:text-ink-900'
+                  }`}
+                >
+                  8-Region Atlas
+                </button>
+              </div>
+              <span className="truncate text-imperial-700">
+                +{stats.worldBonuses.powerBonusPct}% Pwr • +{stats.worldBonuses.qiBonusPct}% Qi
               </span>
             </div>
 
-            <WorldMapSvg
-              regions={WORLD_REGIONS}
-              unlockedRegionIndex={state.unlockedRegionIndex}
-              activeRegionId={state.activeRegionId}
-              earnedBadgeIds={state.earnedBadgeIds}
-              leagueClearedStage={state.leagueClearedStage}
-              onSelectRegion={onTravelToRegion}
-              onSelectLeague={onChallengeLeague}
-            />
+            {mapMode === 'walk' ? (
+              <>
+                {/* Quick Unlocked Region Jumper */}
+                <div className="flex gap-1 overflow-x-auto pb-0.5">
+                  {WORLD_REGIONS.map((r) => {
+                    const unlocked = r.index <= state.unlockedRegionIndex;
+                    const active = r.id === region.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() => onTravelToRegion(r.id)}
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[8.5px] font-bold transition-colors ${
+                          active
+                            ? 'border-jade-600 bg-jade-600 text-parchment-50'
+                            : unlocked
+                              ? 'border-ink-700/15 bg-parchment-50 text-ink-700 hover:bg-parchment-200'
+                              : 'border-ink-700/10 bg-parchment-200/70 text-ink-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {r.index + 1}. {r.name.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <OverworldTileMap
+                  region={region}
+                  unlockedRegionIndex={state.unlockedRegionIndex}
+                  earnedBadgeIds={state.earnedBadgeIds}
+                  hasActiveEncounter={Boolean(enc)}
+                  energy={state.energy}
+                  activeMonster={
+                    activeMon && activeMonEval
+                      ? {
+                          archetype: activeMonEval.species.archetype,
+                          accentHex: activeMonEval.species.accentHex,
+                          isRadiant: activeMon.isRadiant,
+                          stageName: activeMonEval.stageName
+                        }
+                      : null
+                  }
+                  onTriggerEncounter={onTriggerOverworldEncounter}
+                  onEnterGym={onEnterGymFromMap}
+                  onEnterLeague={onChallengeLeague}
+                  onTravelRegion={onTravelToRegion}
+                  onRestShrine={onRestShrine}
+                  onLockedGateToast={(msg) => onToast(msg, 'crimson')}
+                />
+              </>
+            ) : (
+              <WorldMapSvg
+                regions={WORLD_REGIONS}
+                unlockedRegionIndex={state.unlockedRegionIndex}
+                activeRegionId={state.activeRegionId}
+                earnedBadgeIds={state.earnedBadgeIds}
+                leagueClearedStage={state.leagueClearedStage}
+                onSelectRegion={(id) => {
+                  onTravelToRegion(id);
+                  setMapMode('walk');
+                }}
+                onSelectLeague={onChallengeLeague}
+              />
+            )}
 
             {/* Compact 8-Badge Case */}
             <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">

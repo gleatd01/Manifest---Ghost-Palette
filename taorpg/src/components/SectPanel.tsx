@@ -41,6 +41,9 @@ interface SectPanelProps {
   }) => void;
   onTravelToRegion: (regionId: string) => void;
   onExploreRegion: (useEnergy: boolean) => void;
+  onTriggerOverworldEncounter: (kind: 'monster' | 'rogue' | 'bandit' | 'treasure', useEnergy: boolean) => void;
+  onEnterGymFromMap: (regionId: string) => void;
+  onRestShrine: () => void;
   onChallengeGym: (regionId: string) => void;
   onChallengeLeague: () => void;
   onBattleAction: (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => void;
@@ -69,6 +72,9 @@ export function SectPanel({
   onApplyWorldBossHit,
   onTravelToRegion,
   onExploreRegion,
+  onTriggerOverworldEncounter,
+  onEnterGymFromMap,
+  onRestShrine,
   onChallengeGym,
   onChallengeLeague,
   onBattleAction,
@@ -199,6 +205,9 @@ export function SectPanel({
           stats={stats}
           onTravelToRegion={onTravelToRegion}
           onExploreRegion={onExploreRegion}
+          onTriggerOverworldEncounter={onTriggerOverworldEncounter}
+          onEnterGymFromMap={onEnterGymFromMap}
+          onRestShrine={onRestShrine}
           onChallengeGym={onChallengeGym}
           onChallengeLeague={onChallengeLeague}
           onBattleAction={onBattleAction}
@@ -210,6 +219,7 @@ export function SectPanel({
           onTrainMonster={onTrainMonster}
           onReleaseMonster={onReleaseMonster}
           onDismissEncounter={onDismissEncounter}
+          onToast={onToast}
         />
       ) : subTab === 'boss' ? (
         <WorldBossPanel

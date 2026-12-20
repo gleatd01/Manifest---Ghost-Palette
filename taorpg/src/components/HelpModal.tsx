@@ -314,6 +314,9 @@ export function HelpModal({
               </h3>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
                 <li>
+                  <strong>Walkable 13×9 Overworld Map (World → Walk Map):</strong> Move your cultivator (with your bonded Spirit Beast trailing behind!) via <strong>Tap-to-Walk</strong>, the <strong>D-Pad</strong>, or <strong>Arrow / WASD keys</strong>. Step through <em>Tall Grass</em> for wild monsters, bump into visible <em>Bandits</em> &amp; <em>Rogue Cultivators</em>, grab glowing <em>Natural Treasures</em>, rest at <em>Spirit Shrines (+2E)</em>, walk up to the <em>Sect Gym Pagoda</em> door to challenge the Gym directly, or cross border gates into unlocked regions! Toggle <strong>Free Roam</strong> vs <strong>5E 2× Loot</strong> anytime.
+                </li>
+                <li>
                   <strong>8 Regions &amp; Exploration:</strong> Spend <strong>5 Energy (2× Loot, +20%)</strong> or <strong>Free Wander (+10%)</strong> to explore each region&apos;s trail and encounter wild <strong>Magical Monsters</strong>, <strong>Rogue Cultivators</strong>, <strong>Bandits</strong>, and <strong>Natural Treasures</strong>.
                 </li>
                 <li>

@@ -267,6 +267,9 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onApplyWorldBossHit={game.applyWorldBossHit}
               onTravelToRegion={game.travelToRegion}
               onExploreRegion={game.exploreCurrentRegion}
+              onTriggerOverworldEncounter={game.triggerOverworldEncounter}
+              onEnterGymFromMap={(id) => game.challengeRegionGym(id, true)}
+              onRestShrine={game.restAtOverworldShrine}
               onChallengeGym={game.challengeRegionGym}
               onChallengeLeague={game.challengeDaoLeague}
               onBattleAction={game.performWorldBattleAction}

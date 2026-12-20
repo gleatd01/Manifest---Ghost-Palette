@@ -939,24 +939,27 @@ export function createWildEncounter(
   playerPower: number,
   playerCon: number,
   usedEnergy: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  forcedKind?: 'monster' | 'rogue' | 'bandit' | 'treasure'
 ): ActiveWorldEncounter {
-  const kind = pickWeighted<'monster' | 'rogue' | 'bandit' | 'treasure'>(
-    usedEnergy
-      ? [
-          { item: 'monster', weight: 34 },
-          { item: 'rogue', weight: 24 },
-          { item: 'bandit', weight: 22 },
-          { item: 'treasure', weight: 20 }
-        ]
-      : [
-          { item: 'monster', weight: 36 },
-          { item: 'rogue', weight: 28 },
-          { item: 'bandit', weight: 26 },
-          { item: 'treasure', weight: 10 }
-        ],
-    rng
-  );
+  const kind =
+    forcedKind ||
+    pickWeighted<'monster' | 'rogue' | 'bandit' | 'treasure'>(
+      usedEnergy
+        ? [
+            { item: 'monster', weight: 34 },
+            { item: 'rogue', weight: 24 },
+            { item: 'bandit', weight: 22 },
+            { item: 'treasure', weight: 20 }
+          ]
+        : [
+            { item: 'monster', weight: 36 },
+            { item: 'rogue', weight: 28 },
+            { item: 'bandit', weight: 26 },
+            { item: 'treasure', weight: 10 }
+          ],
+      rng
+    );
 
   const playerMaxHp = computePlayerHp(playerPower, playerCon);
   const encId = `enc_${Date.now()}_${Math.floor(rng() * 99999)}`;
