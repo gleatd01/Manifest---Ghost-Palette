@@ -222,11 +222,14 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
             <SectPanel
               state={game.state}
               stats={game.stats}
+              user={user}
               trials={game.availableTrials}
               lastTrialResult={game.lastTrialResult}
               onChallengeTrial={game.challengeSectTrial}
               onSeekEncounter={game.triggerManualEncounter}
               onStartExpedition={game.startExpedition}
+              onApplyArenaRewards={game.applyArenaRewards}
+              onToast={game.pushToast}
               onOpenHelp={() => setHelpTopic('sect')}
             />
           )}

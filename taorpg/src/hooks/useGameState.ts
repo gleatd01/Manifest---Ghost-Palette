@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlchemyPill,
+  ArenaRewards,
   AttributeKey,
   BreakthroughResult,
   BreakthroughStance,
@@ -2716,6 +2717,61 @@ export function useGameState(userId: string | number) {
     [appendChronicle, pushToast]
   );
 
+  const applyArenaRewards = useCallback(
+    (params: {
+      rewards: ArenaRewards;
+      defenderName: string;
+      defenderIsNpc: boolean;
+      won: boolean;
+      ratingDelta: number;
+    }) => {
+      const { rewards, defenderName, defenderIsNpc, won, ratingDelta } = params;
+      setState((prev) => {
+        const lvRes = applyXpGain(prev.level, prev.xp, rewards.xp);
+        const nextState: GameState = {
+          ...prev,
+          qi: prev.qi + rewards.qi,
+          totalQiEarned: prev.totalQiEarned + rewards.qi,
+          spiritStones: prev.spiritStones + rewards.stones,
+          spiritHerbs: prev.spiritHerbs + rewards.herbs,
+          refiningEssence: prev.refiningEssence + rewards.essence,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          totalTrialsWon: (prev.totalTrialsWon || 0) + (won ? 1 : 0),
+          cultivators: prev.cultivators.map((c) =>
+            c.isSelf
+              ? {
+                  ...c,
+                  cultivationPower:
+                    c.cultivationPower + Math.max(0, rewards.power) + lvRes.levelsGained * 5
+                }
+              : c
+          ),
+          chronicle: appendChronicle(
+            prev,
+            `[ARENA] ${won ? 'Defeated' : 'Sparred with'} ${defenderName}${
+              defenderIsNpc ? '' : ' (Player)'
+            } (${ratingDelta >= 0 ? '+' : ''}${ratingDelta} Rating, +${rewards.stones} Stones, +${rewards.xp} XP).`,
+            'sect'
+          )
+        };
+        const titles = checkNewTitles(nextState);
+        if (titles.length > 0) {
+          nextState.unlockedTitleIds = [...prev.unlockedTitleIds, ...titles.map((t) => t.id)];
+        }
+        return nextState;
+      });
+      pushToast(
+        won
+          ? `Arena Victory vs ${defenderName}! +${rewards.stones} Stones, +${rewards.xp} XP`
+          : `Arena Spar vs ${defenderName}: +${rewards.stones} Stones, +${rewards.xp} XP`,
+        won ? 'gold' : 'jade'
+      );
+    },
+    [appendChronicle, pushToast]
+  );
+
   const exportSave = useCallback((): string => {
     return JSON.stringify(stateRef.current, null, 2);
   }, []);
@@ -2789,6 +2845,7 @@ export function useGameState(userId: string | number) {
     selectClass,
     startExpedition,
     challengeSectTrial,
+    applyArenaRewards,
     resolveEvent,
     dismissEvent: () => setActiveEvent(null),
     triggerManualEncounter,

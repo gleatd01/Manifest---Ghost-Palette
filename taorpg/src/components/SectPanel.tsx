@@ -1,37 +1,52 @@
 import { useState } from 'react';
 import { Compass, HelpCircle, Shield, Swords, Trophy } from 'lucide-react';
 import {
+  ArenaRewards,
   DerivedCultivationStats,
   GameState,
   LastTrialResult,
+  ManifestUser,
   SectTrialOpponent
 } from '../types/game';
 import { ELEMENTS, SECT_RANKS, doesElementOvercome, getRealmByIndex } from '../data/realms';
 import { CultivatorPortrait } from './CultivatorPortrait';
 import { SecretRealmsSection } from './SecretRealmsSection';
+import { ArenaPanel } from './ArenaPanel';
 
 interface SectPanelProps {
   state: GameState;
   stats: DerivedCultivationStats;
+  user: ManifestUser;
   trials: SectTrialOpponent[];
   lastTrialResult: LastTrialResult | null;
   onChallengeTrial: (trial: SectTrialOpponent) => LastTrialResult;
   onSeekEncounter: () => void;
   onStartExpedition: (secretRealmId: string) => void;
+  onApplyArenaRewards: (params: {
+    rewards: ArenaRewards;
+    defenderName: string;
+    defenderIsNpc: boolean;
+    won: boolean;
+    ratingDelta: number;
+  }) => void;
+  onToast: (msg: string, tone?: 'jade' | 'gold' | 'crimson' | 'mythic') => void;
   onOpenHelp: () => void;
 }
 
 export function SectPanel({
   state,
   stats,
+  user,
   trials,
   lastTrialResult,
   onChallengeTrial,
   onSeekEncounter,
   onStartExpedition,
+  onApplyArenaRewards,
+  onToast,
   onOpenHelp
 }: SectPanelProps) {
-  const [subTab, setSubTab] = useState<'trials' | 'realms'>('trials');
+  const [subTab, setSubTab] = useState<'trials' | 'realms' | 'arena'>('trials');
   const selfElement = stats.self.roots[0] || 'wood';
 
   return (
@@ -83,32 +98,51 @@ export function SectPanel({
       </section>
 
       {/* Sub-tabs */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
         <button
           type="button"
           onClick={() => setSubTab('trials')}
-          className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
             subTab === 'trials'
               ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Trials &amp; Roam
+          Trials
         </button>
         <button
           type="button"
           onClick={() => setSubTab('realms')}
-          className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
             subTab === 'realms'
               ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Secret Rifts{state.activeExpedition ? ` (${Math.round(state.activeExpedition.progress)}%)` : ''}
+          Rifts{state.activeExpedition ? ` (${Math.round(state.activeExpedition.progress)}%)` : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('arena')}
+          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+            subTab === 'arena'
+              ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
+              : 'text-ink-500 hover:text-ink-900'
+          }`}
+        >
+          Arena (PvP)
         </button>
       </div>
 
-      {subTab === 'realms' ? (
+      {subTab === 'arena' ? (
+        <ArenaPanel
+          state={state}
+          stats={stats}
+          user={user}
+          onApplyArenaRewards={onApplyArenaRewards}
+          onToast={onToast}
+        />
+      ) : subTab === 'realms' ? (
         <SecretRealmsSection
           state={state}
           stats={stats}

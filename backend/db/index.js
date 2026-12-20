@@ -32,7 +32,8 @@ const inMemoryDb = {
     ],
     users: [{ id: 1, username: 'jules', email: 'jules@example.com', plan_type: 'free' }],
     topics: [],
-    taorpg_saves: new Map()
+    taorpg_saves: new Map(),
+    taorpg_arena_battles: []
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -101,6 +102,65 @@ pool.query = async (text, params) => {
             inMemoryDb.tasks = inMemoryDb.tasks.filter(t => !(t.id == id && t.user_id == userId));
             return { rows: [] };
         }
+        if (queryText.includes('from taorpg_saves') && queryText.includes('join users')) {
+            const joinRow = (row) => {
+                const u = inMemoryDb.users.find((usr) => String(usr.id) === String(row.user_id)) || {
+                    id: row.user_id,
+                    username: `Player${row.user_id}`,
+                    email: null
+                };
+                return { ...row, username: u.username, email: u.email };
+            };
+            let rows = Array.from(inMemoryDb.taorpg_saves.values()).map(joinRow);
+            if (queryText.includes('where s.user_id = $1')) {
+                rows = rows.filter((r) => String(r.user_id) === String(params?.[0]));
+            } else if (queryText.includes('where s.user_id != $1')) {
+                rows = rows.filter((r) => String(r.user_id) !== String(params?.[0]));
+                const refPower = Number(params?.[1]) || 0;
+                rows.sort((a, b) => Math.abs(a.combat_power - refPower) - Math.abs(b.combat_power - refPower));
+                rows = rows.slice(0, 8);
+            } else {
+                rows.sort((a, b) => (b.arena_rating - a.arena_rating) || (b.combat_power - a.combat_power));
+                rows = rows.slice(0, 25);
+            }
+            return { rows };
+        }
+        if (queryText.includes('update taorpg_saves set arena_rating')) {
+            const userId = String(params?.[3]);
+            const existing = inMemoryDb.taorpg_saves.get(userId);
+            if (existing) {
+                existing.arena_rating = Number(params?.[0]) || 1000;
+                existing.arena_wins = Number(params?.[1]) || 0;
+                existing.arena_losses = Number(params?.[2]) || 0;
+                existing.updated_at = new Date().toISOString();
+            }
+            return { rows: existing ? [existing] : [] };
+        }
+        if (queryText.includes('insert into taorpg_arena_battles')) {
+            const battle = {
+                id: inMemoryDb.taorpg_arena_battles.length + 1,
+                attacker_user_id: params?.[0],
+                attacker_name: params?.[1],
+                defender_user_id: params?.[2] ?? null,
+                defender_name: params?.[3],
+                defender_is_npc: Boolean(params?.[4]),
+                attacker_power: Number(params?.[5]) || 0,
+                defender_power: Number(params?.[6]) || 0,
+                attacker_won: Boolean(params?.[7]),
+                rating_delta: Number(params?.[8]) || 0,
+                summary: params?.[9] || '',
+                created_at: new Date().toISOString()
+            };
+            inMemoryDb.taorpg_arena_battles.unshift(battle);
+            return { rows: [{ id: battle.id, created_at: battle.created_at }] };
+        }
+        if (queryText.includes('from taorpg_arena_battles')) {
+            const userId = String(params?.[0]);
+            const rows = inMemoryDb.taorpg_arena_battles
+                .filter((b) => String(b.attacker_user_id) === userId || String(b.defender_user_id) === userId)
+                .slice(0, 15);
+            return { rows };
+        }
         if (queryText.includes('from taorpg_saves')) {
             const userId = String(params?.[0]);
             const row = inMemoryDb.taorpg_saves.get(userId);
@@ -110,6 +170,7 @@ pool.query = async (text, params) => {
             const userId = String(params?.[0]);
             const nowIso = new Date().toISOString();
             const parsedSave = typeof params?.[1] === 'string' ? JSON.parse(params[1]) : params?.[1];
+            const prev = inMemoryDb.taorpg_saves.get(userId);
             const row = {
                 user_id: params?.[0],
                 save_json: parsedSave,
@@ -119,6 +180,9 @@ pool.query = async (text, params) => {
                 realm_index: Number(params?.[5]) || 0,
                 combat_power: Number(params?.[6]) || 0,
                 client_saved_at: Number(params?.[7]) || 0,
+                arena_rating: prev ? prev.arena_rating : 1000,
+                arena_wins: prev ? prev.arena_wins : 0,
+                arena_losses: prev ? prev.arena_losses : 0,
                 updated_at: nowIso
             };
             inMemoryDb.taorpg_saves.set(userId, row);
@@ -168,7 +232,30 @@ export async function initDB() {
                 realm_index INTEGER NOT NULL DEFAULT 0,
                 combat_power BIGINT NOT NULL DEFAULT 0,
                 client_saved_at BIGINT NOT NULL DEFAULT 0,
+                arena_rating INTEGER NOT NULL DEFAULT 1000,
+                arena_wins INTEGER NOT NULL DEFAULT 0,
+                arena_losses INTEGER NOT NULL DEFAULT 0,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+        try { await pool.query(`ALTER TABLE taorpg_saves ADD COLUMN arena_rating INTEGER NOT NULL DEFAULT 1000`); } catch (e) {}
+        try { await pool.query(`ALTER TABLE taorpg_saves ADD COLUMN arena_wins INTEGER NOT NULL DEFAULT 0`); } catch (e) {}
+        try { await pool.query(`ALTER TABLE taorpg_saves ADD COLUMN arena_losses INTEGER NOT NULL DEFAULT 0`); } catch (e) {}
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS taorpg_arena_battles (
+                id SERIAL PRIMARY KEY,
+                attacker_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                attacker_name VARCHAR(120) NOT NULL,
+                defender_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                defender_name VARCHAR(120) NOT NULL,
+                defender_is_npc BOOLEAN NOT NULL DEFAULT false,
+                attacker_power BIGINT NOT NULL DEFAULT 0,
+                defender_power BIGINT NOT NULL DEFAULT 0,
+                attacker_won BOOLEAN NOT NULL,
+                rating_delta INTEGER NOT NULL DEFAULT 0,
+                summary TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         `);
 

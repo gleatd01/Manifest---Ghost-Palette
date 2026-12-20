@@ -286,6 +286,9 @@ export function HelpModal({
                   <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top → Elder → Sect Patriarch</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.
                 </li>
                 <li>
+                  <strong>Multiplayer Arena (PvP &amp; NPCs):</strong> Challenge other <strong>Manifest player accounts</strong> asynchronously, climb the global Leaderboard, check your defense logs, or reroll and battle 4 power-scaled randomized NPC rivals (works offline too!).
+                </li>
+                <li>
                   <strong>Mystic Rifts:</strong> Send yourself into timed expeditions (accelerated by AGI and Spellblade speed, progressing offline too!) to gather <strong>Spirit Herbs</strong>, <strong>Refining Essence</strong>, Stones, and System XP.
                 </li>
                 <li>

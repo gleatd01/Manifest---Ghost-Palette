@@ -309,6 +309,84 @@ export interface CloudSyncState {
   errorText: string | null;
 }
 
+export interface ArenaOpponent {
+  id: string;
+  userId?: number | string;
+  isNpc: boolean;
+  isMe: boolean;
+  displayName: string;
+  title: string;
+  tier: 'Player' | 'Challenger' | 'Rival' | 'Elite' | 'Bounty Boss';
+  level: number;
+  realmIndex: number;
+  rankBadge: string;
+  generation: number;
+  combatPower: number;
+  element: ElementType;
+  classId: LitRpgClassId | null;
+  avatar: AvatarSeed;
+  rating: number;
+  wins: number;
+  losses: number;
+}
+
+export interface ArenaLeaderboardEntry extends ArenaOpponent {
+  rank: number;
+}
+
+export interface ArenaBattleHistoryEntry {
+  id: number | string;
+  isDefense: boolean;
+  attackerName: string;
+  defenderName: string;
+  defenderIsNpc: boolean;
+  attackerPower: number;
+  defenderPower: number;
+  attackerWon: boolean;
+  ratingDelta: number;
+  summary: string;
+  createdAt: string;
+}
+
+export interface ArenaRewards {
+  stones: number;
+  qi: number;
+  xp: number;
+  power: number;
+  herbs: number;
+  essence: number;
+}
+
+export interface ArenaBattleResult {
+  battleId: number | string;
+  won: boolean;
+  logs: CombatLogEntry[];
+  attackerRating: number;
+  ratingDelta: number;
+  attackerWins: number;
+  attackerLosses: number;
+  defenderName: string;
+  defenderIsNpc: boolean;
+  defenderPower: number;
+  rewards: ArenaRewards;
+}
+
+export interface ArenaOverviewData {
+  me: {
+    userId: number | string;
+    displayName: string;
+    rating: number;
+    wins: number;
+    losses: number;
+    combatPower: number;
+    realmIndex: number;
+  };
+  players: ArenaOpponent[];
+  npcs: ArenaOpponent[];
+  leaderboard: ArenaLeaderboardEntry[];
+  recentBattles: ArenaBattleHistoryEntry[];
+}
+
 export interface ChronicleEntry {
   id: string;
   year: number;
