@@ -164,3 +164,38 @@
 .animate-slide-up {
   animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes hitShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.animate-hit-shake {
+  animation: hitShake 0.34s ease-in-out;
+}
+
+@keyframes softBounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.animate-soft-bounce {
+  animation: softBounce 1.8s ease-in-out infinite;
+}

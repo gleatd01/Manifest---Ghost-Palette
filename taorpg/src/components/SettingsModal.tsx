@@ -12,11 +12,12 @@ import {
   WifiOff,
   X
 } from 'lucide-react';
-import { CloudSyncState, GameState } from '../types/game';
+import { CloudSyncState } from '../types/game';
+import { V7GameState, V7Preferences } from '../types/v7';
 
 interface SettingsModalProps {
   open: boolean;
-  state: GameState;
+  state: V7GameState;
   cloudSync: CloudSyncState;
   swCachedReady: boolean;
   isOnline: boolean;
@@ -25,7 +26,8 @@ interface SettingsModalProps {
   onSyncNow: () => void;
   onInstallNative: () => void;
   onCheckUpdate: () => void;
-  onTogglePreference: (key: 'autoAdvanceDisciples' | 'showFloatingText', value: boolean) => void;
+  onTogglePreference: <K extends keyof V7Preferences>(key: K, value: V7Preferences[K]) => void;
+  onSetWorldSeed: (seed: number) => void;
   onExportSave: () => string;
   onImportSave: (json: string) => boolean;
   onResetSave: () => void;
@@ -44,12 +46,14 @@ export function SettingsModal({
   onInstallNative,
   onCheckUpdate,
   onTogglePreference,
+  onSetWorldSeed,
   onExportSave,
   onImportSave,
   onResetSave,
   onToast
 }: SettingsModalProps) {
   const [pasteText, setPasteText] = useState('');
+  const [seedInput, setSeedInput] = useState(String(state.worldSeed));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,7 +65,7 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `taorpg-lineage-gen${state.generation}.json`;
+    a.download = `taorpg-v7-p${state.planeIndex + 1}-z${state.currentZoneNumber}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onToast('Save scroll exported!', 'jade');
@@ -87,6 +91,15 @@ export function SettingsModal({
     e.target.value = '';
   };
 
+  const handleApplySeed = () => {
+    const parsed = parseInt(seedInput.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      onToast('Enter a positive whole number seed.', 'crimson');
+      return;
+    }
+    onSetWorldSeed(parsed);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/55 p-3 backdrop-blur-sm"
@@ -98,12 +111,11 @@ export function SettingsModal({
       }}
     >
       <div className="parchment-panel ink-brush-border flex max-h-[88dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl shadow-scroll">
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-ink-700/15 bg-parchment-50/95 px-4 py-3">
           <div className="flex items-center gap-2">
             <Settings className="h-4 w-4 text-jade-600" />
             <h2 id="taorpg-settings-title" className="font-serif text-base font-bold text-ink-900">
-              Sect Settings &amp; Offline App
+              Settings &amp; Offline App
             </h2>
           </div>
           <button
@@ -116,9 +128,8 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* Scrollable Content */}
         <div className="scroll-paper flex-1 space-y-3 overflow-y-auto p-3.5">
-          {/* Manifest Database Cloud Sync Card */}
+          {/* Cloud Sync */}
           <section className="rounded-xl border border-jade-500/40 bg-jade-100/35 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -141,13 +152,10 @@ export function SettingsModal({
                           : ''
                       }`
                     : cloudSync.status === 'syncing'
-                      ? 'Syncing all stats to Manifest PostgreSQL…'
+                      ? 'Syncing to Manifest PostgreSQL…'
                       : cloudSync.status === 'local'
                         ? 'Local dev preview (browser storage only)'
-                        : cloudSync.errorText || 'Offline — cached locally until reconnected'}
-                </p>
-                <p className="mt-0.5 text-[9.5px] text-ink-600 leading-snug">
-                  Auto-syncs every 15s and on major milestones across iPhone, iPad, and desktop while staying playable offline.
+                        : cloudSync.errorText || 'Offline — cached locally'}
                 </p>
               </div>
               <button
@@ -168,7 +176,7 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* PWA Offline App Card (Piano-style) */}
+          {/* PWA Offline App */}
           <section className="rounded-xl border border-jade-500/35 bg-parchment-50/95 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -191,7 +199,7 @@ export function SettingsModal({
                   </span>
                 </p>
                 <p className="mt-1 text-[10px] text-ink-500 leading-snug">
-                  On iPad/iPhone Safari, tap <strong>Share → Add to Home Screen</strong> to install TaoRPG as its own standalone app.
+                  On iPad/iPhone Safari, tap <strong>Share → Add to Home Screen</strong> to install TaoRPG.
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-1.5">
@@ -217,50 +225,69 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Idle & RTS Preferences */}
+          {/* Preferences */}
           <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-3 space-y-2.5">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-ink-600">
-              Idle &amp; RTS Preferences
+              Gameplay Preferences
             </h3>
 
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div>
-                <div className="text-xs font-bold text-ink-900">Auto-Advance Disciples</div>
+                <div className="text-xs font-bold text-ink-900">Auto-Composite Spoils</div>
                 <div className="text-[10px] text-ink-500">
-                  Automatically promote disciples when their Qi fills (up to Master&apos;s realm)
+                  Immediately refine Spoils Qi &amp; Power right after each battle victory
                 </div>
               </div>
               <input
                 type="checkbox"
-                checked={state.autoAdvanceDisciples}
-                onChange={(e) => onTogglePreference('autoAdvanceDisciples', e.target.checked)}
+                checked={state.preferences.autoCompositeSpoils}
+                onChange={(e) => onTogglePreference('autoCompositeSpoils', e.target.checked)}
                 className="h-4 w-4 accent-jade-600 rounded"
               />
             </label>
 
             <label className="flex items-center justify-between gap-3 cursor-pointer border-t border-ink-700/10 pt-2">
               <div>
-                <div className="text-xs font-bold text-ink-900">Floating +Qi Numbers</div>
+                <div className="text-xs font-bold text-ink-900">Floating Numbers</div>
                 <div className="text-[10px] text-ink-500">
-                  Show animated +Qi numbers when tapping the meditation altar
+                  Show animated +Qi numbers when gathering Qi
                 </div>
               </div>
               <input
                 type="checkbox"
-                checked={state.showFloatingText}
+                checked={state.preferences.showFloatingText}
                 onChange={(e) => onTogglePreference('showFloatingText', e.target.checked)}
                 className="h-4 w-4 accent-jade-600 rounded"
               />
             </label>
+
+            <div className="border-t border-ink-700/10 pt-2">
+              <div className="text-xs font-bold text-ink-900">World Map Seed</div>
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  type="number"
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                  className="flex-1 rounded-lg border border-ink-700/20 bg-parchment-100 px-2.5 py-1 text-xs font-mono text-ink-900"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplySeed}
+                  className="rounded-lg bg-ink-900 px-3 py-1 text-[10.5px] font-bold text-parchment-50"
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
           </section>
 
           {/* Save Scroll Management */}
           <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-3">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-ink-600">
-              Save Scroll (Local Backup)
+              Save Scroll (v7 Backup)
             </h3>
             <p className="mt-0.5 text-[10px] text-ink-500">
-              Auto-saved locally under your Manifest account ({state.cultivators.length} lineage members, {state.disciples.length} disciples).
+              Plane {state.planeIndex + 1} • Zone {state.currentZoneNumber} • {Object.keys(state.zoneStars).length} cleared spots • {state.disciples.length} disciples
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button
@@ -303,7 +330,7 @@ export function SettingsModal({
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
                 rows={2}
-                placeholder="Or paste exported save JSON here..."
+                placeholder="Or paste v7 save JSON here..."
                 className="w-full rounded-lg border border-ink-700/20 bg-parchment-100 p-1.5 font-mono text-[9.5px] text-ink-800 focus:border-jade-500 focus:outline-none"
               />
               {pasteText.trim().length > 0 && (
@@ -320,12 +347,12 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Reset Bloodline */}
+          {/* Reset Save */}
           <section className="rounded-xl border border-cinnabar-500/35 bg-cinnabar-100/35 p-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h4 className="font-serif text-xs font-bold text-cinnabar-600">Reset Bloodline</h4>
-                <p className="text-[10px] text-ink-700">Restart fresh from Gen 3.</p>
+                <h4 className="font-serif text-xs font-bold text-cinnabar-600">Reset Progress</h4>
+                <p className="text-[10px] text-ink-700">Restart fresh on Earth Plane Zone 1.</p>
               </div>
               {!showResetConfirm ? (
                 <button

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taorpg-pwa-v11';
+const CACHE_NAME = 'taorpg-pwa-v12';
 const PRECACHE_URLS = [
   './',
   './index.html',
