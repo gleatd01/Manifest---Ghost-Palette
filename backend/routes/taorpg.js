@@ -3,6 +3,8 @@ import { pool } from '../db/index.js';
 import { ensureAuthenticatedOrApiKey } from '../middleware/auth.js';
 
 const router = express.Router();
+const MAX_SAFE_DB_POWER = 9_000_000_000_000_000;
+const clampDbPower = (v) => Math.min(MAX_SAFE_DB_POWER, Math.max(0, Math.round(Number(v) || 0)));
 
 const ELEMENTS = ['wood', 'fire', 'earth', 'water', 'metal'];
 const ELEMENT_LABELS = { wood: 'Wood', fire: 'Fire', earth: 'Earth', water: 'Water', metal: 'Metal' };
@@ -355,7 +357,7 @@ router.put('/save', ensureAuthenticatedOrApiKey, async (req, res) => {
         const generation = Math.max(1, Math.floor(Number(save.generation) || 3));
         const self = save.cultivators.find((c) => c && c.isSelf);
         const realmIndex = Math.max(0, Math.floor(Number(self?.realmIndex) || 0));
-        const power = Math.max(0, Math.round(Number(combatPower) || 0));
+                const power = clampDbPower(combatPower);
         const serialized = JSON.stringify({ ...save, lastSavedAt: clientSavedAt });
 
         const result = await pool.query(
@@ -517,7 +519,10 @@ router.post('/arena/battle', ensureAuthenticatedOrApiKey, async (req, res) => {
         const atkRating = atkRow ? Math.max(600, Number(atkRow.arena_rating) || 1000) : 1000;
         const atkWins = atkRow ? Math.max(0, Number(atkRow.arena_wins) || 0) : 0;
         const atkLosses = atkRow ? Math.max(0, Number(atkRow.arena_losses) || 0) : 0;
-        const safeAtkPower = Math.max(100, Math.round(Number(attackerPower) || Number(atkRow?.combat_power) || 300));
+        const safeAtkPower = Math.min(
+            MAX_SAFE_DB_POWER,
+            Math.max(100, Math.round(Number(attackerPower) || Number(atkRow?.combat_power) || 300))
+        );
 
         let defender;
         let defRow = null;
@@ -618,7 +623,7 @@ router.post('/arena/battle', ensureAuthenticatedOrApiKey, async (req, res) => {
                 defender.name,
                 defender.isNpc,
                 safeAtkPower,
-                defender.power,
+                Math.min(MAX_SAFE_DB_POWER, Math.max(0, Math.round(Number(defender.power) || 0))),
                 sim.won,
                 sim.ratingDelta,
                 summary
@@ -748,7 +753,7 @@ router.post('/world-boss/attack', ensureAuthenticatedOrApiKey, async (req, res) 
         } = req.body || {};
 
         const safeEnergy = energySpent >= 25 ? 25 : 10;
-        const safePower = Math.max(100, Math.round(Number(attackerPower) || 300));
+        const safePower = Math.min(MAX_SAFE_DB_POWER, Math.max(100, Math.round(Number(attackerPower) || 300)));
         const safeCrit = Math.max(0, Math.min(75, Number(attackerCritPct) || 8));
         const atkEl = ELEMENTS.includes(attackerElement) ? attackerElement : 'wood';
 

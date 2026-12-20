@@ -276,9 +276,9 @@ export function computeDisciplePyramid(
 
   let discipleStonePerMin = 0;
   let tributeChannelers = 0;
-  const tributeAmp = 1 + methodTributeBonusPct / 100;
+  const tributeAmp = 1 + Math.min(180, methodTributeBonusPct) / 100;
 
-  // Pass 1: Tier 2 Grand-Disciples feed upward into Tier 1 Senior Disciples
+  // Pass 1: Tier 2 Grand-Disciples feed upward into Tier 1 Senior Disciples (no double-amp!)
   for (const d of disciples) {
     if (d.tier !== 2) continue;
     const assign = DISCIPLE_ASSIGNMENTS[d.assignment] || DISCIPLE_ASSIGNMENTS.cultivate;
@@ -287,8 +287,8 @@ export function computeDisciplePyramid(
     const qiRate = getDiscipleQiGainPerSec(d, methodDiscipleQiPct, territoryDiscipleQiPct);
 
     effectivePowers[d.id] = ownPower;
-    const upPower = Math.round(ownPower * assign.tributePowerRatio * loyaltyMult * tributeAmp);
-    const upQi = qiRate * assign.tributeQiRatio * loyaltyMult * tributeAmp;
+    const upPower = Math.round(ownPower * assign.tributePowerRatio * 0.65 * loyaltyMult);
+    const upQi = qiRate * assign.tributeQiRatio * 0.65 * loyaltyMult;
     tributePowerById[d.id] = upPower;
     tributeQiById[d.id] = Number(upQi.toFixed(2));
 

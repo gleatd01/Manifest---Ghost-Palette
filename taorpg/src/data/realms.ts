@@ -175,7 +175,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Foundation Peak',
     major: 'Foundation Establishment',
     subStage: 'Peak',
-    qiRequired: 4800,
+    qiRequired: 9600,
     baseSuccessChance: 0.48,
     powerBase: 1900,
     lifespanGrant: 310,
@@ -191,7 +191,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Golden Core',
     major: 'Golden Core',
     subStage: 'Early',
-    qiRequired: 9200,
+    qiRequired: 22000,
     baseSuccessChance: 0.44,
     powerBase: 3200,
     lifespanGrant: 480,
@@ -207,7 +207,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Core Peak',
     major: 'Golden Core',
     subStage: 'Peak',
-    qiRequired: 17500,
+    qiRequired: 48000,
     baseSuccessChance: 0.38,
     powerBase: 5100,
     lifespanGrant: 620,
@@ -223,7 +223,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Nascent Soul',
     major: 'Nascent Soul',
     subStage: 'Early',
-    qiRequired: 34000,
+    qiRequired: 105000,
     baseSuccessChance: 0.34,
     powerBase: 8800,
     lifespanGrant: 950,
@@ -239,7 +239,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Soul Peak',
     major: 'Nascent Soul',
     subStage: 'Peak',
-    qiRequired: 65000,
+    qiRequired: 225000,
     baseSuccessChance: 0.28,
     powerBase: 14800,
     lifespanGrant: 1400,
@@ -255,7 +255,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Immortal',
     major: 'Immortal Ascension',
     subStage: 'Ascended',
-    qiRequired: 120000,
+    qiRequired: 480000,
     baseSuccessChance: 0.25,
     powerBase: 28000,
     lifespanGrant: 9999,
@@ -271,7 +271,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Void Shatter',
     major: 'Void Shattering',
     subStage: 'Transcendent',
-    qiRequired: 240000,
+    qiRequired: 1100000,
     baseSuccessChance: 0.22,
     powerBase: 52000,
     lifespanGrant: 14000,
@@ -287,7 +287,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Mahayana',
     major: 'Mahayana',
     subStage: 'Dao Lord',
-    qiRequired: 480000,
+    qiRequired: 2500000,
     baseSuccessChance: 0.19,
     powerBase: 96000,
     lifespanGrant: 20000,
@@ -303,7 +303,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'True Imm.',
     major: 'True Immortal',
     subStage: 'Exalted',
-    qiRequired: 950000,
+    qiRequired: 5600000,
     baseSuccessChance: 0.16,
     powerBase: 180000,
     lifespanGrant: 50000,
@@ -319,7 +319,7 @@ export const REALMS: RealmStage[] = [
     shortTag: 'Sovereign',
     major: 'Celestial Sovereign',
     subStage: 'Apex',
-    qiRequired: 1900000,
+    qiRequired: 12000000,
     baseSuccessChance: 0.14,
     powerBase: 350000,
     lifespanGrant: 99999,
@@ -405,6 +405,11 @@ export function doesElementOvercome(attacker: ElementType, defender: ElementType
 }
 
 export function getPowerTierTitle(power: number): string {
+  if (power >= 1_000_000_000_000) return 'Infinite Horizon Immortal';
+  if (power >= 100_000_000_000) return 'Primordial Dao Ancestor';
+  if (power >= 1_000_000_000) return 'World-Ender Sage';
+  if (power >= 50_000_000) return 'Cosmic Sovereign';
+  if (power >= 1_000_000) return 'Astral Emperor';
   if (power >= 400_000) return 'Celestial Ancestor';
   if (power >= 150_000) return 'Immortal Patriarch';
   if (power >= 65_000) return 'Void Emperor';

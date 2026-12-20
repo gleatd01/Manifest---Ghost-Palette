@@ -9,6 +9,7 @@ import { ELEMENT_LIST, ELEMENTS, getRealmByIndex, getWuXingRelation } from './re
 import { PHYSIQUE_MAP, pickRandomPhysiqueByRarity } from './physiques';
 import { createInitialTerritories } from './disciples';
 import { getUtcDateKey, getUtcWeekKey } from './tornWorld';
+import { DEFAULT_WORLD_SEED } from './worldJourney';
 
 const SURNAMES = [
   'Vance',
@@ -487,6 +488,7 @@ export function createInitialGameState(): GameState {
     loginStreak: 1,
     lastLoginDateKey: getUtcDateKey(now),
     totalWorldBossDamage: 0,
+    worldSeed: DEFAULT_WORLD_SEED,
     unlockedRegionIndex: 0,
     activeRegionId: 'verdant_valley',
     regionProgress: {},

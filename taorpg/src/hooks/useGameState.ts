@@ -117,21 +117,27 @@ import {
 } from '../data/tornWorld';
 import {
   DAO_LEAGUE_STAGES,
+  DEFAULT_WORLD_SEED,
   LEGACY_SPECIES_REMAP,
   NATURAL_TREASURE_MAP,
   SPIRIT_SEAL_MAP,
   WILD_MONSTER_MAP,
   WORLD_REGIONS,
-  WORLD_REGION_MAP,
   computeCaptureChance,
   computeWorldBattleRewards,
   createGymEncounter,
   createLeagueEncounter,
   createWildEncounter,
   evaluateWorldJourneyBonuses,
+  formatCompactNumber,
   getMonsterEvalBonuses,
   getMonsterEvolutionStage,
   getMonsterXpRequired,
+  getRegionDef,
+  getRegionDefById,
+  getRegionIdForIndex,
+  getRegionIndexFromId,
+  getTreasureScaleForRegion,
   resolveCombatTurn
 } from '../data/worldJourney';
 
@@ -344,6 +350,39 @@ export function migrateGameState(raw: GameState): GameState {
     ])
   );
 
+  const safeWorldSeed =
+    Number.isFinite(raw.worldSeed) && Number(raw.worldSeed) > 0
+      ? Math.floor(Number(raw.worldSeed))
+      : DEFAULT_WORLD_SEED;
+  const safeBadgeIds = Array.isArray(raw.earnedBadgeIds)
+    ? Array.from(
+        new Set(
+          raw.earnedBadgeIds.filter(
+            (id) =>
+              typeof id === 'string' &&
+              (WORLD_REGIONS.some((r) => r.badgeId === id) || /^badge_r_\d+$/.test(id))
+          )
+        )
+      )
+    : [];
+  let highestEarnedIdx = -1;
+  for (const bid of safeBadgeIds) {
+    const starter = WORLD_REGIONS.find((r) => r.badgeId === bid);
+    if (starter) {
+      highestEarnedIdx = Math.max(highestEarnedIdx, starter.index);
+    } else {
+      const m = /^badge_r_(\d+)$/.exec(bid);
+      if (m) highestEarnedIdx = Math.max(highestEarnedIdx, parseInt(m[1], 10) - 1);
+    }
+  }
+  const safeUnlockedRegionIndex = Math.max(
+    Number.isFinite(raw.unlockedRegionIndex) ? Math.max(0, Math.floor(raw.unlockedRegionIndex)) : 0,
+    highestEarnedIdx + 1
+  );
+  const safeActiveRegionId = raw.activeRegionId
+    ? getRegionIdForIndex(Math.min(safeUnlockedRegionIndex, getRegionIndexFromId(raw.activeRegionId)))
+    : 'verdant_valley';
+
   return {
     ...raw,
     version: 6,
@@ -424,20 +463,12 @@ export function migrateGameState(raw: GameState): GameState {
     loginStreak: advanceLoginStreak(raw.lastLoginDateKey || '', Number(raw.loginStreak) || 1, curDayKey),
     lastLoginDateKey: curDayKey,
     totalWorldBossDamage: Number.isFinite(raw.totalWorldBossDamage) ? Math.max(0, raw.totalWorldBossDamage) : 0,
-    unlockedRegionIndex: Number.isFinite(raw.unlockedRegionIndex)
-      ? Math.max(0, Math.min(WORLD_REGIONS.length - 1, Math.floor(raw.unlockedRegionIndex)))
-      : 0,
-    activeRegionId:
-      raw.activeRegionId && WORLD_REGION_MAP[raw.activeRegionId] ? raw.activeRegionId : 'verdant_valley',
+    worldSeed: safeWorldSeed,
+    unlockedRegionIndex: safeUnlockedRegionIndex,
+    activeRegionId: safeActiveRegionId,
     regionProgress:
       raw.regionProgress && typeof raw.regionProgress === 'object' ? { ...raw.regionProgress } : {},
-    earnedBadgeIds: Array.isArray(raw.earnedBadgeIds)
-      ? Array.from(
-          new Set(
-            raw.earnedBadgeIds.filter((id) => WORLD_REGIONS.some((r) => r.badgeId === id))
-          )
-        )
-      : [],
+    earnedBadgeIds: safeBadgeIds,
     leagueClearedStage: Number.isFinite(raw.leagueClearedStage)
       ? Math.max(0, Math.min(DAO_LEAGUE_STAGES.length, Math.floor(raw.leagueClearedStage)))
       : 0,
@@ -666,7 +697,12 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         100) *
     ancestralMultiplier;
 
-  const qiPerSec = Number((baseQiRate * totalQiMultiplier + pyramid.discipleTributeQiPerSec).toFixed(1));
+  const qiPerSec = Number(
+    (
+      baseQiRate * totalQiMultiplier * worldBonuses.badgePowerMult +
+      pyramid.discipleTributeQiPerSec * worldBonuses.badgePowerMult
+    ).toFixed(1)
+  );
   const qiPerClick = Math.max(
     4,
     Math.round(
@@ -712,7 +748,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
       )
     : 0;
 
-  const disciplePowerMultPct = Math.round(totalTributeAmpPct * 0.15);
+  const disciplePowerMultPct = 0;
   const realmBase = realm.powerBase;
   const cultivationBonus = Math.round(Math.max(0, self.cultivationPower * 1.15));
   const methodPowerPct = methodEval.powerBonusPct;
@@ -736,10 +772,11 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         tornBonuses.powerBonusPct +
         worldBonuses.powerBonusPct) /
         100) *
-    (1 + resPowerPct / 100);
+    (1 + resPowerPct / 100) *
+    worldBonuses.badgePowerMult;
 
   const combatPower = Math.round(
-    (ownComputedPower + pyramid.discipleTributePower) * (1 + disciplePowerMultPct / 100)
+    ownComputedPower + pyramid.discipleTributePower * worldBonuses.badgePowerMult
   );
 
   const discipleCap = Math.min(
@@ -3638,11 +3675,10 @@ export function useGameState(userId: string | number) {
 
   const travelToRegion = useCallback(
     (regionId: string) => {
-      const region = WORLD_REGION_MAP[regionId];
-      if (!region) return;
       const curr = stateRef.current;
+      const region = getRegionDefById(regionId, curr.worldSeed);
       if (region.index > curr.unlockedRegionIndex) {
-        pushToast(`Earn the previous Sect Badge to unlock ${region.name}!`, 'crimson');
+        pushToast(`Earn Badge #${region.index} to unlock ${region.name}!`, 'crimson');
         return;
       }
       if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
@@ -3654,7 +3690,7 @@ export function useGameState(userId: string | number) {
         activeRegionId: region.id,
         activeWorldEncounter: null
       }));
-      pushToast(`Arrived in ${region.name} (${region.biome}).`, 'jade');
+      pushToast(`Arrived in #${region.index + 1} ${region.name} (${region.biome}).`, 'jade');
     },
     [pushToast]
   );
@@ -3670,7 +3706,7 @@ export function useGameState(userId: string | number) {
         pushToast('Need 5 Energy to explore with 2× Loot (try Free Wander!).', 'crimson');
         return;
       }
-      const region = WORLD_REGION_MAP[curr.activeRegionId] || WORLD_REGIONS[0];
+      const region = getRegionDefById(curr.activeRegionId, curr.worldSeed);
       const liveStats = computeCultivationStats(curr);
       const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
       const enc = createWildEncounter(region, liveStats.combatPower, totalCon, useEnergy);
@@ -3701,10 +3737,9 @@ export function useGameState(userId: string | number) {
   const challengeRegionGym = useCallback(
     (regionId: string, bypassProgressGate = false) => {
       const curr = stateRef.current;
-      const region = WORLD_REGION_MAP[regionId];
-      if (!region) return;
+      const region = getRegionDefById(regionId, curr.worldSeed);
       if (region.index > curr.unlockedRegionIndex) {
-        pushToast(`${region.name} is still locked.`, 'crimson');
+        pushToast(`#${region.index + 1} ${region.name} is still locked.`, 'crimson');
         return;
       }
       const progress = curr.regionProgress?.[region.id] || 0;
@@ -3726,6 +3761,102 @@ export function useGameState(userId: string | number) {
     [pushToast]
   );
 
+  const blitzRegionGym = useCallback(
+    (regionId: string) => {
+      const curr = stateRef.current;
+      const region = getRegionDefById(regionId, curr.worldSeed);
+      if (region.index > curr.unlockedRegionIndex) {
+        pushToast(`#${region.index + 1} ${region.name} is still locked.`, 'crimson');
+        return;
+      }
+      if (curr.activeWorldEncounter && !curr.activeWorldEncounter.resolved) {
+        pushToast('Finish or flee your active encounter first!', 'gold');
+        return;
+      }
+      const liveStats = computeCultivationStats(curr);
+      const threshold = Math.round(region.gymStages[2].power * 2.5);
+      if (liveStats.combatPower < threshold) {
+        pushToast(`Need ${formatCompactNumber(threshold)} Power (2.5× leader) to Blitz this Gym.`, 'crimson');
+        return;
+      }
+      const fakeEnc = createGymEncounter(region, liveStats.combatPower, 5, 2);
+      const rewards = computeWorldBattleRewards(fakeEnc, liveStats.realm.qiRequired, curr.worldSeed);
+      let newlyEarned = false;
+      let nextRegionName = '';
+
+      setState((prev) => {
+        const hasBadge = prev.earnedBadgeIds.includes(region.badgeId);
+        newlyEarned = !hasBadge;
+        const nextBadges = hasBadge ? prev.earnedBadgeIds : [...prev.earnedBadgeIds, region.badgeId];
+        const nextUnlocked = Math.max(prev.unlockedRegionIndex, region.index + 1);
+        if (newlyEarned) {
+          nextRegionName = getRegionDef(region.index + 1, prev.worldSeed).name;
+        }
+        const lvRes = applyXpGain(prev.level, prev.xp, Math.round(rewards.xp * 0.8));
+        const monRes = applyMonsterXpToList(
+          prev.capturedMonsters,
+          prev.activeMonsterUid,
+          Math.round(rewards.monsterXp * 0.8)
+        );
+        const nextSeals = { ...prev.spiritSeals };
+        if (rewards.sealDropTier) {
+          nextSeals[rewards.sealDropTier] = (nextSeals[rewards.sealDropTier] || 0) + 1;
+        }
+        return {
+          ...prev,
+          ...bumpQuestCounters(prev, 'battle', 1),
+          qi: prev.qi + rewards.qi,
+          totalQiEarned: prev.totalQiEarned + rewards.qi,
+          spiritStones: prev.spiritStones + rewards.stones,
+          spiritHerbs: prev.spiritHerbs + rewards.herbs,
+          refiningEssence: prev.refiningEssence + rewards.essence,
+          spiritSeals: nextSeals,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          cultivators: prev.cultivators.map((c) =>
+            c.isSelf
+              ? { ...c, cultivationPower: c.cultivationPower + rewards.power + lvRes.levelsGained * 5 }
+              : c
+          ),
+          capturedMonsters: monRes.list,
+          regionProgress: { ...prev.regionProgress, [region.id]: 100 },
+          earnedBadgeIds: nextBadges,
+          unlockedRegionIndex: nextUnlocked,
+          worldBattlesWon: (prev.worldBattlesWon || 0) + 1,
+          chronicle: newlyEarned
+            ? appendChronicle(
+                prev,
+                `Blitzed ${region.gymName} for ${region.badgeName}! Unlocked #${region.index + 2} ${nextRegionName}.`,
+                'sect'
+              )
+            : prev.chronicle
+        };
+      });
+
+      pushToast(
+        newlyEarned
+          ? `BLITZ! Earned ${region.badgeName}! Unlocked #${region.index + 2} ${nextRegionName}!`
+          : `Blitzed ${region.gymName}! +${formatCompactNumber(rewards.stones)} Stn`,
+        newlyEarned ? 'mythic' : 'jade'
+      );
+    },
+    [appendChronicle, applyMonsterXpToList, pushToast]
+  );
+
+  const setWorldSeed = useCallback(
+    (newSeed: number) => {
+      const safe = Math.max(1, Math.min(2_147_483_647, Math.floor(Number(newSeed) || DEFAULT_WORLD_SEED)));
+      setState((prev) => ({
+        ...prev,
+        worldSeed: safe,
+        activeWorldEncounter: prev.activeWorldEncounter?.resolved ? null : prev.activeWorldEncounter
+      }));
+      pushToast(`World Seed set to #${safe}! Procedural regions regenerated.`, 'gold');
+    },
+    [pushToast]
+  );
+
   const triggerOverworldEncounter = useCallback(
     (kind: 'monster' | 'rogue' | 'bandit' | 'treasure', useEnergy: boolean) => {
       const curr = stateRef.current;
@@ -3733,7 +3864,7 @@ export function useGameState(userId: string | number) {
         return;
       }
       const spendEnergy = useEnergy && curr.energy >= 5;
-      const region = WORLD_REGION_MAP[curr.activeRegionId] || WORLD_REGIONS[0];
+      const region = getRegionDefById(curr.activeRegionId, curr.worldSeed);
       const liveStats = computeCultivationStats(curr);
       const totalCon = (curr.attributes?.con || 5) + (curr.gymStats?.con || 0);
       const enc = createWildEncounter(region, liveStats.combatPower, totalCon, spendEnergy, Math.random, kind);
@@ -3798,7 +3929,7 @@ export function useGameState(userId: string | number) {
   }, [pushToast]);
 
   const performWorldBattleAction = useCallback(
-    (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => {
+    (action: 'strike' | 'art' | 'guard' | 'elixir' | 'flee', options?: { useMonsterElement?: boolean }) => {
       const curr = stateRef.current;
       const enc = curr.activeWorldEncounter;
       if (!enc || enc.kind === 'treasure' || enc.resolved) return;
@@ -3807,6 +3938,17 @@ export function useGameState(userId: string | number) {
         setState((prev) => ({ ...prev, activeWorldEncounter: null }));
         pushToast('You withdrew safely from battle.', 'jade');
         return;
+      }
+
+      if (action === 'elixir') {
+        if ((enc.elixirsUsed || 0) >= 3) {
+          pushToast('Max 3 Spirit Herb Elixirs per battle!', 'gold');
+          return;
+        }
+        if (curr.spiritHerbs < 1) {
+          pushToast('Need at least 1 Spirit Herb to sip an Elixir!', 'crimson');
+          return;
+        }
       }
 
       const liveStats = computeCultivationStats(curr);
@@ -3819,12 +3961,14 @@ export function useGameState(userId: string | number) {
         action,
         liveStats.combatPower,
         attackerEl,
-        liveStats.critChancePct
+        liveStats.critChancePct,
+        Math.random,
+        curr.worldSeed
       );
 
       if (updated.resolved === 'won') {
-        const rewards = computeWorldBattleRewards(updated, liveStats.realm.qiRequired);
-        const region = WORLD_REGION_MAP[updated.regionId] || WORLD_REGIONS[0];
+        const rewards = computeWorldBattleRewards(updated, liveStats.realm.qiRequired, curr.worldSeed);
+        const region = getRegionDefById(updated.regionId, curr.worldSeed);
         let badgeEarned: string | null = null;
         let regionUnlocked: string | null = null;
         let leagueBanner: string | null = null;
@@ -3849,9 +3993,9 @@ export function useGameState(userId: string | number) {
           if (updated.kind === 'gym' && !prev.earnedBadgeIds.includes(region.badgeId)) {
             nextBadges = [...prev.earnedBadgeIds, region.badgeId];
             badgeEarned = region.badgeName;
-            if (region.index + 1 > nextUnlockedIdx && region.index + 1 < WORLD_REGIONS.length) {
+            if (region.index + 1 > nextUnlockedIdx) {
               nextUnlockedIdx = region.index + 1;
-              regionUnlocked = WORLD_REGIONS[nextUnlockedIdx].name;
+              regionUnlocked = `#${nextUnlockedIdx + 1} ${getRegionDef(nextUnlockedIdx, prev.worldSeed).name}`;
             }
             nextChronicle = appendChronicle(
               prev,
@@ -3887,7 +4031,7 @@ export function useGameState(userId: string | number) {
             qi: prev.qi + rewards.qi,
             totalQiEarned: prev.totalQiEarned + rewards.qi,
             spiritStones: prev.spiritStones + rewards.stones,
-            spiritHerbs: prev.spiritHerbs + rewards.herbs,
+            spiritHerbs: Math.max(0, prev.spiritHerbs - (action === 'elixir' ? 1 : 0)) + rewards.herbs,
             refiningEssence: prev.refiningEssence + rewards.essence,
             spiritSeals: nextSeals,
             level: lvRes.level,
@@ -3915,10 +4059,10 @@ export function useGameState(userId: string | number) {
             'mythic'
           );
         } else if (leagueBanner) {
-          pushToast(`${leagueBanner} +${rewards.stones.toLocaleString()} Stn`, 'mythic');
+          pushToast(`${leagueBanner} +${formatCompactNumber(rewards.stones)} Stn`, 'mythic');
         } else {
           pushToast(
-            `Victory! +${rewards.stones} Stn, +${rewards.power} Pwr, +${rewards.xp} XP${sealNote}`,
+            `Victory! +${formatCompactNumber(rewards.stones)} Stn, +${formatCompactNumber(rewards.power)} Pwr, +${rewards.xp} XP${sealNote}`,
             'jade'
           );
         }
@@ -3928,7 +4072,11 @@ export function useGameState(userId: string | number) {
         return;
       }
 
-      setState((prev) => ({ ...prev, activeWorldEncounter: updated }));
+      setState((prev) => ({
+        ...prev,
+        spiritHerbs: action === 'elixir' ? Math.max(0, prev.spiritHerbs - 1) : prev.spiritHerbs,
+        activeWorldEncounter: updated
+      }));
       if (updated.resolved === 'lost') {
         pushToast(`Defeated by ${updated.enemyName}. Train up and try again!`, 'crimson');
       }
@@ -4055,7 +4203,9 @@ export function useGameState(userId: string | number) {
       if (!treasure) return;
 
       const isNew = !curr.discoveredTreasureIds.includes(treasure.id);
-      const energyMult = enc.usedEnergy ? 1.5 : 1.0;
+      const regionDef = getRegionDefById(enc.regionId, curr.worldSeed);
+      const regScale = getTreasureScaleForRegion(regionDef);
+      const energyMult = (enc.usedEnergy ? 1.5 : 1.0) * regScale;
 
       setState((prev) => {
         const liveStats = computeCultivationStats(prev);
@@ -4353,6 +4503,8 @@ export function useGameState(userId: string | number) {
     triggerOverworldEncounter,
     restAtOverworldShrine,
     challengeRegionGym,
+    blitzRegionGym,
+    setWorldSeed,
     challengeDaoLeague,
     performWorldBattleAction,
     throwSpiritSeal,

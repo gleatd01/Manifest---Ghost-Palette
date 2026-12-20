@@ -8,10 +8,9 @@ import {
   Zap
 } from 'lucide-react';
 import { MonsterArchetype, WorldRegionDef } from '../types/game';
-import { WORLD_REGIONS } from '../data/worldJourney';
+import { getRegionDef } from '../data/worldJourney';
 import {
-  OVERWORLD_MAPS,
-  OVERWORLD_MAP_BY_REGION,
+  generateOverworldMap,
   findTilePath,
   getTileChar,
   isTileWalkable
@@ -28,6 +27,7 @@ interface ActiveCompanionSummary {
 
 interface OverworldTileMapProps {
   region: WorldRegionDef;
+  worldSeed: number;
   unlockedRegionIndex: number;
   earnedBadgeIds: string[];
   hasActiveEncounter: boolean;
@@ -43,6 +43,7 @@ interface OverworldTileMapProps {
 
 export function OverworldTileMap({
   region,
+  worldSeed,
   unlockedRegionIndex,
   earnedBadgeIds,
   hasActiveEncounter,
@@ -55,10 +56,10 @@ export function OverworldTileMap({
   onRestShrine,
   onLockedGateToast
 }: OverworldTileMapProps) {
-  const map = OVERWORLD_MAP_BY_REGION[region.id] || OVERWORLD_MAPS[0];
+  const map = generateOverworldMap(region.index, worldSeed);
   const hasBadge = earnedBadgeIds.includes(region.badgeId);
-  const nextRegion = region.index + 1 < WORLD_REGIONS.length ? WORLD_REGIONS[region.index + 1] : null;
-  const prevRegion = region.index > 0 ? WORLD_REGIONS[region.index - 1] : null;
+  const nextRegion = getRegionDef(region.index + 1, worldSeed);
+  const prevRegion = region.index > 0 ? getRegionDef(region.index - 1, worldSeed) : null;
 
   const [pos, setPos] = useState({ x: map.spawnX, y: map.spawnY });
   const [prevPos, setPrevPos] = useState({ x: map.spawnX, y: map.spawnY });

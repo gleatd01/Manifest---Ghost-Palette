@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Crown,
+  FlaskConical,
   Gem,
   Lock,
   Shield,
@@ -18,17 +22,24 @@ import {
 } from '../types/game';
 import { ELEMENTS, doesElementOvercome } from '../data/realms';
 import {
+  CHAPTER_SIZE,
   MONSTER_ORIGIN_META,
   NATURAL_TREASURES,
   NATURAL_TREASURE_MAP,
   SPIRIT_SEALS,
   WILD_MONSTERS,
   WILD_MONSTER_MAP,
+  WORLD_CAMPAIGN_REGIONS,
   WORLD_REGIONS,
-  WORLD_REGION_MAP,
   computeCaptureChance,
+  formatCompactNumber,
+  getChapterRegions,
   getMonsterEvalBonuses,
-  getMonsterXpRequired
+  getMonsterXpRequired,
+  getRegionDefById,
+  getRegionEpochName,
+  getRegionIdForIndex,
+  getTreasureScaleForRegion
 } from '../data/worldJourney';
 import { CultivatorPortrait } from './CultivatorPortrait';
 import { MonsterEmblemSvg, WorldMapSvg } from './WorldMapSvg';
@@ -45,8 +56,10 @@ interface WorldJourneyPanelProps {
   onEnterGymFromMap: (regionId: string) => void;
   onRestShrine: () => void;
   onChallengeGym: (regionId: string) => void;
+  onBlitzGym: (regionId: string) => void;
+  onSetWorldSeed: (seed: number) => void;
   onChallengeLeague: () => void;
-  onBattleAction: (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => void;
+  onBattleAction: (action: 'strike' | 'art' | 'guard' | 'elixir' | 'flee', options?: { useMonsterElement?: boolean }) => void;
   onThrowSeal: (tier: SpiritSealTier) => void;
   onResolveTreasure: (mode: 'absorb' | 'harvest') => void;
   onBuySeal: (tier: SpiritSealTier, qty?: number) => void;
@@ -67,6 +80,8 @@ export function WorldJourneyPanel({
   onEnterGymFromMap,
   onRestShrine,
   onChallengeGym,
+  onBlitzGym,
+  onSetWorldSeed,
   onChallengeLeague,
   onBattleAction,
   onThrowSeal,
@@ -83,16 +98,36 @@ export function WorldJourneyPanel({
   const [originFilter, setOriginFilter] = useState<'all' | MonsterOrigin>('all');
   const [useMonsterElement, setUseMonsterElement] = useState(false);
 
-  const region = WORLD_REGION_MAP[state.activeRegionId] || WORLD_REGIONS[0];
+  const region = getRegionDefById(state.activeRegionId, state.worldSeed);
+  const currentChapter = Math.floor(region.index / CHAPTER_SIZE);
+  const [browsedChapter, setBrowsedChapter] = useState(currentChapter);
+  const [jumpInput, setJumpInput] = useState('');
+  const [seedInput, setSeedInput] = useState(String(state.worldSeed));
+
+  useEffect(() => {
+    setBrowsedChapter(currentChapter);
+  }, [currentChapter]);
+
+  useEffect(() => {
+    setSeedInput(String(state.worldSeed));
+  }, [state.worldSeed]);
+
+  const chapterRegions = getChapterRegions(browsedChapter, state.worldSeed);
+  const maxUnlockedChapter = Math.floor(state.unlockedRegionIndex / CHAPTER_SIZE);
+  const totalCampaignChapters = Math.ceil(WORLD_CAMPAIGN_REGIONS / CHAPTER_SIZE);
   const progress = state.regionProgress?.[region.id] || 0;
   const hasRegionBadge = state.earnedBadgeIds.includes(region.badgeId);
   const gymReady = progress >= 100 || hasRegionBadge;
+  const blitzThreshold = Math.round(region.gymStages[2].power * 2.5);
+  const canBlitz = stats.combatPower >= blitzThreshold;
   const leagueUnlocked = state.earnedBadgeIds.length >= WORLD_REGIONS.length;
   const enc = state.activeWorldEncounter;
   const activeMon = state.capturedMonsters[0] || null;
   const activeMonEval = activeMon ? getMonsterEvalBonuses(activeMon) : null;
   const selfEl = stats.self.roots[0] || 'wood';
   const effectiveAtkEl = useMonsterElement && activeMonEval ? activeMonEval.species.element : selfEl;
+  const elixirsLeft = Math.max(0, 3 - (enc?.elixirsUsed || 0));
+  const endlessExtra = Math.max(0, state.earnedBadgeIds.length - WORLD_CAMPAIGN_REGIONS);
 
   return (
     <div className="flex flex-col gap-3">
@@ -107,7 +142,7 @@ export function WorldJourneyPanel({
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Map ({state.earnedBadgeIds.length}/8)
+          Map ({state.earnedBadgeIds.length}/{WORLD_CAMPAIGN_REGIONS}{endlessExtra > 0 ? `+${endlessExtra}` : ''})
         </button>
         <button
           type="button"
@@ -138,7 +173,8 @@ export function WorldJourneyPanel({
         const treasure = enc.treasureId ? NATURAL_TREASURE_MAP[enc.treasureId] : null;
         if (!treasure) return null;
         const isNew = !state.discoveredTreasureIds.includes(treasure.id);
-        const mult = enc.usedEnergy ? 1.5 : 1.0;
+        const encRegion = getRegionDefById(enc.regionId, state.worldSeed);
+        const mult = (enc.usedEnergy ? 1.5 : 1.0) * getTreasureScaleForRegion(encRegion);
         return (
           <section className="rounded-2xl border-2 border-imperial-500/70 bg-gradient-to-b from-imperial-100/80 to-parchment-50 p-3.5 shadow-glow-gold">
             <div className="flex items-start justify-between gap-2">
@@ -172,7 +208,7 @@ export function WorldJourneyPanel({
               >
                 <div className="text-[11px] font-bold">Absorb &amp; Refine</div>
                 <div className="text-[9px] opacity-90">
-                  +{Math.round(treasure.absorbPower * mult)} Pwr • +{treasure.absorbLifespan}y Life • +{Math.round(treasure.absorbEssence * mult)} Ess
+                  +{formatCompactNumber(treasure.absorbPower * mult)} Pwr • +{treasure.absorbLifespan}y Life • +{formatCompactNumber(treasure.absorbEssence * mult)} Ess
                 </div>
               </button>
               <button
@@ -182,7 +218,7 @@ export function WorldJourneyPanel({
               >
                 <div className="text-[11px] font-bold">Harvest &amp; Sell</div>
                 <div className="text-[9px] opacity-90">
-                  +{Math.round(treasure.harvestStones * mult)} Stn • +{Math.round(treasure.harvestHerbs * mult)} Herbs • 40% Jade Seal
+                  +{formatCompactNumber(treasure.harvestStones * mult)} Stn • +{formatCompactNumber(treasure.harvestHerbs * mult)} Herbs • 40% Jade Seal
                 </div>
               </button>
             </div>
@@ -247,7 +283,7 @@ export function WorldJourneyPanel({
                   )}
                 </div>
                 <div className="text-[9.5px] text-ink-500">
-                  {enc.enemyTitle} • Pwr {enc.enemyPower.toLocaleString()}
+                  {enc.enemyTitle} • Pwr {formatCompactNumber(enc.enemyPower)}
                 </div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-parchment-300 border border-ink-700/15">
                   <div
@@ -256,7 +292,7 @@ export function WorldJourneyPanel({
                   />
                 </div>
                 <div className="mt-0.5 flex justify-between text-[8.5px] font-bold text-ink-600">
-                  <span>HP {enc.enemyHp.toLocaleString()} / {enc.enemyMaxHp.toLocaleString()}</span>
+                  <span>HP {formatCompactNumber(enc.enemyHp)} / {formatCompactNumber(enc.enemyMaxHp)}</span>
                   {isSuper ? (
                     <span className="text-emerald-700">Super Effective (+32%)</span>
                   ) : isResisted ? (
@@ -268,6 +304,13 @@ export function WorldJourneyPanel({
               </div>
             </div>
 
+            {enc.enemyCharging && !enc.resolved && (
+              <div className="flex items-center gap-1.5 rounded-xl border border-cinnabar-500/60 bg-cinnabar-100/90 px-2.5 py-1.5 text-[10px] font-bold text-cinnabar-700 animate-pulse">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>CHARGING ULTIMATE ({enc.enemySigMove}) — Tap GUARD to block 75% &amp; counter!</span>
+              </div>
+            )}
+
             {/* Player HP & Art Element Switcher */}
             <div className="rounded-xl bg-parchment-200/70 p-2 border border-ink-700/10">
               <div className="flex items-center justify-between text-[9.5px] font-bold text-ink-800 mb-0.5">
@@ -275,7 +318,7 @@ export function WorldJourneyPanel({
                   {stats.self.name}
                   {activeMonEval ? ` + ${activeMon?.nickname || activeMonEval.stageName}` : ''}
                 </span>
-                <span>HP {enc.playerHp.toLocaleString()} / {enc.playerMaxHp.toLocaleString()}</span>
+                <span>HP {formatCompactNumber(enc.playerHp)} / {formatCompactNumber(enc.playerMaxHp)}</span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-parchment-300 border border-ink-700/15">
                 <div
@@ -434,16 +477,33 @@ export function WorldJourneyPanel({
                   <button
                     type="button"
                     onClick={() => onBattleAction('guard', { useMonsterElement })}
-                    className="rounded-xl border border-jade-500/45 bg-jade-100/80 py-1.5 text-[10.5px] font-bold text-jade-800 hover:bg-jade-100"
+                    className={`rounded-xl border py-1.5 text-[10.5px] font-bold transition-colors ${
+                      enc.enemyCharging
+                        ? 'border-imperial-600 bg-imperial-200 text-amber-950 ring-2 ring-imperial-500/50'
+                        : 'border-jade-500/45 bg-jade-100/80 text-jade-800 hover:bg-jade-100'
+                    }`}
                   >
-                    Guard (+18% HP &amp; Charge)
+                    Guard (+20% HP • Counter)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={elixirsLeft <= 0 || state.spiritHerbs < 1}
+                    onClick={() => onBattleAction('elixir', { useMonsterElement })}
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 text-[10px] font-bold ${
+                      elixirsLeft > 0 && state.spiritHerbs >= 1
+                        ? 'border-emerald-500/50 bg-emerald-100/85 text-emerald-900 hover:bg-emerald-100'
+                        : 'border-ink-700/10 bg-parchment-200 text-ink-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <FlaskConical className="h-3 w-3" />
+                    <span>Elixir +35% ({elixirsLeft}/3)</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onBattleAction('flee')}
-                    className="rounded-xl border border-ink-700/20 bg-parchment-200 py-1.5 text-[10.5px] font-bold text-ink-700 hover:bg-parchment-300"
+                    className="col-span-2 rounded-xl border border-ink-700/20 bg-parchment-200 py-1.5 text-[10.5px] font-bold text-ink-700 hover:bg-parchment-300"
                   >
-                    Flee
+                    Flee Encounter
                   </button>
                 </div>
 
@@ -511,19 +571,89 @@ export function WorldJourneyPanel({
                       : 'text-ink-600 hover:text-ink-900'
                   }`}
                 >
-                  8-Region Atlas
+                  Chapter Atlas
                 </button>
               </div>
               <span className="truncate text-imperial-700">
-                +{stats.worldBonuses.powerBonusPct}% Pwr • +{stats.worldBonuses.qiBonusPct}% Qi
+                ×{stats.worldBonuses.badgePowerMult >= 100 ? formatCompactNumber(stats.worldBonuses.badgePowerMult) : stats.worldBonuses.badgePowerMult.toFixed(2)} Badges
               </span>
+            </div>
+
+            {/* Chapter Navigator & Frontier Jump */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-ink-700/15 bg-parchment-50/90 px-2 py-1.5 text-[9.5px]">
+              <div className="flex items-center gap-1 min-w-0">
+                <button
+                  type="button"
+                  disabled={browsedChapter <= 0}
+                  onClick={() => setBrowsedChapter((c) => Math.max(0, c - 1))}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-700/20 bg-parchment-200 text-ink-800 disabled:opacity-35"
+                  aria-label="Previous Chapter"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <div className="min-w-0 leading-tight">
+                  <div className="font-bold text-ink-900 truncate">
+                    {browsedChapter < totalCampaignChapters
+                      ? `Ch. ${browsedChapter + 1}/${totalCampaignChapters}`
+                      : `Endless Ch. ${browsedChapter + 1}`}{' '}
+                    • {getRegionEpochName(browsedChapter * CHAPTER_SIZE)}
+                  </div>
+                  <div className="text-[8px] text-ink-500">
+                    Regions #{browsedChapter * CHAPTER_SIZE + 1}–#{browsedChapter * CHAPTER_SIZE + CHAPTER_SIZE} • Seed #{state.worldSeed}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={browsedChapter >= maxUnlockedChapter}
+                  onClick={() => setBrowsedChapter((c) => Math.min(maxUnlockedChapter, c + 1))}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-ink-700/20 bg-parchment-200 text-ink-800 disabled:opacity-35"
+                  aria-label="Next Chapter"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onTravelToRegion(getRegionIdForIndex(state.unlockedRegionIndex))}
+                  className="rounded-md bg-jade-600 px-2 py-1 text-[8.5px] font-bold text-parchment-50 hover:bg-jade-500"
+                >
+                  Frontier #{state.unlockedRegionIndex + 1}
+                </button>
+                <form
+                  className="flex items-center gap-0.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const n = parseInt(jumpInput, 10);
+                    if (!Number.isFinite(n) || n < 1) return;
+                    onTravelToRegion(getRegionIdForIndex(n - 1));
+                    setJumpInput('');
+                  }}
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={state.unlockedRegionIndex + 1}
+                    value={jumpInput}
+                    onChange={(e) => setJumpInput(e.target.value)}
+                    placeholder="#"
+                    className="w-11 rounded-md border border-ink-700/20 bg-parchment-100 px-1 py-0.5 text-[9px] font-bold text-ink-900"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-md border border-ink-700/20 bg-parchment-200 px-1.5 py-0.5 text-[8.5px] font-bold text-ink-800"
+                  >
+                    Go
+                  </button>
+                </form>
+              </div>
             </div>
 
             {mapMode === 'walk' ? (
               <>
-                {/* Quick Unlocked Region Jumper */}
+                {/* Chapter 8-Region Quick Jumper */}
                 <div className="flex gap-1 overflow-x-auto pb-0.5">
-                  {WORLD_REGIONS.map((r) => {
+                  {chapterRegions.map((r) => {
                     const unlocked = r.index <= state.unlockedRegionIndex;
                     const active = r.id === region.id;
                     return (
@@ -540,7 +670,7 @@ export function WorldJourneyPanel({
                               : 'border-ink-700/10 bg-parchment-200/70 text-ink-400 cursor-not-allowed'
                         }`}
                       >
-                        {r.index + 1}. {r.name.split(' ')[0]}
+                        #{r.index + 1} {r.name.split(' ')[0]}
                       </button>
                     );
                   })}
@@ -548,6 +678,7 @@ export function WorldJourneyPanel({
 
                 <OverworldTileMap
                   region={region}
+                  worldSeed={state.worldSeed}
                   unlockedRegionIndex={state.unlockedRegionIndex}
                   earnedBadgeIds={state.earnedBadgeIds}
                   hasActiveEncounter={Boolean(enc)}
@@ -571,37 +702,62 @@ export function WorldJourneyPanel({
                 />
               </>
             ) : (
-              <WorldMapSvg
-                regions={WORLD_REGIONS}
-                unlockedRegionIndex={state.unlockedRegionIndex}
-                activeRegionId={state.activeRegionId}
-                earnedBadgeIds={state.earnedBadgeIds}
-                leagueClearedStage={state.leagueClearedStage}
-                onSelectRegion={(id) => {
-                  onTravelToRegion(id);
-                  setMapMode('walk');
-                }}
-                onSelectLeague={onChallengeLeague}
-              />
+              <div className="space-y-2">
+                <WorldMapSvg
+                  regions={chapterRegions}
+                  unlockedRegionIndex={state.unlockedRegionIndex}
+                  activeRegionId={state.activeRegionId}
+                  earnedBadgeIds={state.earnedBadgeIds}
+                  leagueClearedStage={state.leagueClearedStage}
+                  onSelectRegion={(id) => {
+                    onTravelToRegion(id);
+                    setMapMode('walk');
+                  }}
+                  onSelectLeague={onChallengeLeague}
+                />
+                <form
+                  className="flex items-center gap-1.5 rounded-lg border border-ink-700/15 bg-parchment-50 px-2 py-1.5 text-[9.5px]"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = parseInt(seedInput, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) onSetWorldSeed(parsed);
+                  }}
+                >
+                  <span className="font-bold text-ink-600 shrink-0">World Seed:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={seedInput}
+                    onChange={(e) => setSeedInput(e.target.value)}
+                    className="flex-1 min-w-0 rounded border border-ink-700/20 bg-parchment-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-ink-900"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded bg-ink-900 px-2 py-0.5 text-[9px] font-bold text-parchment-50"
+                  >
+                    Apply
+                  </button>
+                </form>
+              </div>
             )}
 
-            {/* Compact 8-Badge Case */}
+            {/* Compact Chapter 8-Badge Case + Total Progress */}
             <div className="rounded-xl border border-ink-700/15 bg-parchment-50/90 p-2">
               <div className="mb-1 flex items-center justify-between text-[9px] font-bold text-ink-600">
                 <span className="inline-flex items-center gap-1">
                   <Award className="h-3 w-3 text-imperial-600" />
-                  Sect Badge Case
+                  Ch. {browsedChapter + 1} Badges
                 </span>
-                <span>{state.earnedBadgeIds.length} / 8 Earned</span>
+                <span>{state.earnedBadgeIds.length} / {WORLD_CAMPAIGN_REGIONS}{endlessExtra > 0 ? ` (+${endlessExtra} Endless)` : ''}</span>
               </div>
               <div className="grid grid-cols-8 gap-1">
-                {WORLD_REGIONS.map((r) => {
+                {chapterRegions.map((r) => {
                   const earned = state.earnedBadgeIds.includes(r.badgeId);
                   return (
                     <div
                       key={r.badgeId}
                       title={`${r.badgeName}: ${r.badgeSummary}`}
-                      className={`flex h-7 items-center justify-center rounded-lg border text-[8.5px] font-black ${
+                      className={`flex h-7 items-center justify-center rounded-lg border text-[7.5px] font-black ${
                         earned
                           ? 'border-imperial-500/70 bg-imperial-100 text-amber-900 shadow-sm'
                           : 'border-ink-700/15 bg-parchment-200/70 text-ink-400'
@@ -632,7 +788,7 @@ export function WorldJourneyPanel({
                 <p className="text-[10px] text-ink-600">{region.biome} — {region.description}</p>
               </div>
               <span className="shrink-0 rounded-lg bg-parchment-200 px-2 py-0.5 text-[9px] font-bold text-ink-700">
-                Rec {region.recommendedPower.toLocaleString()}
+                Rec {formatCompactNumber(region.recommendedPower)}
               </span>
             </div>
 
@@ -699,22 +855,34 @@ export function WorldJourneyPanel({
                     )}
                   </div>
                   <div className="text-[9.5px] text-ink-600">
-                    Leader: {region.gymStages[2].name} • Reward: <strong>{region.badgeName}</strong>
+                    Leader: {region.gymStages[2].name} ({formatCompactNumber(region.gymStages[2].power)}) • <strong>{region.badgeName}</strong>
                   </div>
                   <div className="text-[8.5px] font-semibold text-jade-700">{region.badgeSummary}</div>
                 </div>
-                <button
-                  type="button"
-                  disabled={!gymReady || Boolean(enc && !enc.resolved)}
-                  onClick={() => onChallengeGym(region.id)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-bold ${
-                    gymReady && (!enc || enc.resolved)
-                      ? 'bg-cinnabar-600 text-parchment-50 hover:bg-cinnabar-500'
-                      : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
-                  }`}
-                >
-                  {gymReady ? (hasRegionBadge ? 'Rematch' : 'Challenge') : `${progress}%`}
-                </button>
+                <div className="flex shrink-0 flex-col gap-1">
+                  <button
+                    type="button"
+                    disabled={!gymReady || Boolean(enc && !enc.resolved)}
+                    onClick={() => onChallengeGym(region.id)}
+                    className={`rounded-lg px-2.5 py-1.5 text-[10px] font-bold ${
+                      gymReady && (!enc || enc.resolved)
+                        ? 'bg-cinnabar-600 text-parchment-50 hover:bg-cinnabar-500'
+                        : 'bg-parchment-300 text-ink-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {gymReady ? (hasRegionBadge ? 'Rematch' : 'Challenge') : `${progress}%`}
+                  </button>
+                  {canBlitz && (!enc || enc.resolved) && (
+                    <button
+                      type="button"
+                      onClick={() => onBlitzGym(region.id)}
+                      className="rounded-lg bg-imperial-600 px-2 py-1 text-[9px] font-bold text-parchment-50 hover:bg-imperial-500"
+                      title={`Overpowered (>= ${formatCompactNumber(blitzThreshold)}) — skip straight to Badge + next region!`}
+                    >
+                      Blitz Gym
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </section>

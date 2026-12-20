@@ -45,8 +45,10 @@ interface SectPanelProps {
   onEnterGymFromMap: (regionId: string) => void;
   onRestShrine: () => void;
   onChallengeGym: (regionId: string) => void;
+  onBlitzGym: (regionId: string) => void;
+  onSetWorldSeed: (seed: number) => void;
   onChallengeLeague: () => void;
-  onBattleAction: (action: 'strike' | 'art' | 'guard' | 'flee', options?: { useMonsterElement?: boolean }) => void;
+  onBattleAction: (action: 'strike' | 'art' | 'guard' | 'elixir' | 'flee', options?: { useMonsterElement?: boolean }) => void;
   onThrowSeal: (tier: SpiritSealTier) => void;
   onResolveTreasure: (mode: 'absorb' | 'harvest') => void;
   onBuySeal: (tier: SpiritSealTier, qty?: number) => void;
@@ -76,6 +78,8 @@ export function SectPanel({
   onEnterGymFromMap,
   onRestShrine,
   onChallengeGym,
+  onBlitzGym,
+  onSetWorldSeed,
   onChallengeLeague,
   onBattleAction,
   onThrowSeal,
@@ -209,6 +213,8 @@ export function SectPanel({
           onEnterGymFromMap={onEnterGymFromMap}
           onRestShrine={onRestShrine}
           onChallengeGym={onChallengeGym}
+          onBlitzGym={onBlitzGym}
+          onSetWorldSeed={onSetWorldSeed}
           onChallengeLeague={onChallengeLeague}
           onBattleAction={onBattleAction}
           onThrowSeal={onThrowSeal}

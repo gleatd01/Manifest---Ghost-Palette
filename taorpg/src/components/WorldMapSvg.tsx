@@ -115,11 +115,11 @@ export function WorldMapSvg({
             <text
               y="20.5"
               textAnchor="middle"
-              fontSize="6.7"
+              fontSize="6.4"
               fontWeight="700"
               fill={unlocked ? '#1f2421' : '#64748b'}
             >
-              {region.name.split(' ')[0]}
+              #{region.index + 1} {region.name.split(' ')[0].slice(0, 6)}
             </text>
           </g>
         );

@@ -16,6 +16,133 @@ import {
 } from '../types/game';
 import { doesElementOvercome } from './realms';
 
+export const DEFAULT_WORLD_SEED = 777800;
+export const WORLD_CAMPAIGN_REGIONS = 800;
+export const CHAPTER_SIZE = 8;
+
+const COMPACT_SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc'];
+
+export function formatCompactNumber(value: number): string {
+  const safe = Number(value) || 0;
+  const abs = Math.abs(safe);
+  const sign = safe < 0 ? '-' : '';
+  if (!Number.isFinite(safe)) return safe > 0 ? '∞' : '0';
+  if (abs < 10_000) return `${sign}${Math.floor(abs).toLocaleString()}`;
+  const tier = Math.floor(Math.log10(abs) / 3);
+  if (tier >= COMPACT_SUFFIXES.length) {
+    return `${sign}${abs.toExponential(2)}`;
+  }
+  const scaled = abs / Math.pow(10, tier * 3);
+  const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+  return `${sign}${scaled.toFixed(decimals)}${COMPACT_SUFFIXES[tier]}`;
+}
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hashRegionSeed(worldSeed: number, regionIndex: number): number {
+  let h = (Math.floor(worldSeed) ^ Math.imul(regionIndex + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+export function getRegionRecommendedPower(index: number): number {
+  const i = Math.max(0, Math.floor(index));
+  return Math.round(260 * Math.pow(1 + i * 0.55, 2.2) * Math.pow(1.0142, i));
+}
+
+export function getRegionEpochName(index: number): string {
+  const i = Math.max(0, Math.floor(index));
+  if (i < 100) return 'Mortal Wilds';
+  if (i < 200) return 'Spirit Frontier';
+  if (i < 300) return 'Core Dominion';
+  if (i < 400) return 'Soul Expanse';
+  if (i < 500) return 'Immortal Reaches';
+  if (i < 600) return 'Void Wastes';
+  if (i < 700) return 'Celestial Marches';
+  if (i < 800) return 'Primordial Throne';
+  return `Endless Horizon (Tier ${Math.floor((i - 800) / 100) + 1})`;
+}
+
+export function getRegionIdForIndex(index: number): string {
+  const i = Math.max(0, Math.floor(index));
+  if (i < WORLD_REGIONS.length) return WORLD_REGIONS[i].id;
+  return `region_${i + 1}`;
+}
+
+export function getRegionIndexFromId(regionId: string): number {
+  const found = WORLD_REGION_MAP[regionId];
+  if (found) return found.index;
+  const m = /^region_(\d+)$/.exec(String(regionId || ''));
+  if (m) return Math.max(0, parseInt(m[1], 10) - 1);
+  return 0;
+}
+
+export function getBadgeIdForIndex(index: number): string {
+  const i = Math.max(0, Math.floor(index));
+  if (i < WORLD_REGIONS.length) return WORLD_REGIONS[i].badgeId;
+  return `badge_r_${i + 1}`;
+}
+
+export function getTreasureScaleForRegion(region: WorldRegionDef): number {
+  return Math.max(1, region.recommendedPower / 50000);
+}
+
+const PROC_PREFIXES = [
+  'Emerald', 'Crimson', 'Ashen', 'Azure', 'Obsidian', 'Gilded', 'Silver', 'Iron',
+  'Tempest', 'Amber', 'Frost', 'Shadow', 'Sunlit', 'Mistveil', 'Starfall', 'Jade',
+  'Cloud', 'Thunder', 'Bramble', 'Coral', 'Sunken', 'Hollow', 'Dawn', 'Twilight',
+  'Copper', 'Scarlet', 'Sapphire', 'Basalt', 'Cinder', 'Lunar', 'Solar', 'Astral'
+];
+const PROC_LANDFORMS = [
+  'Valley', 'Coast', 'Canyon', 'Highlands', 'Fen', 'Plateau', 'Wastes', 'Peaks',
+  'Gorge', 'Marsh', 'Steppe', 'Archipelago', 'Basin', 'Ridge', 'Pass', 'Caldera',
+  'Sanctum', 'Meadow', 'Crags', 'Rift', 'Spires', 'Hollow', 'Barrens', 'Summit'
+];
+const PROC_BIOMES = [
+  'Bamboo Ravine', 'Tidal Reef', 'Red-Rock Mesa', 'Ore Cliffs',
+  'Amber Bog', 'Storm Steppe', 'Volcanic Glass', 'Starlit Spires'
+];
+const PROC_SECT_TYPES = [
+  'Blade Sect', 'Lotus Hall', 'Forge Clan', 'Storm Order',
+  'Stone Pavilion', 'Eclipse Cult', 'Horizon Temple', 'Fang Lodge'
+];
+const PROC_FIRST_NAMES = [
+  'Rowan', 'Nerissa', 'Ignis', 'Victor', 'Terra', 'Kieran', 'Malakor', 'Aurelia',
+  'Kael', 'Lyra', 'Corin', 'Sera', 'Dante', 'Helena', 'Orson', 'Rhea',
+  'Jonas', 'Vane', 'Selene', 'Astra', 'Orion', 'Talia', 'Gideon', 'Bram',
+  'Linnea', 'Maya', 'Dorian', 'Fiona', 'Nolan', 'Eva', 'Silas', 'Iris'
+];
+const PROC_LAST_NAMES = [
+  'Gale', 'Tide', 'Cole', 'Iron', 'Vance', 'Voss', 'Hale', 'Dawn',
+  'Ashford', 'Thorne', 'Mercer', 'Sterling', 'Calder', 'Hawke', 'Winters', 'Cross',
+  'Kestrel', 'Flint', 'Pike', 'Reed', 'Moss', 'Pearl', 'Dusk', 'Cinder'
+];
+const PROC_MOVES: Record<ElementType, string[]> = {
+  wood: ['Briar Cleave', 'Emerald Spiral', 'Canopy Crash', 'World-Root Bind'],
+  water: ['Riptide Surge', 'Glacial Fang', 'Abyssal Spiral', 'Mist Lance'],
+  fire: ['Solar Anvil', 'Phoenix Rend', 'Cinder Rupture', 'Eclipse Flare'],
+  earth: ['Tectonic Slam', 'Monolith Drop', 'Faultline Fist', 'Granite Wall'],
+  metal: ['Thousandfold Edge', 'Arc Railbolt', 'Silver Halberd', 'Starfall Cut']
+};
+const PROC_ELEMENTS: ElementType[] = ['wood', 'water', 'fire', 'earth', 'metal'];
+const PROC_ROBES: Record<ElementType, string[]> = {
+  wood: ['#166534', '#14532d', '#065f46'],
+  water: ['#0e7490', '#0c4a6e', '#1d4ed8'],
+  fire: ['#9a3412', '#991b1b', '#7f1d1d'],
+  earth: ['#78350f', '#713f12', '#5c4033'],
+  metal: ['#334155', '#312e81', '#1e293b']
+};
+
 export const SPIRIT_SEALS: SpiritSealDef[] = [
   {
     tier: 'basic',
@@ -828,8 +955,122 @@ export function getMonsterEvalBonuses(monster: CapturedMonster) {
   };
 }
 
+export function getRegionDef(index: number, worldSeed = DEFAULT_WORLD_SEED): WorldRegionDef {
+  const safeIdx = Math.max(0, Math.floor(index));
+  const recPower = getRegionRecommendedPower(safeIdx);
+  const epochName = getRegionEpochName(safeIdx);
+
+  if (safeIdx < WORLD_REGIONS.length) {
+    const base = WORLD_REGIONS[safeIdx];
+    const stageMults = [1.0, 1.2, 1.42];
+    const scaledStages: WorldRegionDef['gymStages'] = [
+      { ...base.gymStages[0], power: Math.round(recPower * stageMults[0]) },
+      { ...base.gymStages[1], power: Math.round(recPower * stageMults[1]) },
+      { ...base.gymStages[2], power: Math.round(recPower * stageMults[2]) }
+    ];
+    return {
+      ...base,
+      recommendedPower: recPower,
+      epochName,
+      gymStages: scaledStages
+    };
+  }
+
+  const rng = mulberry32(hashRegionSeed(worldSeed, safeIdx));
+  const prefix = PROC_PREFIXES[Math.floor(rng() * PROC_PREFIXES.length)];
+  const landform = PROC_LANDFORMS[Math.floor(rng() * PROC_LANDFORMS.length)];
+  const biome = PROC_BIOMES[Math.floor(rng() * PROC_BIOMES.length)];
+  const element = PROC_ELEMENTS[Math.floor(rng() * PROC_ELEMENTS.length)];
+  const sectType = PROC_SECT_TYPES[Math.floor(rng() * PROC_SECT_TYPES.length)];
+  const name = `${prefix} ${landform}`;
+  const gymName = `${prefix} ${sectType}`;
+  const slotInChapter = safeIdx % CHAPTER_SIZE;
+  const mapXs = [42, 92, 138, 186, 152, 214, 266, 304];
+  const baseYs = [160, 130, 156, 114, 78, 56, 90, 42];
+  const jitterX = Math.round((rng() - 0.5) * 18);
+  const jitterY = Math.round((rng() - 0.5) * 16);
+
+  const makeGymOpp = (stageIdx: number) => {
+    const fn = PROC_FIRST_NAMES[Math.floor(rng() * PROC_FIRST_NAMES.length)];
+    const ln = PROC_LAST_NAMES[Math.floor(rng() * PROC_LAST_NAMES.length)];
+    const oppEl = stageIdx === 2 ? element : PROC_ELEMENTS[Math.floor(rng() * PROC_ELEMENTS.length)];
+    const moves = PROC_MOVES[oppEl];
+    const robes = PROC_ROBES[oppEl];
+    const mult = stageIdx === 0 ? 1.0 : stageIdx === 1 ? 1.2 : 1.42;
+    const title = stageIdx === 0 ? 'Gate Warden' : stageIdx === 1 ? 'Inner Captain' : `${sectType} Master`;
+    const quote =
+      stageIdx === 0
+        ? `Turn back—Region #${safeIdx + 1} breaks unprepared challengers!`
+        : stageIdx === 1
+          ? `Your aura holds steady, yet ${gymName} demands sharper teeth.`
+          : `Prove you belong in the ${epochName} and claim Badge #${safeIdx + 1}!`;
+    return {
+      name: `${fn} ${ln}`,
+      title,
+      element: oppEl,
+      power: Math.round(recPower * mult),
+      sigMoveName: moves[Math.floor(rng() * moves.length)],
+      quote,
+      avatar: makeAvatar(
+        (Math.floor(rng() * 4) as 0 | 1 | 2 | 3),
+        stageIdx === 2 ? '#e2e8f0' : '#27272a',
+        robes[Math.floor(rng() * robes.length)],
+        stageIdx === 2 ? '#f59e0b' : '#fde68a',
+        stageIdx === 2 ? 'crown' : stageIdx === 1 ? 'pin' : 'ribbon',
+        rng() > 0.5 ? 'm' : 'f',
+        stageIdx === 2 ? 'fierce' : 'calm'
+      )
+    };
+  };
+
+  const badgeId = getBadgeIdForIndex(safeIdx);
+  const badgeName = `${prefix} Badge #${safeIdx + 1}`;
+  const isEnergyMilestone = (safeIdx + 1) % 25 === 0;
+  const isCapMilestone = (safeIdx + 1) % 100 === 0;
+
+  return {
+    index: safeIdx,
+    id: getRegionIdForIndex(safeIdx),
+    name,
+    biome,
+    element,
+    mapX: Math.max(30, Math.min(312, mapXs[slotInChapter] + jitterX)),
+    mapY: Math.max(30, Math.min(176, baseYs[slotInChapter] + jitterY)),
+    recommendedPower: recPower,
+    minRealmIndex: Math.min(15, Math.floor(safeIdx / 50)),
+    gymName,
+    badgeId,
+    badgeName,
+    badgeSummary: `×1.0138 Power & Qi${isEnergyMilestone ? ', +5 Max E' : ''}${isCapMilestone ? ', +1 Disciple Cap' : ''}`,
+    badgePowerPct: 0,
+    badgeQiPct: 0,
+    badgeCritPct: 0,
+    badgeMaxEnergy: isEnergyMilestone ? 5 : 0,
+    badgeCapturePct: (safeIdx + 1) % 10 === 0 ? 1 : 0,
+    badgeBtBonus: 0,
+    badgeDiscipleCap: isCapMilestone ? 1 : 0,
+    epochName,
+    gymStages: [makeGymOpp(0), makeGymOpp(1), makeGymOpp(2)],
+    description: `${epochName} frontier shaped by ${biome.toLowerCase()} and ${element} currents.`
+  };
+}
+
+export function getRegionDefById(regionId: string, worldSeed = DEFAULT_WORLD_SEED): WorldRegionDef {
+  return getRegionDef(getRegionIndexFromId(regionId), worldSeed);
+}
+
+export function getChapterRegions(chapterIndex: number, worldSeed = DEFAULT_WORLD_SEED): WorldRegionDef[] {
+  const safeChapter = Math.max(0, Math.floor(chapterIndex));
+  const out: WorldRegionDef[] = [];
+  for (let i = 0; i < CHAPTER_SIZE; i++) {
+    out.push(getRegionDef(safeChapter * CHAPTER_SIZE + i, worldSeed));
+  }
+  return out;
+}
+
 export function evaluateWorldJourneyBonuses(state: GameState): WorldJourneyBonuses {
-  const badgeSet = new Set(state.earnedBadgeIds || []);
+  const badgeList = Array.from(new Set(state.earnedBadgeIds || []));
+  const badgeSet = new Set(badgeList);
   let powerBonusPct = 0;
   let qiBonusPct = 0;
   let critChancePct = 0;
@@ -837,11 +1078,10 @@ export function evaluateWorldJourneyBonuses(state: GameState): WorldJourneyBonus
   let maxEnergyBonus = 0;
   let discipleCapBonus = 0;
   let captureRateBonusPct = 0;
-  let badgeCount = 0;
+  let highestBadgeIndex = -1;
 
   for (const r of WORLD_REGIONS) {
     if (!badgeSet.has(r.badgeId)) continue;
-    badgeCount += 1;
     powerBonusPct += r.badgePowerPct;
     qiBonusPct += r.badgeQiPct;
     critChancePct += r.badgeCritPct;
@@ -849,7 +1089,27 @@ export function evaluateWorldJourneyBonuses(state: GameState): WorldJourneyBonus
     captureRateBonusPct += r.badgeCapturePct;
     breakthroughBonus += r.badgeBtBonus;
     discipleCapBonus += r.badgeDiscipleCap;
+    highestBadgeIndex = Math.max(highestBadgeIndex, r.index);
   }
+
+  let procEnergy = 0;
+  let procCap = 0;
+  let procCapture = 0;
+  for (const bid of badgeList) {
+    const m = /^badge_r_(\d+)$/.exec(bid);
+    if (!m) continue;
+    const num = parseInt(m[1], 10);
+    highestBadgeIndex = Math.max(highestBadgeIndex, num - 1);
+    if (num % 25 === 0) procEnergy += 5;
+    if (num % 100 === 0) procCap += 1;
+    if (num % 10 === 0) procCapture += 1;
+  }
+  maxEnergyBonus += Math.min(250, procEnergy);
+  discipleCapBonus += Math.min(6, procCap);
+  captureRateBonusPct += Math.min(40, procCapture);
+
+  const badgeCount = badgeList.length;
+  const badgePowerMult = Number(Math.pow(1.0138, Math.min(2000, badgeCount)).toFixed(4));
 
   const leagueChampion = (state.leagueClearedStage || 0) >= DAO_LEAGUE_STAGES.length;
   if (leagueChampion) {
@@ -902,6 +1162,8 @@ export function evaluateWorldJourneyBonuses(state: GameState): WorldJourneyBonus
 
   return {
     badgeCount,
+    badgePowerMult,
+    highestBadgeIndex,
     leagueChampion,
     powerBonusPct,
     qiBonusPct,
@@ -965,9 +1227,22 @@ export function createWildEncounter(
   const encId = `enc_${Date.now()}_${Math.floor(rng() * 99999)}`;
 
   if (kind === 'treasure') {
-    const regionTreasures = NATURAL_TREASURES.filter((t) => t.regionId === region.id);
+    const regTreasuresRaw =
+      region.index < WORLD_REGIONS.length
+        ? NATURAL_TREASURES.filter((t) => t.regionId === region.id)
+        : (() => {
+            const trng = mulberry32(hashRegionSeed(DEFAULT_WORLD_SEED, region.index + 9999));
+            const commons = NATURAL_TREASURES.filter((t) => t.rarity === 'common');
+            const rares = NATURAL_TREASURES.filter((t) => t.rarity === 'rare');
+            const legends = NATURAL_TREASURES.filter((t) => t.rarity === 'legendary');
+            return [
+              commons[Math.floor(trng() * commons.length)],
+              rares[Math.floor(trng() * rares.length)],
+              legends[Math.floor(trng() * legends.length)]
+            ];
+          })();
     const treasure = pickWeighted(
-      regionTreasures.map((t) => ({
+      regTreasuresRaw.map((t) => ({
         item: t,
         weight: t.rarity === 'legendary' ? (usedEnergy ? 18 : 6) : t.rarity === 'rare' ? (usedEnergy ? 36 : 24) : 50
       })),
@@ -1001,7 +1276,20 @@ export function createWildEncounter(
   }
 
   if (kind === 'monster') {
-    const regionMonsters = WILD_MONSTERS.filter((m) => m.regionId === region.id);
+    const regionMonsters =
+      region.index < WORLD_REGIONS.length
+        ? WILD_MONSTERS.filter((m) => m.regionId === region.id)
+        : (() => {
+            const mrng = mulberry32(hashRegionSeed(DEFAULT_WORLD_SEED, region.index + 50000));
+            const picked: WildMonsterDef[] = [];
+            for (const orig of ['china', 'europe', 'america', 'dnd'] as MonsterOrigin[]) {
+              const pool = WILD_MONSTERS.filter((m) => m.origin === orig);
+              const aIdx = Math.floor(mrng() * pool.length);
+              const bIdx = (aIdx + 1 + Math.floor(mrng() * (pool.length - 1))) % pool.length;
+              picked.push(pool[aIdx], pool[bIdx]);
+            }
+            return picked;
+          })();
     const species = pickWeighted(
       regionMonsters.map((m) => ({
         item: m,
@@ -1010,10 +1298,10 @@ export function createWildEncounter(
       rng
     );
     const isRadiant = rng() < 0.03;
-    const baseLv = region.index * 4 + 1 + Math.floor(rng() * 4);
-    const scale = (0.76 + rng() * 0.36) * (species.rarity === 'mythic' ? 1.12 : species.rarity === 'rare' ? 1.0 : 0.9);
-    const enemyPower = Math.max(80, Math.round(region.recommendedPower * scale));
-    const enemyMaxHp = Math.max(90, Math.round(enemyPower * 0.85));
+    const baseLv = Math.min(100, region.index * 2 + 1 + Math.floor(rng() * 4));
+    const scale = (0.85 + rng() * 0.3) * (species.rarity === 'mythic' ? 1.15 : species.rarity === 'rare' ? 1.02 : 0.94);
+    const enemyPower = Math.max(90, Math.round(region.recommendedPower * scale));
+    const enemyMaxHp = Math.max(100, Math.round(enemyPower * 0.9));
     return {
       id: encId,
       kind: 'monster',
@@ -1046,10 +1334,10 @@ export function createWildEncounter(
   }
 
   if (kind === 'bandit') {
-    const pool = BANDIT_ARCHETYPES[region.id] || BANDIT_ARCHETYPES.verdant_valley;
+    const pool = BANDIT_ARCHETYPES[region.id] || BANDIT_ARCHETYPES[WORLD_REGIONS[region.index % WORLD_REGIONS.length].id];
     const arch = pool[Math.floor(rng() * pool.length)];
-    const enemyPower = Math.max(85, Math.round(region.recommendedPower * (0.75 + rng() * 0.35)));
-    const enemyMaxHp = Math.max(95, Math.round(enemyPower * 0.82));
+    const enemyPower = Math.max(95, Math.round(region.recommendedPower * (0.95 + rng() * 0.25)));
+    const enemyMaxHp = Math.max(105, Math.round(enemyPower * 0.92));
     return {
       id: encId,
       kind: 'bandit',
@@ -1071,10 +1359,10 @@ export function createWildEncounter(
   }
 
   // Rogue Cultivator
-  const rPool = ROGUE_ARCHETYPES[region.id] || ROGUE_ARCHETYPES.verdant_valley;
+  const rPool = ROGUE_ARCHETYPES[region.id] || ROGUE_ARCHETYPES[WORLD_REGIONS[region.index % WORLD_REGIONS.length].id];
   const rogue = rPool[Math.floor(rng() * rPool.length)];
-  const enemyPower = Math.max(95, Math.round(region.recommendedPower * (0.85 + rng() * 0.33)));
-  const enemyMaxHp = Math.max(105, Math.round(enemyPower * 0.9));
+  const enemyPower = Math.max(105, Math.round(region.recommendedPower * (1.05 + rng() * 0.27)));
+  const enemyMaxHp = Math.max(115, Math.round(enemyPower * 0.98));
   return {
     id: encId,
     kind: 'rogue',
@@ -1199,17 +1487,20 @@ export function computeCaptureChance(
 
 export function resolveCombatTurn(
   encounter: ActiveWorldEncounter,
-  action: 'strike' | 'art' | 'guard',
+  action: 'strike' | 'art' | 'guard' | 'elixir',
   playerPower: number,
   attackerElement: ElementType,
   critChancePct: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  worldSeed = DEFAULT_WORLD_SEED
 ): ActiveWorldEncounter {
   if (encounter.resolved) return encounter;
   const logs: CombatLogEntry[] = [...encounter.logs];
   let enemyHp = encounter.enemyHp;
   let playerHp = encounter.playerHp;
   let guardedNextBoost = encounter.guardedNextBoost;
+  let enemyCharging = Boolean(encounter.enemyCharging);
+  let elixirsUsed = encounter.elixirsUsed || 0;
   const turn = encounter.turn;
 
   const isSuper = doesElementOvercome(attackerElement, encounter.enemyElement);
@@ -1221,17 +1512,27 @@ export function resolveCombatTurn(
   if (action === 'guard') {
     guardingNow = true;
     guardedNextBoost = true;
-    const heal = Math.round(encounter.playerMaxHp * 0.18);
+    const heal = Math.round(encounter.playerMaxHp * 0.2);
     playerHp = Math.min(encounter.playerMaxHp, playerHp + heal);
     logs.push({
       round: turn,
-      text: `You cycle your guard, restoring +${heal.toLocaleString()} HP and charging your next strike!`,
+      text: `You brace your guard (+${formatCompactNumber(heal)} HP) and prime a +55% Counter-Surge!`,
+      tone: 'self'
+    });
+  } else if (action === 'elixir') {
+    elixirsUsed += 1;
+    const heal = Math.round(encounter.playerMaxHp * 0.35);
+    playerHp = Math.min(encounter.playerMaxHp, playerHp + heal);
+    logs.push({
+      round: turn,
+      text: `You drink a Spirit Herb Elixir, restoring +${formatCompactNumber(heal)} HP (${elixirsUsed}/3 used)!`,
       tone: 'self'
     });
   } else {
     const baseMult = action === 'art' ? 1.24 : 1.0;
     const elemMult = action === 'art' ? (isSuper ? 1.32 : isResisted ? 0.8 : 1.0) : 1.0;
-    const boostMult = guardedNextBoost ? 1.3 : 1.0;
+    const boostMult = guardedNextBoost ? 1.55 : 1.0;
+    const wasCounter = guardedNextBoost;
     guardedNextBoost = false;
     const variance = 0.88 + rng() * 0.24;
     const dmg = Math.max(
@@ -1240,12 +1541,13 @@ export function resolveCombatTurn(
     );
     enemyHp = Math.max(0, enemyHp - dmg);
     const tags: string[] = [];
+    if (wasCounter) tags.push('COUNTER +55%');
     if (action === 'art' && isSuper) tags.push('SUPER EFFECTIVE');
     if (action === 'art' && isResisted) tags.push('resisted');
     if (isCrit) tags.push('CRIT');
     logs.push({
       round: turn,
-      text: `Your ${action === 'art' ? `${attackerElement.toUpperCase()} Art` : 'Strike'} deals ${dmg.toLocaleString()} dmg${tags.length ? ` (${tags.join(' • ')})` : ''}!`,
+      text: `Your ${action === 'art' ? `${attackerElement.toUpperCase()} Art` : 'Strike'} deals ${formatCompactNumber(dmg)} dmg${tags.length ? ` (${tags.join(' • ')})` : ''}!`,
       tone: 'self'
     });
   }
@@ -1253,11 +1555,11 @@ export function resolveCombatTurn(
   // Victory or Gym Stage progression check
   if (enemyHp <= 0) {
     if (encounter.kind === 'gym' && typeof encounter.gymStageIndex === 'number' && encounter.gymStageIndex < 2) {
-      const region = WORLD_REGION_MAP[encounter.regionId] || WORLD_REGIONS[0];
+      const region = getRegionDefById(encounter.regionId, worldSeed);
       const nextStageIdx = encounter.gymStageIndex + 1;
       const nextOpp = region.gymStages[nextStageIdx];
       const recoveredHp = Math.min(encounter.playerMaxHp, playerHp + Math.round(encounter.playerMaxHp * 0.25));
-      const nextMaxHp = Math.max(120, Math.round(nextOpp.power * 0.92));
+      const nextMaxHp = Math.max(120, Math.round(nextOpp.power * 0.96));
       logs.push({
         round: turn,
         text: `${encounter.enemyName} defeated! (+25% HP recovered). Next: ${nextOpp.name} (Stage ${nextStageIdx + 1}/3)!`,
@@ -1276,6 +1578,8 @@ export function resolveCombatTurn(
         gymStageIndex: nextStageIdx,
         playerHp: recoveredHp,
         guardedNextBoost: false,
+        enemyCharging: false,
+        elixirsUsed,
         turn: turn + 1,
         logs: logs.slice(-14)
       };
@@ -1291,28 +1595,35 @@ export function resolveCombatTurn(
       enemyHp: 0,
       playerHp,
       guardedNextBoost: false,
+      enemyCharging: false,
+      elixirsUsed,
       turn: turn + 1,
       logs: logs.slice(-14),
       resolved: 'won'
     };
   }
 
-  // Enemy counterattack
+  // Enemy counterattack (with telegraphed Charged Ultimate!)
   const foeVariance = 0.86 + rng() * 0.26;
+  const ultMult = enemyCharging ? 1.85 : 1.0;
+  const guardMult = guardingNow ? (enemyCharging ? 0.25 : 0.45) : 1.0;
   const foeDmg = Math.max(
     6,
     Math.round(
       encounter.enemyPower *
-        0.24 *
-        (foeSuper ? 1.18 : 1.0) *
-        (guardingNow ? 0.5 : 1.0) *
+        0.26 *
+        (foeSuper ? 1.2 : 1.0) *
+        ultMult *
+        guardMult *
         foeVariance
     )
   );
   playerHp = Math.max(0, playerHp - foeDmg);
   logs.push({
     round: turn,
-    text: `${encounter.enemyName} uses ${encounter.enemySigMove} for ${foeDmg.toLocaleString()} dmg${guardingNow ? ' (guarded)' : ''}.`,
+    text: enemyCharging
+      ? `${encounter.enemyName} unleashes CHARGED ${encounter.enemySigMove} for ${formatCompactNumber(foeDmg)} dmg${guardingNow ? ' (75% BLOCKED!)' : '!'}`
+      : `${encounter.enemyName} uses ${encounter.enemySigMove} for ${formatCompactNumber(foeDmg)} dmg${guardingNow ? ' (guarded)' : ''}.`,
     tone: 'foe'
   });
 
@@ -1327,10 +1638,30 @@ export function resolveCombatTurn(
       enemyHp,
       playerHp: 0,
       guardedNextBoost: false,
+      enemyCharging: false,
+      elixirsUsed,
       turn: turn + 1,
       logs: logs.slice(-14),
       resolved: 'lost'
     };
+  }
+
+  // Telegraph next charged ultimate on tougher foes
+  let nextCharging = false;
+  if (!enemyCharging) {
+    const canCharge =
+      encounter.kind === 'gym' ||
+      encounter.kind === 'league' ||
+      encounter.kind === 'rogue' ||
+      (encounter.kind === 'monster' && encounter.enemyTitle.includes('MYTHIC'));
+    if (canCharge && (turn % 3 === 0 || (enemyHp / Math.max(1, encounter.enemyMaxHp) < 0.45 && turn === 2))) {
+      nextCharging = true;
+      logs.push({
+        round: turn,
+        text: `WARNING: ${encounter.enemyName} is charging ${encounter.enemySigMove}! Guard next turn to block 75% and counter!`,
+        tone: 'system'
+      });
+    }
   }
 
   return {
@@ -1338,6 +1669,8 @@ export function resolveCombatTurn(
     enemyHp,
     playerHp,
     guardedNextBoost,
+    enemyCharging: nextCharging,
+    elixirsUsed,
     turn: turn + 1,
     logs: logs.slice(-14)
   };
@@ -1345,7 +1678,8 @@ export function resolveCombatTurn(
 
 export function computeWorldBattleRewards(
   encounter: ActiveWorldEncounter,
-  realmQiRequired: number
+  realmQiRequired: number,
+  worldSeed = DEFAULT_WORLD_SEED
 ): {
   stones: number;
   qi: number;
@@ -1356,7 +1690,7 @@ export function computeWorldBattleRewards(
   monsterXp: number;
   sealDropTier: SpiritSealTier | null;
 } {
-  const region = WORLD_REGION_MAP[encounter.regionId] || WORLD_REGIONS[0];
+  const region = getRegionDefById(encounter.regionId, worldSeed);
   const rIdx = region.index;
   const energyMult = encounter.usedEnergy ? 1.85 : 1.0;
 
@@ -1366,7 +1700,7 @@ export function computeWorldBattleRewards(
       stones: stage.rewardStones,
       qi: Math.round(realmQiRequired * 0.45),
       xp: stage.rewardXp,
-      power: 350 + (encounter.leagueStageIndex || 0) * 180,
+      power: 450 + (encounter.leagueStageIndex || 0) * 260,
       herbs: 8,
       essence: 6,
       monsterXp: 240,
@@ -1374,27 +1708,30 @@ export function computeWorldBattleRewards(
     };
   }
 
+  const pwrBase = Math.max(6, Math.round(Math.pow(region.recommendedPower, 0.42) * 2.2));
+  const stoneBase = Math.max(35, Math.round(Math.pow(region.recommendedPower, 0.48) * 3.4));
+
   if (encounter.kind === 'gym') {
     return {
-      stones: Math.round((160 + rIdx * 240) * 1.4),
+      stones: Math.round(stoneBase * 3.2),
       qi: Math.round(realmQiRequired * 0.35),
-      xp: 120 + rIdx * 55,
-      power: 45 + rIdx * 48,
-      herbs: 4 + rIdx,
-      essence: 3 + rIdx,
-      monsterXp: 110 + rIdx * 35,
+      xp: 120 + rIdx * 40,
+      power: Math.round(pwrBase * 2.8),
+      herbs: Math.min(25, 4 + Math.floor(rIdx / 10)),
+      essence: Math.min(20, 3 + Math.floor(rIdx / 12)),
+      monsterXp: 110 + rIdx * 18,
       sealDropTier: rIdx >= 4 ? 'imperial' : 'jade'
     };
   }
 
   const kindMult = encounter.kind === 'rogue' ? 1.25 : encounter.kind === 'bandit' ? 1.15 : 1.0;
-  const stones = Math.round((32 + rIdx * 42) * energyMult * kindMult);
+  const stones = Math.round(stoneBase * energyMult * kindMult);
   const qi = Math.round(Math.max(25, realmQiRequired * 0.1) * energyMult * kindMult);
-  const xp = Math.round((18 + rIdx * 11) * energyMult * kindMult);
-  const power = Math.round((6 + rIdx * 7) * energyMult * kindMult);
-  const herbs = encounter.kind === 'monster' ? Math.max(1, Math.round((1 + rIdx * 0.5) * energyMult)) : 0;
-  const essence = Math.max(0, encounter.usedEnergy ? Math.round(1 + rIdx * 0.4) : 0);
-  const monsterXp = Math.round((22 + rIdx * 14) * energyMult);
+  const xp = Math.round((18 + Math.min(250, rIdx * 3)) * energyMult * kindMult);
+  const power = Math.round(pwrBase * energyMult * kindMult);
+  const herbs = encounter.kind === 'monster' ? Math.max(1, Math.round((1 + Math.min(10, rIdx * 0.08)) * energyMult)) : 0;
+  const essence = Math.max(0, encounter.usedEnergy ? Math.round(1 + Math.min(12, rIdx * 0.08)) : 0);
+  const monsterXp = Math.round((22 + Math.min(300, rIdx * 6)) * energyMult);
   const sealDropTier: SpiritSealTier | null =
     encounter.kind === 'bandit' && encounter.usedEnergy
       ? rIdx >= 5

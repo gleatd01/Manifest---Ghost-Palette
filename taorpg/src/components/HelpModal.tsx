@@ -317,7 +317,10 @@ export function HelpModal({
                   <strong>Walkable 13×9 Overworld Map (World → Walk Map):</strong> Move your cultivator (with your bonded Spirit Beast trailing behind!) via <strong>Tap-to-Walk</strong>, the <strong>D-Pad</strong>, or <strong>Arrow / WASD keys</strong>. Step through <em>Tall Grass</em> for wild monsters, bump into visible <em>Bandits</em> &amp; <em>Rogue Cultivators</em>, grab glowing <em>Natural Treasures</em>, rest at <em>Spirit Shrines (+2E)</em>, walk up to the <em>Sect Gym Pagoda</em> door to challenge the Gym directly, or cross border gates into unlocked regions! Toggle <strong>Free Roam</strong> vs <strong>5E 2× Loot</strong> anytime.
                 </li>
                 <li>
-                  <strong>8 Regions &amp; Exploration:</strong> Spend <strong>5 Energy (2× Loot, +20%)</strong> or <strong>Free Wander (+10%)</strong> to explore each region&apos;s trail and encounter wild <strong>Magical Monsters</strong>, <strong>Rogue Cultivators</strong>, <strong>Bandits</strong>, and <strong>Natural Treasures</strong>.
+                  <strong>800-Region Seeded World (+ Endless #801+):</strong> Regions #1–#8 are handcrafted, and <strong>#9–#800+</strong> generate deterministically from your <strong>World Seed</strong> (customize in <em>Chapter Atlas</em>). Every Sect Badge multiplies your Power &amp; Qi/s by <strong>×1.0138</strong> (compounding!) plus milestone Max Energy, Capture Rate, and Disciple Cap bonuses. Outlevel an early gym by <strong>2.5×</strong> to unlock <strong>Blitz Gym</strong>.
+                </li>
+                <li>
+                  <strong>Tactical Combat (Ultimates &amp; Elixirs):</strong> Tough foes telegraph <strong>CHARGED ULTIMATES</strong> — tap <strong>Guard</strong> next turn to block <strong>75%</strong> damage, heal +20%, and trigger a <strong>+55% Counter-Surge</strong>! Sip up to <strong>3 Herb Elixirs</strong> (+35% HP) per battle.
                 </li>
                 <li>
                   <strong>Spirit Seals &amp; Bestiary (64 Mythic Species):</strong> Weaken wild legends from <strong>Chinese Myth, European Legends, American Lore &amp; D&amp;D Fantasy</strong>, then throw <em>Spirit / Jade / Imperial Seals</em>. You can bond only <strong>1 Spirit Beast at a time</strong> — catching another logs it in the Bestiary and prompts you to replace or keep your current partner (evolves at <strong>Lv.10 &amp; Lv.25</strong>, 3% <em>Radiant</em> variants).
@@ -326,7 +329,7 @@ export function HelpModal({
                   <strong>24 Natural Treasures:</strong> Choose <strong>Absorb &amp; Refine</strong> (permanent Power, Qi, Essence &amp; Lifespan) or <strong>Harvest &amp; Sell</strong> (Stones, Herbs &amp; 40% Jade Seal). Complete all 3 treasures in a region for a +6% Set Bonus.
                 </li>
                 <li>
-                  <strong>8 Sect Gyms &amp; Grand Dao League:</strong> Reach 100% route exploration to enter each region&apos;s 3-stage Gym Gauntlet, earn its <strong>Sect Badge</strong>, and unlock the next region. Collect all 8 badges to challenge the Elite Four &amp; Champion!
+                  <strong>800+ Sect Gyms &amp; Grand Dao League:</strong> Reach 100% route exploration (or walk up to the Gym Pagoda) to enter each region&apos;s 3-stage Gym Gauntlet, earn its <strong>Sect Badge</strong>, and unlock the next region infinitely past #800! Collect 8+ badges to challenge the Elite Four &amp; Champion!
                 </li>
                 <li>
                   <strong>Promotion Trials:</strong> Defeat sect guardians to rise from <em>Outer → Inner → Core → Top → Elder → Sect Patriarch</em>. Each rank boosts Qi speed, Spirit Stones/min, and your <strong>Direct Disciple Cap</strong>.

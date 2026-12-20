@@ -1013,6 +1013,7 @@ export interface WorldRegionDef {
   badgeCapturePct: number;
   badgeBtBonus: number;
   badgeDiscipleCap: number;
+  epochName?: string;
   gymStages: [GymOpponentDef, GymOpponentDef, GymOpponentDef];
   description: string;
 }
@@ -1053,6 +1054,8 @@ export interface ActiveWorldEncounter {
   playerMaxHp: number;
   playerHp: number;
   guardedNextBoost: boolean;
+  enemyCharging?: boolean;
+  elixirsUsed?: number;
   turn: number;
   logs: CombatLogEntry[];
   resolved?: 'won' | 'lost' | 'caught' | 'pending_swap' | 'claimed';
@@ -1061,6 +1064,8 @@ export interface ActiveWorldEncounter {
 
 export interface WorldJourneyBonuses {
   badgeCount: number;
+  badgePowerMult: number;
+  highestBadgeIndex: number;
   leagueChampion: boolean;
   powerBonusPct: number;
   qiBonusPct: number;
@@ -1154,6 +1159,7 @@ export interface GameState {
   loginStreak: number;
   lastLoginDateKey: string;
   totalWorldBossDamage: number;
+  worldSeed: number;
   unlockedRegionIndex: number;
   activeRegionId: string;
   regionProgress: Record<string, number>;

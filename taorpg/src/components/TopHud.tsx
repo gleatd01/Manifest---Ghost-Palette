@@ -13,6 +13,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { CloudSyncState, DerivedCultivationStats, GameState, ManifestUser } from '../types/game';
+import { formatCompactNumber as formatNum } from '../data/worldJourney';
 
 interface TopHudProps {
   state: GameState;
@@ -25,12 +26,6 @@ interface TopHudProps {
   onGoCultivate: () => void;
   onOpenStatusSheet: () => void;
   onOpenNextGeneration: () => void;
-}
-
-function formatNum(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
-  return Math.floor(value).toLocaleString();
 }
 
 export function TopHud({

@@ -4,7 +4,7 @@ import { Cultivator, ManifestUser, NavTab } from './types/game';
 import { ELEMENTS } from './data/realms';
 import { getDiscipleQiRequired, getDiscipleRecruitCost } from './data/disciples';
 import { ESTATE_MAP } from './data/tornWorld';
-import { WILD_MONSTERS, WORLD_REGIONS } from './data/worldJourney';
+import { WILD_MONSTERS, WORLD_CAMPAIGN_REGIONS, WORLD_REGIONS, formatCompactNumber } from './data/worldJourney';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import { useGameState } from './hooks/useGameState';
 import { TopHud } from './components/TopHud';
@@ -271,6 +271,8 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onEnterGymFromMap={(id) => game.challengeRegionGym(id, true)}
               onRestShrine={game.restAtOverworldShrine}
               onChallengeGym={game.challengeRegionGym}
+              onBlitzGym={game.blitzRegionGym}
+              onSetWorldSeed={game.setWorldSeed}
               onChallengeLeague={game.challengeDaoLeague}
               onBattleAction={game.performWorldBattleAction}
               onThrowSeal={game.throwSpiritSeal}
@@ -387,7 +389,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               <h2 className="font-serif text-base font-bold text-ink-900">Power &amp; Peak</h2>
             </div>
             <span className="font-serif text-lg font-black text-cinnabar-600">
-              {game.stats.combatPower.toLocaleString()}
+              {formatCompactNumber(game.stats.combatPower)}
             </span>
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[10.5px]">
@@ -403,7 +405,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
                 <span>Disciple Tribute</span>
               </div>
               <div className="font-bold text-imperial-600 truncate">
-                +{game.stats.discipleTributePower.toLocaleString()}
+                +{formatCompactNumber(game.stats.discipleTributePower)}
               </div>
             </div>
           </div>
@@ -437,7 +439,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               Honors: <strong className="text-imperial-700">{game.state.unlockedHonorIds.length}/40</strong> • Merits <strong>{game.state.meritPoints}</strong>
             </div>
             <div>
-              Badges: <strong className="text-imperial-700">{game.state.earnedBadgeIds.length}/8</strong> • Bestiary <strong>{game.state.bestiarySpeciesIds.length}/{WILD_MONSTERS.length}</strong>
+              Badges: <strong className="text-imperial-700">{game.state.earnedBadgeIds.length}/{WORLD_CAMPAIGN_REGIONS}</strong> • Bestiary <strong>{game.state.bestiarySpeciesIds.length}/{WILD_MONSTERS.length}</strong>
             </div>
             {game.state.activeExpedition && (
               <div className="font-bold text-cinnabar-600">

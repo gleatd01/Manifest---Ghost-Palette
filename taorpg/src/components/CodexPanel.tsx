@@ -12,7 +12,7 @@ import {
   getDaoHeartState
 } from '../data/xianxia';
 import { MeritsAndHonorsView, QuestsView } from './MeritsQuestsPanel';
-import { WILD_MONSTERS } from '../data/worldJourney';
+import { WILD_MONSTERS, WORLD_CAMPAIGN_REGIONS } from '../data/worldJourney';
 
 interface CodexPanelProps {
   state: GameState;
@@ -312,7 +312,7 @@ export function CodexPanel({
                 </div>
                 <div className="rounded-xl border border-imperial-500/35 bg-imperial-100/45 p-2">
                   <div className="text-[9px] font-semibold text-imperial-700">Sect Badges</div>
-                  <div className="font-bold text-ink-900">{state.earnedBadgeIds.length} / 8{state.leagueClearedStage >= 5 ? ' ★' : ''}</div>
+                  <div className="font-bold text-ink-900">{state.earnedBadgeIds.length} / {WORLD_CAMPAIGN_REGIONS}{state.leagueClearedStage >= 5 ? ' ★' : ''}</div>
                 </div>
                 <div className="rounded-xl border border-jade-500/35 bg-jade-100/45 p-2">
                   <div className="text-[9px] font-semibold text-jade-700">Bestiary &amp; Treasures</div>
