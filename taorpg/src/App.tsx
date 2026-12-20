@@ -4,7 +4,7 @@ import { Cultivator, ManifestUser, NavTab } from './types/game';
 import { ELEMENTS } from './data/realms';
 import { getDiscipleQiRequired, getDiscipleRecruitCost } from './data/disciples';
 import { ESTATE_MAP } from './data/tornWorld';
-import { WORLD_REGIONS } from './data/worldJourney';
+import { WILD_MONSTERS, WORLD_REGIONS } from './data/worldJourney';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import { useGameState } from './hooks/useGameState';
 import { TopHud } from './components/TopHud';
@@ -274,6 +274,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onResolveTreasure={game.resolveWorldTreasure}
               onBuySeal={game.buySpiritSeal}
               onSetActiveMonster={game.setActiveBattleMonster}
+              onResolveMonsterSwap={game.resolveMonsterSwap}
               onTrainMonster={game.trainBattleMonster}
               onReleaseMonster={game.releaseCapturedMonster}
               onDismissEncounter={game.dismissWorldEncounter}
@@ -433,7 +434,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               Honors: <strong className="text-imperial-700">{game.state.unlockedHonorIds.length}/40</strong> • Merits <strong>{game.state.meritPoints}</strong>
             </div>
             <div>
-              Badges: <strong className="text-imperial-700">{game.state.earnedBadgeIds.length}/8</strong> • Bestiary <strong>{game.state.bestiarySpeciesIds.length}/24</strong>
+              Badges: <strong className="text-imperial-700">{game.state.earnedBadgeIds.length}/8</strong> • Bestiary <strong>{game.state.bestiarySpeciesIds.length}/{WILD_MONSTERS.length}</strong>
             </div>
             {game.state.activeExpedition && (
               <div className="font-bold text-cinnabar-600">

@@ -13,10 +13,12 @@ import {
 import {
   DerivedCultivationStats,
   GameState,
+  MonsterOrigin,
   SpiritSealTier
 } from '../types/game';
 import { ELEMENTS, doesElementOvercome } from '../data/realms';
 import {
+  MONSTER_ORIGIN_META,
   NATURAL_TREASURES,
   NATURAL_TREASURE_MAP,
   SPIRIT_SEALS,
@@ -44,7 +46,8 @@ interface WorldJourneyPanelProps {
   onThrowSeal: (tier: SpiritSealTier) => void;
   onResolveTreasure: (mode: 'absorb' | 'harvest') => void;
   onBuySeal: (tier: SpiritSealTier, qty?: number) => void;
-  onSetActiveMonster: (uid: string | null) => void;
+  onSetActiveMonster?: (uid: string | null) => void;
+  onResolveMonsterSwap: (choice: 'replace' | 'keep') => void;
   onTrainMonster: (uid: string) => void;
   onReleaseMonster: (uid: string) => void;
   onDismissEncounter: () => void;
@@ -61,12 +64,13 @@ export function WorldJourneyPanel({
   onThrowSeal,
   onResolveTreasure,
   onBuySeal,
-  onSetActiveMonster,
+  onResolveMonsterSwap,
   onTrainMonster,
   onReleaseMonster,
   onDismissEncounter
 }: WorldJourneyPanelProps) {
   const [subTab, setSubTab] = useState<JourneySubTab>('map');
+  const [originFilter, setOriginFilter] = useState<'all' | MonsterOrigin>('all');
   const [useMonsterElement, setUseMonsterElement] = useState(false);
 
   const region = WORLD_REGION_MAP[state.activeRegionId] || WORLD_REGIONS[0];
@@ -75,9 +79,7 @@ export function WorldJourneyPanel({
   const gymReady = progress >= 100 || hasRegionBadge;
   const leagueUnlocked = state.earnedBadgeIds.length >= WORLD_REGIONS.length;
   const enc = state.activeWorldEncounter;
-  const activeMon = state.activeMonsterUid
-    ? state.capturedMonsters.find((m) => m.uid === state.activeMonsterUid) || null
-    : null;
+  const activeMon = state.capturedMonsters[0] || null;
   const activeMonEval = activeMon ? getMonsterEvalBonuses(activeMon) : null;
   const selfEl = stats.self.roots[0] || 'wood';
   const effectiveAtkEl = useMonsterElement && activeMonEval ? activeMonEval.species.element : selfEl;
@@ -106,7 +108,7 @@ export function WorldJourneyPanel({
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Bestiary ({state.bestiarySpeciesIds.length}/24)
+          Bestiary ({state.bestiarySpeciesIds.length}/{WILD_MONSTERS.length})
         </button>
         <button
           type="button"
@@ -228,6 +230,11 @@ export function WorldJourneyPanel({
                   <span className={`rounded-full border px-1.5 py-px text-[8.5px] font-bold ${foeEl.bgClass} ${foeEl.textClass} ${foeEl.borderClass}`}>
                     {foeEl.label}
                   </span>
+                  {monsterDef && (
+                    <span className={`rounded-full border px-1.5 py-px text-[8.5px] font-bold ${MONSTER_ORIGIN_META[monsterDef.origin].pillClass}`}>
+                      {MONSTER_ORIGIN_META[monsterDef.origin].label}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[9.5px] text-ink-500">
                   {enc.enemyTitle} • Pwr {enc.enemyPower.toLocaleString()}
@@ -317,8 +324,73 @@ export function WorldJourneyPanel({
               ))}
             </div>
 
-            {/* Resolved Banner OR Action Controls */}
-            {enc.resolved ? (
+            {/* Resolved Banner OR Pending Swap Decision OR Action Controls */}
+            {enc.resolved === 'pending_swap' && enc.pendingCaughtMonster ? (() => {
+              const incoming = enc.pendingCaughtMonster;
+              const incEval = getMonsterEvalBonuses(incoming);
+              const curEval = activeMon ? getMonsterEvalBonuses(activeMon) : null;
+              return (
+                <div className="rounded-xl border-2 border-imperial-500/60 bg-imperial-100/65 p-2.5 space-y-2">
+                  <div className="text-[10.5px] font-bold text-amber-950">
+                    1 Spirit Beast Limit — Choose Your Bonded Companion
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[9.5px]">
+                    <div className="rounded-lg border border-ink-700/15 bg-parchment-50 p-2">
+                      <div className="text-[8px] font-bold uppercase text-ink-500">Current Beast</div>
+                      {activeMon && curEval ? (
+                        <>
+                          <div className="font-bold text-ink-900 truncate">
+                            {activeMon.isRadiant ? 'Radiant ' : ''}{curEval.stageName}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            <span className={`rounded-full border px-1 py-px text-[7.5px] font-bold ${MONSTER_ORIGIN_META[curEval.species.origin].pillClass}`}>
+                              {MONSTER_ORIGIN_META[curEval.species.origin].shortLabel}
+                            </span>
+                            <span className="text-[8px] font-bold text-ink-600">Lv.{activeMon.level} • {ELEMENTS[curEval.species.element].label}</span>
+                          </div>
+                          <div className="mt-0.5 font-semibold text-jade-700">
+                            +{curEval.powerBonusPct}% Pwr • +{curEval.qiBonusPct}% Qi
+                          </div>
+                        </>
+                      ) : (
+                        <div className="italic text-ink-500">None</div>
+                      )}
+                    </div>
+                    <div className="rounded-lg border border-jade-500/45 bg-parchment-50 p-2">
+                      <div className="text-[8px] font-bold uppercase text-jade-700">New Catch (Saved)</div>
+                      <div className="font-bold text-ink-900 truncate">
+                        {incoming.isRadiant ? 'Radiant ' : ''}{incEval.stageName}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        <span className={`rounded-full border px-1 py-px text-[7.5px] font-bold ${MONSTER_ORIGIN_META[incEval.species.origin].pillClass}`}>
+                          {MONSTER_ORIGIN_META[incEval.species.origin].shortLabel}
+                        </span>
+                        <span className="text-[8px] font-bold text-ink-600">Lv.{incoming.level} • {ELEMENTS[incEval.species.element].label}</span>
+                      </div>
+                      <div className="mt-0.5 font-semibold text-jade-700">
+                        +{incEval.powerBonusPct}% Pwr • +{incEval.qiBonusPct}% Qi
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onResolveMonsterSwap('replace')}
+                      className="rounded-lg bg-jade-600 py-1.5 text-[10px] font-bold text-parchment-50 hover:bg-jade-500"
+                    >
+                      Bond New (Replace)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onResolveMonsterSwap('keep')}
+                      className="rounded-lg border border-ink-700/20 bg-parchment-50 py-1.5 text-[10px] font-bold text-ink-800 hover:bg-parchment-200"
+                    >
+                      Keep Current
+                    </button>
+                  </div>
+                </div>
+              );
+            })() : enc.resolved ? (
               <button
                 type="button"
                 onClick={onDismissEncounter}
@@ -627,102 +699,124 @@ export function WorldJourneyPanel({
             </div>
           </section>
 
-          {/* Captured Monsters Roster */}
+          {/* Bonded Spirit Beast (Max 1) Spotlight */}
           <section className="parchment-panel rounded-2xl p-3 space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-sm font-bold text-ink-900">
-                Captured Monsters ({state.capturedMonsters.length})
+                Bonded Spirit Beast (Max 1)
               </h3>
               <span className="text-[9px] font-bold text-jade-700">Evolves at Lv.10 &amp; Lv.25</span>
             </div>
-            {state.capturedMonsters.length === 0 ? (
+            {!activeMon ? (
               <p className="text-[10.5px] italic text-ink-500">
-                Explore the Map, weaken wild monsters, and throw Spirit Seals to build your team!
+                Explore the Map, weaken a wild legend, and seal it to bond your single Spirit Beast partner!
               </p>
-            ) : (
-              state.capturedMonsters.map((mon) => {
-                const ev = getMonsterEvalBonuses(mon);
-                const isActive = state.activeMonsterUid === mon.uid;
-                const reqXp = getMonsterXpRequired(mon.level);
-                const trainCost = 30 + mon.level * 15;
-                return (
-                  <div
-                    key={mon.uid}
-                    className={`rounded-xl border p-2 ${
-                      isActive ? 'border-jade-500/60 bg-jade-100/35' : 'border-ink-700/15 bg-parchment-50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <MonsterEmblemSvg
-                        archetype={ev.species.archetype}
-                        accentHex={ev.species.accentHex}
-                        isRadiant={mon.isRadiant}
-                        size={44}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1 flex-wrap text-[11px] font-bold text-ink-900">
-                          <span className="truncate">{mon.isRadiant ? 'Radiant ' : ''}{ev.stageName}</span>
-                          <span className="rounded bg-parchment-200 px-1.5 py-px text-[8.5px]">Lv.{mon.level}</span>
-                        </div>
-                        <div className="text-[9px] text-jade-700 font-semibold">
-                          +{ev.powerBonusPct}% Pwr • +{ev.qiBonusPct}% Qi • {ELEMENTS[ev.species.element].label}
-                        </div>
-                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-parchment-300">
-                          <div
-                            className="h-full rounded-full bg-imperial-500"
-                            style={{ width: `${Math.min(100, (mon.xp / reqXp) * 100)}%` }}
-                          />
-                        </div>
+            ) : (() => {
+              const ev = getMonsterEvalBonuses(activeMon);
+              const originMeta = MONSTER_ORIGIN_META[ev.species.origin];
+              const reqXp = getMonsterXpRequired(activeMon.level);
+              const trainCost = 30 + activeMon.level * 15;
+              const nextEvo = activeMon.level < 10 ? 10 : activeMon.level < 25 ? 25 : null;
+              return (
+                <div className="rounded-xl border border-jade-500/60 bg-jade-100/35 p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <MonsterEmblemSvg
+                      archetype={ev.species.archetype}
+                      accentHex={ev.species.accentHex}
+                      isRadiant={activeMon.isRadiant}
+                      size={52}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 flex-wrap text-[12px] font-bold text-ink-900">
+                        <span className="truncate">{activeMon.isRadiant ? 'Radiant ' : ''}{ev.stageName}</span>
+                        <span className="rounded bg-parchment-200 px-1.5 py-px text-[8.5px]">Lv.{activeMon.level}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 flex-wrap">
+                        <span className={`rounded-full border px-1.5 py-px text-[8px] font-bold ${originMeta.pillClass}`}>
+                          {originMeta.label}
+                        </span>
+                        <span className={`rounded-full border px-1.5 py-px text-[8px] font-bold ${ELEMENTS[ev.species.element].bgClass} ${ELEMENTS[ev.species.element].textClass} ${ELEMENTS[ev.species.element].borderClass}`}>
+                          {ELEMENTS[ev.species.element].label}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[9.5px] text-jade-800 font-semibold">
+                        +{ev.powerBonusPct}% Pwr • +{ev.qiBonusPct}% Qi{nextEvo ? ` • Next Evo: Lv.${nextEvo}` : ' • Final Form!'}
+                      </div>
+                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-parchment-300">
+                        <div
+                          className="h-full rounded-full bg-imperial-500"
+                          style={{ width: `${Math.min(100, (activeMon.xp / reqXp) * 100)}%` }}
+                        />
                       </div>
                     </div>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSetActiveMonster(isActive ? null : mon.uid)}
-                        className={`flex-1 rounded-lg py-1 text-[9.5px] font-bold ${
-                          isActive
-                            ? 'bg-jade-700 text-parchment-50'
-                            : 'border border-jade-500/40 bg-jade-100/70 text-jade-800'
-                        }`}
-                      >
-                        {isActive ? 'Active Partner' : 'Set Active'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTrainMonster(mon.uid)}
-                        className="rounded-lg bg-imperial-600 px-2.5 py-1 text-[9.5px] font-bold text-parchment-50"
-                      >
-                        Train ({trainCost}S / 2H)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onReleaseMonster(mon.uid)}
-                        className="rounded-lg border border-ink-700/20 bg-parchment-200 px-2 py-1 text-[9.5px] font-bold text-ink-600"
-                      >
-                        Release
-                      </button>
-                    </div>
                   </div>
-                );
-              })
-            )}
+                  <p className="mt-1.5 text-[9.5px] text-ink-600">{ev.species.description}</p>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onTrainMonster(activeMon.uid)}
+                      className="flex-1 rounded-lg bg-imperial-600 py-1.5 text-[10px] font-bold text-parchment-50 hover:brightness-105"
+                    >
+                      Train ({trainCost}S / 2H)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReleaseMonster(activeMon.uid)}
+                      className="rounded-lg border border-ink-700/20 bg-parchment-200 px-3 py-1.5 text-[10px] font-bold text-ink-700 hover:bg-parchment-300"
+                    >
+                      Release
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </section>
 
-          {/* 24-Species Bestiary Grid */}
-          <section className="parchment-panel rounded-2xl p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-serif text-sm font-bold text-ink-900">Species Bestiary</h3>
-              <span className="text-[9px] font-bold text-ink-500">+1.5% Pwr &amp; Qi / species</span>
+          {/* 64-Species Myth & Legend Bestiary Grid */}
+          <section className="parchment-panel rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-sm font-bold text-ink-900">Mythic Bestiary</h3>
+              <span className="text-[9px] font-bold text-ink-500">+1% Pwr &amp; Qi / species</span>
             </div>
+
+            {/* Origin Filter Pills */}
+            <div className="flex flex-wrap gap-1">
+              {(['all', 'china', 'europe', 'america', 'dnd'] as const).map((key) => {
+                const pool = key === 'all' ? WILD_MONSTERS : WILD_MONSTERS.filter((m) => m.origin === key);
+                const caughtInPool = pool.filter((m) => state.bestiarySpeciesIds.includes(m.id)).length;
+                const active = originFilter === key;
+                const label = key === 'all' ? 'All' : MONSTER_ORIGIN_META[key].shortLabel;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setOriginFilter(key)}
+                    className={`rounded-full border px-2 py-0.5 text-[8.5px] font-bold transition-colors ${
+                      active
+                        ? 'border-ink-900 bg-ink-900 text-parchment-50'
+                        : 'border-ink-700/15 bg-parchment-50 text-ink-600 hover:text-ink-900'
+                    }`}
+                  >
+                    {label} ({caughtInPool}/{pool.length})
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid grid-cols-3 gap-1.5">
-              {WILD_MONSTERS.map((sp) => {
+              {(originFilter === 'all'
+                ? WILD_MONSTERS
+                : WILD_MONSTERS.filter((m) => m.origin === originFilter)
+              ).map((sp) => {
                 const caught = state.bestiarySpeciesIds.includes(sp.id);
+                const originMeta = MONSTER_ORIGIN_META[sp.origin];
                 return (
                   <div
                     key={sp.id}
                     className={`flex flex-col items-center rounded-xl border p-1.5 text-center ${
-                      caught ? 'border-jade-500/40 bg-parchment-50' : 'border-ink-700/10 bg-parchment-200/70 opacity-75'
+                      caught ? 'border-jade-500/40 bg-parchment-50' : 'border-ink-700/10 bg-parchment-200/70 opacity-80'
                     }`}
+                    title={caught ? `${sp.name} (${originMeta.label}) — ${sp.description}` : `${originMeta.label} • ${sp.rarity}`}
                   >
                     <MonsterEmblemSvg
                       archetype={sp.archetype}
@@ -730,10 +824,13 @@ export function WorldJourneyPanel({
                       silhouette={!caught}
                       size={40}
                     />
-                    <div className="mt-1 text-[9px] font-bold text-ink-900 leading-tight truncate w-full">
+                    <div className="mt-1 text-[8.5px] font-bold text-ink-900 leading-tight truncate w-full">
                       {caught ? sp.name : '???'}
                     </div>
-                    <div className="text-[8px] text-ink-500 uppercase">{sp.rarity}</div>
+                    <span className={`mt-0.5 rounded-full border px-1 py-px text-[7px] font-bold ${originMeta.pillClass}`}>
+                      {originMeta.shortLabel}
+                    </span>
+                    <div className="text-[7.5px] text-ink-500 uppercase">{sp.rarity}</div>
                   </div>
                 );
               })}

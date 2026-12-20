@@ -928,6 +928,8 @@ export type SpiritSealTier = 'basic' | 'jade' | 'imperial';
 
 export type MonsterArchetype = 'fox' | 'serpent' | 'crane' | 'golem' | 'wolf' | 'drake' | 'stag' | 'moth';
 
+export type MonsterOrigin = 'china' | 'europe' | 'america' | 'dnd';
+
 export interface SpiritSealDef {
   tier: SpiritSealTier;
   name: string;
@@ -940,6 +942,7 @@ export interface SpiritSealDef {
 export interface WildMonsterDef {
   id: string;
   regionId: string;
+  origin: MonsterOrigin;
   name: string;
   element: ElementType;
   rarity: 'common' | 'rare' | 'mythic';
@@ -1052,7 +1055,8 @@ export interface ActiveWorldEncounter {
   guardedNextBoost: boolean;
   turn: number;
   logs: CombatLogEntry[];
-  resolved?: 'won' | 'lost' | 'caught' | 'claimed';
+  resolved?: 'won' | 'lost' | 'caught' | 'pending_swap' | 'claimed';
+  pendingCaughtMonster?: CapturedMonster;
 }
 
 export interface WorldJourneyBonuses {

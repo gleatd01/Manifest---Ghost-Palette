@@ -317,7 +317,7 @@ export function HelpModal({
                   <strong>8 Regions &amp; Exploration:</strong> Spend <strong>5 Energy (2× Loot, +20%)</strong> or <strong>Free Wander (+10%)</strong> to explore each region&apos;s trail and encounter wild <strong>Magical Monsters</strong>, <strong>Rogue Cultivators</strong>, <strong>Bandits</strong>, and <strong>Natural Treasures</strong>.
                 </li>
                 <li>
-                  <strong>Spirit Seals &amp; Bestiary (24 Species):</strong> Weaken wild monsters in turn-based combat to boost capture odds, then throw <em>Spirit / Jade / Imperial Seals</em>. Set an active partner to share its element, earn XP, evolve at <strong>Lv.10 &amp; Lv.25</strong>, and hunt 3% <em>Radiant</em> variants!
+                  <strong>Spirit Seals &amp; Bestiary (64 Mythic Species):</strong> Weaken wild legends from <strong>Chinese Myth, European Legends, American Lore &amp; D&amp;D Fantasy</strong>, then throw <em>Spirit / Jade / Imperial Seals</em>. You can bond only <strong>1 Spirit Beast at a time</strong> — catching another logs it in the Bestiary and prompts you to replace or keep your current partner (evolves at <strong>Lv.10 &amp; Lv.25</strong>, 3% <em>Radiant</em> variants).
                 </li>
                 <li>
                   <strong>24 Natural Treasures:</strong> Choose <strong>Absorb &amp; Refine</strong> (permanent Power, Qi, Essence &amp; Lifespan) or <strong>Harvest &amp; Sell</strong> (Stones, Herbs &amp; 40% Jade Seal). Complete all 3 treasures in a region for a +6% Set Bonus.

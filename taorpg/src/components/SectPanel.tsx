@@ -47,7 +47,8 @@ interface SectPanelProps {
   onThrowSeal: (tier: SpiritSealTier) => void;
   onResolveTreasure: (mode: 'absorb' | 'harvest') => void;
   onBuySeal: (tier: SpiritSealTier, qty?: number) => void;
-  onSetActiveMonster: (uid: string | null) => void;
+  onSetActiveMonster?: (uid: string | null) => void;
+  onResolveMonsterSwap: (choice: 'replace' | 'keep') => void;
   onTrainMonster: (uid: string) => void;
   onReleaseMonster: (uid: string) => void;
   onDismissEncounter: () => void;
@@ -75,6 +76,7 @@ export function SectPanel({
   onResolveTreasure,
   onBuySeal,
   onSetActiveMonster,
+  onResolveMonsterSwap,
   onTrainMonster,
   onReleaseMonster,
   onDismissEncounter,
@@ -204,6 +206,7 @@ export function SectPanel({
           onResolveTreasure={onResolveTreasure}
           onBuySeal={onBuySeal}
           onSetActiveMonster={onSetActiveMonster}
+          onResolveMonsterSwap={onResolveMonsterSwap}
           onTrainMonster={onTrainMonster}
           onReleaseMonster={onReleaseMonster}
           onDismissEncounter={onDismissEncounter}

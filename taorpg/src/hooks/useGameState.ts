@@ -117,6 +117,7 @@ import {
 } from '../data/tornWorld';
 import {
   DAO_LEAGUE_STAGES,
+  LEGACY_SPECIES_REMAP,
   NATURAL_TREASURE_MAP,
   SPIRIT_SEAL_MAP,
   WILD_MONSTER_MAP,
@@ -128,6 +129,7 @@ import {
   createLeagueEncounter,
   createWildEncounter,
   evaluateWorldJourneyBonuses,
+  getMonsterEvalBonuses,
   getMonsterEvolutionStage,
   getMonsterXpRequired,
   resolveCombatTurn
@@ -318,6 +320,30 @@ export function migrateGameState(raw: GameState): GameState {
         }
       : null;
 
+  const rawMonsters = Array.isArray(raw.capturedMonsters) ? raw.capturedMonsters : [];
+  const migratedMonsters = rawMonsters
+    .filter((m) => m && typeof m.uid === 'string' && typeof m.speciesId === 'string')
+    .map((m) => {
+      const remappedId = LEGACY_SPECIES_REMAP[m.speciesId] || m.speciesId;
+      return WILD_MONSTER_MAP[remappedId] ? { ...m, speciesId: remappedId } : null;
+    })
+    .filter((m): m is CapturedMonster => m !== null);
+  const keptMonster =
+    migratedMonsters.length > 0
+      ? migratedMonsters.find((m) => m.uid === raw.activeMonsterUid) || migratedMonsters[0]
+      : null;
+  const keptMonsters = keptMonster ? [keptMonster] : [];
+  const safeBestiary = Array.from(
+    new Set([
+      ...(Array.isArray(raw.bestiarySpeciesIds)
+        ? raw.bestiarySpeciesIds
+            .map((id) => LEGACY_SPECIES_REMAP[id] || id)
+            .filter((id) => Boolean(WILD_MONSTER_MAP[id]))
+        : []),
+      ...migratedMonsters.map((m) => m.speciesId)
+    ])
+  );
+
   return {
     ...raw,
     version: 6,
@@ -415,18 +441,9 @@ export function migrateGameState(raw: GameState): GameState {
     leagueClearedStage: Number.isFinite(raw.leagueClearedStage)
       ? Math.max(0, Math.min(DAO_LEAGUE_STAGES.length, Math.floor(raw.leagueClearedStage)))
       : 0,
-    capturedMonsters: Array.isArray(raw.capturedMonsters)
-      ? raw.capturedMonsters.filter((m) => m && typeof m.uid === 'string' && Boolean(WILD_MONSTER_MAP[m.speciesId]))
-      : [],
-    activeMonsterUid:
-      raw.activeMonsterUid &&
-      Array.isArray(raw.capturedMonsters) &&
-      raw.capturedMonsters.some((m) => m && m.uid === raw.activeMonsterUid && WILD_MONSTER_MAP[m.speciesId])
-        ? raw.activeMonsterUid
-        : null,
-    bestiarySpeciesIds: Array.isArray(raw.bestiarySpeciesIds)
-      ? Array.from(new Set(raw.bestiarySpeciesIds.filter((id) => Boolean(WILD_MONSTER_MAP[id]))))
-      : [],
+    capturedMonsters: keptMonsters,
+    activeMonsterUid: keptMonster ? keptMonster.uid : null,
+    bestiarySpeciesIds: safeBestiary,
     discoveredTreasureIds: Array.isArray(raw.discoveredTreasureIds)
       ? Array.from(new Set(raw.discoveredTreasureIds.filter((id) => Boolean(NATURAL_TREASURE_MAP[id]))))
       : [],
@@ -3897,28 +3914,33 @@ export function useGameState(userId: string | number) {
           caughtRegionId: enc.regionId
         };
         const isNewSpecies = !curr.bestiarySpeciesIds.includes(species.id);
+        const alreadyHasBeast = curr.capturedMonsters.length >= 1;
 
         setState((prev) => {
           const lvRes = applyXpGain(prev.level, prev.xp, isNewSpecies ? 65 : 30);
+          const hasExisting = prev.capturedMonsters.length >= 1;
           return {
             ...prev,
             spiritSeals: { ...prev.spiritSeals, [tier]: Math.max(0, (prev.spiritSeals?.[tier] || 0) - 1) },
-            capturedMonsters: [newMonster, ...prev.capturedMonsters],
-            activeMonsterUid: prev.activeMonsterUid || monUid,
-            bestiarySpeciesIds: isNewSpecies
-              ? [...prev.bestiarySpeciesIds, species.id]
-              : prev.bestiarySpeciesIds,
+            capturedMonsters: hasExisting ? prev.capturedMonsters.slice(0, 1) : [newMonster],
+            activeMonsterUid: hasExisting ? (prev.capturedMonsters[0]?.uid || null) : monUid,
+            bestiarySpeciesIds: prev.bestiarySpeciesIds.includes(species.id)
+              ? prev.bestiarySpeciesIds
+              : [...prev.bestiarySpeciesIds, species.id],
             level: lvRes.level,
             xp: lvRes.xp,
             unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
             activeWorldEncounter: {
               ...enc,
-              resolved: 'caught',
+              resolved: hasExisting ? 'pending_swap' : 'caught',
+              pendingCaughtMonster: hasExisting ? newMonster : undefined,
               logs: [
                 ...enc.logs,
                 {
                   round: enc.turn,
-                  text: `Success! Your ${seal.name} sealed ${enc.enemyName} (${Math.round(chance * 100)}% odds)${isNewSpecies ? ' — NEW Bestiary entry!' : ''}!`,
+                  text: hasExisting
+                    ? `Sealed ${enc.enemyName} (${Math.round(chance * 100)}% odds)${isNewSpecies ? ' — NEW Bestiary entry!' : ''}! You can only bond 1 Spirit Beast at a time: choose whether to replace your current beast or release this catch.`
+                    : `Success! Your ${seal.name} sealed ${enc.enemyName} (${Math.round(chance * 100)}% odds)${isNewSpecies ? ' — NEW Bestiary entry!' : ''}!`,
                   tone: 'victory' as const
                 }
               ].slice(-14)
@@ -3934,7 +3956,9 @@ export function useGameState(userId: string | number) {
           };
         });
         pushToast(
-          `Captured ${enc.enemyName}!${isNewSpecies ? ' (+Bestiary)' : ''}`,
+          alreadyHasBeast
+            ? `Caught ${enc.enemyName}! Choose Replace or Keep (1 Spirit Beast limit).`
+            : `Captured ${enc.enemyName}!${isNewSpecies ? ' (+Bestiary)' : ''}`,
           enc.monsterIsRadiant ? 'mythic' : 'gold'
         );
         return;
@@ -4067,8 +4091,60 @@ export function useGameState(userId: string | number) {
 
   const setActiveBattleMonster = useCallback(
     (uid: string | null) => {
-      setState((prev) => ({ ...prev, activeMonsterUid: uid }));
-      if (uid) pushToast('Active battle monster updated!', 'jade');
+      setState((prev) => {
+        const only = prev.capturedMonsters[0] || null;
+        return { ...prev, activeMonsterUid: only && (uid === only.uid || uid !== null) ? only.uid : only ? only.uid : null };
+      });
+      if (uid) pushToast('Your bonded Spirit Beast is active!', 'jade');
+    },
+    [pushToast]
+  );
+
+  const resolveMonsterSwap = useCallback(
+    (choice: 'replace' | 'keep') => {
+      const curr = stateRef.current;
+      const enc = curr.activeWorldEncounter;
+      if (!enc || enc.resolved !== 'pending_swap' || !enc.pendingCaughtMonster) return;
+      const incoming = enc.pendingCaughtMonster;
+      const incomingEval = getMonsterEvalBonuses(incoming);
+      const outgoing = curr.capturedMonsters[0] || null;
+      const outgoingEval = outgoing ? getMonsterEvalBonuses(outgoing) : null;
+
+      if (choice === 'replace') {
+        const refundStones = outgoing ? 20 + outgoing.level * 8 : 0;
+        const refundEss = outgoing ? 1 : 0;
+        setState((prev) => ({
+          ...prev,
+          spiritStones: prev.spiritStones + refundStones,
+          refiningEssence: prev.refiningEssence + refundEss,
+          capturedMonsters: [incoming],
+          activeMonsterUid: incoming.uid,
+          activeWorldEncounter: null
+        }));
+        pushToast(
+          outgoing
+            ? `Bonded ${incomingEval.stageName}! Released ${outgoingEval?.stageName || 'previous beast'} (+${refundStones} Stn, +1 Ess).`
+            : `Bonded ${incomingEval.stageName}!`,
+          incoming.isRadiant ? 'mythic' : 'gold'
+        );
+      } else {
+        const refundStones = 20 + incoming.level * 8;
+        setState((prev) => {
+          const kept = prev.capturedMonsters.slice(0, 1);
+          return {
+            ...prev,
+            spiritStones: prev.spiritStones + refundStones,
+            refiningEssence: prev.refiningEssence + 1,
+            capturedMonsters: kept,
+            activeMonsterUid: kept[0]?.uid || null,
+            activeWorldEncounter: null
+          };
+        });
+        pushToast(
+          `Kept your current Spirit Beast! Released ${incomingEval.stageName} (+${refundStones} Stn, +1 Ess; Bestiary saved).`,
+          'jade'
+        );
+      }
     },
     [pushToast]
   );
@@ -4128,7 +4204,10 @@ export function useGameState(userId: string | number) {
   );
 
   const dismissWorldEncounter = useCallback(() => {
-    setState((prev) => ({ ...prev, activeWorldEncounter: null }));
+    setState((prev) => {
+      if (prev.activeWorldEncounter?.resolved === 'pending_swap') return prev;
+      return { ...prev, activeWorldEncounter: null };
+    });
   }, []);
 
   const exportSave = useCallback((): string => {
@@ -4228,6 +4307,7 @@ export function useGameState(userId: string | number) {
     resolveWorldTreasure,
     buySpiritSeal,
     setActiveBattleMonster,
+    resolveMonsterSwap,
     trainBattleMonster,
     releaseCapturedMonster,
     dismissWorldEncounter,

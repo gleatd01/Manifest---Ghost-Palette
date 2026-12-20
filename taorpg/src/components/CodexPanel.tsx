@@ -12,6 +12,7 @@ import {
   getDaoHeartState
 } from '../data/xianxia';
 import { MeritsAndHonorsView, QuestsView } from './MeritsQuestsPanel';
+import { WILD_MONSTERS } from '../data/worldJourney';
 
 interface CodexPanelProps {
   state: GameState;
@@ -315,7 +316,7 @@ export function CodexPanel({
                 </div>
                 <div className="rounded-xl border border-jade-500/35 bg-jade-100/45 p-2">
                   <div className="text-[9px] font-semibold text-jade-700">Bestiary &amp; Treasures</div>
-                  <div className="font-bold text-ink-900">{state.bestiarySpeciesIds.length}/24 • {state.discoveredTreasureIds.length}/24</div>
+                  <div className="font-bold text-ink-900">{state.bestiarySpeciesIds.length}/{WILD_MONSTERS.length} • {state.discoveredTreasureIds.length}/24</div>
                 </div>
               </div>
             </section>

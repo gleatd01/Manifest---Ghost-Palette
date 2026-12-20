@@ -6,6 +6,7 @@ import {
   DaoLeagueStageDef,
   ElementType,
   GameState,
+  MonsterOrigin,
   NaturalTreasureDef,
   SpiritSealDef,
   SpiritSealTier,
@@ -547,46 +548,139 @@ export const DAO_LEAGUE_STAGES: DaoLeagueStageDef[] = [
   }
 ];
 
+export const MONSTER_ORIGIN_META: Record<
+  MonsterOrigin,
+  { label: string; shortLabel: string; pillClass: string }
+> = {
+  china: {
+    label: 'Chinese Myth',
+    shortLabel: 'Chinese',
+    pillClass: 'border-cinnabar-500/45 bg-cinnabar-100/75 text-cinnabar-700'
+  },
+  europe: {
+    label: 'European Legend',
+    shortLabel: 'European',
+    pillClass: 'border-indigo-500/45 bg-indigo-100/75 text-indigo-800'
+  },
+  america: {
+    label: 'American Lore',
+    shortLabel: 'American',
+    pillClass: 'border-amber-600/45 bg-amber-100/80 text-amber-900'
+  },
+  dnd: {
+    label: 'D&D Fantasy',
+    shortLabel: 'D&D',
+    pillClass: 'border-purple-500/45 bg-purple-100/80 text-purple-800'
+  }
+};
+
+export const LEGACY_SPECIES_REMAP: Record<string, string> = {
+  moss_kit: 'cn_nine_tail',
+  dew_crane: 'us_piasa',
+  jade_stag: 'cn_qilin',
+  reef_serpent: 'us_chessie',
+  foam_wolf: 'eu_kelpie',
+  pearl_moth: 'cn_ao_run',
+  cinder_pup: 'cn_huodou',
+  basalt_imp: 'dnd_rust_crawler',
+  sun_drake: 'dnd_red_wyrm',
+  ore_golem: 'dnd_iron_golem',
+  ridge_wolf: 'cn_pixiu',
+  aegis_crane: 'eu_griffin',
+  amber_snake: 'us_rougarou',
+  bog_stag: 'us_sasquatch',
+  mire_golem: 'cn_xuanwu',
+  volt_moth: 'us_mothman',
+  gale_wolf: 'dnd_blink_hound',
+  tempest_drake: 'us_thunderbird',
+  ash_fox: 'us_coyote',
+  pyre_serpent: 'cn_nian',
+  eclipse_drake: 'dnd_balor',
+  star_moth: 'dnd_mind_weaver',
+  celestial_crane: 'eu_white_hart',
+  astral_stag: 'cn_qinglong'
+};
+
 export const WILD_MONSTERS: WildMonsterDef[] = [
-  // Region 1: Verdant Valley
-  { id: 'moss_kit', regionId: 'verdant_valley', name: 'Moss Kit', element: 'wood', rarity: 'common', archetype: 'fox', accentHex: '#15803d', basePowerPct: 5, baseQiPct: 6, catchRate: 0.58, sigMoveName: 'Bramble Pounce', stageNames: ['Moss Kit', 'Briar Fox', 'Sylvan Nine-Tail'], description: 'Quick-footed spirit fox leaving glowing clover prints.' },
-  { id: 'dew_crane', regionId: 'verdant_valley', name: 'Dewdrop Crane', element: 'water', rarity: 'rare', archetype: 'crane', accentHex: '#0284c7', basePowerPct: 8, baseQiPct: 9, catchRate: 0.4, sigMoveName: 'Morning Mist Wing', stageNames: ['Dewdrop Crane', 'Brook Herald', 'Sky-Lake Sovereign'], description: 'Graceful crane nesting beside valley hot springs.' },
-  { id: 'jade_stag', regionId: 'verdant_valley', name: 'Jade Antler Stag', element: 'wood', rarity: 'mythic', archetype: 'stag', accentHex: '#059669', basePowerPct: 14, baseQiPct: 15, catchRate: 0.2, sigMoveName: 'Verdant Aurora Horn', stageNames: ['Jade Fawn', 'Canopy Stag', 'Primeval Grove Lord'], description: 'Rare guardian elk whose antlers bloom with healing blossoms.' },
+  // Region 1: Verdant Valley (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_nine_tail', regionId: 'verdant_valley', origin: 'china', name: 'Nine-Tail Spirit Kit', element: 'wood', rarity: 'common', archetype: 'fox', accentHex: '#15803d', basePowerPct: 5, baseQiPct: 6, catchRate: 0.58, sigMoveName: 'Foxfire Veil', stageNames: ['Nine-Tail Spirit Kit', 'Jade Fox Mystic', 'Celestial Nine-Tail'], description: 'Clever fox cub from ancient mountain tales whose tails shimmer with green qi.' },
+  { id: 'cn_qilin', regionId: 'verdant_valley', origin: 'china', name: 'Jade Qilin Fawn', element: 'wood', rarity: 'rare', archetype: 'stag', accentHex: '#059669', basePowerPct: 9, baseQiPct: 10, catchRate: 0.38, sigMoveName: 'Auspicious Hoof', stageNames: ['Jade Qilin Fawn', 'Omen Qilin', 'Imperial Jade Qilin'], description: 'Gentle hooved omen of Chinese myth that walks without crushing a single blade of grass.' },
+  { id: 'eu_wisp_moth', regionId: 'verdant_valley', origin: 'europe', name: 'Fae Wisp-Moth', element: 'wood', rarity: 'common', archetype: 'moth', accentHex: '#16a34a', basePowerPct: 5, baseQiPct: 6, catchRate: 0.56, sigMoveName: 'Glamour Dust', stageNames: ['Fae Wisp-Moth', 'Lantern Sprite', 'Seelie Court Moth'], description: 'Tiny glowing moth linked to old woodland fairy rings across misty glens.' },
+  { id: 'eu_leshy_stag', regionId: 'verdant_valley', origin: 'europe', name: 'Celtic Leshy Stag', element: 'wood', rarity: 'rare', archetype: 'stag', accentHex: '#166534', basePowerPct: 9, baseQiPct: 9, catchRate: 0.38, sigMoveName: 'Antler Snare', stageNames: ['Celtic Leshy Stag', 'Briar Warden', 'Elder Forest Sovereign'], description: 'Antlered woodland spirit shifting paths to protect ancient oaks.' },
+  { id: 'us_jackalope', regionId: 'verdant_valley', origin: 'america', name: 'Prairie Jackalope', element: 'wood', rarity: 'common', archetype: 'stag', accentHex: '#b45309', basePowerPct: 6, baseQiPct: 5, catchRate: 0.58, sigMoveName: 'Bucking Horn', stageNames: ['Prairie Jackalope', 'Antlered Runner', 'Great Plains Stag'], description: 'Swift antlered hare of frontier folklore that mimics campfire songs.' },
+  { id: 'us_piasa', regionId: 'verdant_valley', origin: 'america', name: 'Piasa Cliff-Bird', element: 'wood', rarity: 'rare', archetype: 'crane', accentHex: '#0f766e', basePowerPct: 10, baseQiPct: 8, catchRate: 0.36, sigMoveName: 'Painted Wing Dive', stageNames: ['Piasa Cliff-Bird', 'River Cliff Terror', 'Piasa Sky Monarch'], description: 'Winged legend carved into limestone river bluffs along the Midwest heartland.' },
+  { id: 'dnd_owlbear', regionId: 'verdant_valley', origin: 'dnd', name: 'Timber Owlbear', element: 'wood', rarity: 'common', archetype: 'wolf', accentHex: '#92400e', basePowerPct: 7, baseQiPct: 5, catchRate: 0.52, sigMoveName: 'Beak & Claw Rend', stageNames: ['Timber Owlbear', 'Alpha Owlbear', 'Primeval Dire Owlbear'], description: 'Fierce feathered tabletop icon blending a giant bear with a screeching owl.' },
+  { id: 'dnd_mimic', regionId: 'verdant_valley', origin: 'dnd', name: 'Treasure Mimic', element: 'earth', rarity: 'mythic', archetype: 'golem', accentHex: '#b45309', basePowerPct: 15, baseQiPct: 14, catchRate: 0.2, sigMoveName: 'Pseudopod Snap', stageNames: ['Chest Mimic', 'Gilded Vault Mimic', 'Elder Hoard Sovereign'], description: 'Shape-shifting dungeon ambusher disguised as an ornate jade chest.' },
 
-  // Region 2: Misty Coast
-  { id: 'reef_serpent', regionId: 'misty_coast', name: 'Reef Serpent', element: 'water', rarity: 'common', archetype: 'serpent', accentHex: '#0e7490', basePowerPct: 6, baseQiPct: 7, catchRate: 0.54, sigMoveName: 'Brine Coil', stageNames: ['Reef Serpent', 'Riptide Wyrm', 'Abyssal Leviathan'], description: 'Ribbon-scaled swimmer darting between coral arches.' },
-  { id: 'foam_wolf', regionId: 'misty_coast', name: 'Seafog Hound', element: 'water', rarity: 'rare', archetype: 'wolf', accentHex: '#0369a1', basePowerPct: 10, baseQiPct: 10, catchRate: 0.36, sigMoveName: 'Crest Fang', stageNames: ['Seafog Pup', 'Gale Wave Hound', 'Tempest Tide Wolf'], description: 'Howls before coastal storms roll over the sea cliffs.' },
-  { id: 'pearl_moth', regionId: 'misty_coast', name: 'Pearl-Wing Moth', element: 'metal', rarity: 'mythic', archetype: 'moth', accentHex: '#475569', basePowerPct: 16, baseQiPct: 17, catchRate: 0.18, sigMoveName: 'Luster Dust', stageNames: ['Silk Larva', 'Nacre Moth', 'Astral Pearl Seraph'], description: 'Shimmering nocturnal insect that drinks pure moonlight.' },
+  // Region 2: Misty Coast (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_bixi', regionId: 'misty_coast', origin: 'china', name: 'Bixi Dragon-Turtle', element: 'water', rarity: 'common', archetype: 'golem', accentHex: '#0e7490', basePowerPct: 7, baseQiPct: 7, catchRate: 0.52, sigMoveName: 'Stele Shell Slam', stageNames: ['Bixi Dragon-Turtle', 'Tide Bearer', 'Mountain-Shell Bixi'], description: 'Steadfast dragon-headed turtle famed in legend for carrying towering stone tablets.' },
+  { id: 'cn_ao_run', regionId: 'misty_coast', origin: 'china', name: 'Eastern Sea Dragon', element: 'water', rarity: 'mythic', archetype: 'serpent', accentHex: '#0284c7', basePowerPct: 17, baseQiPct: 17, catchRate: 0.18, sigMoveName: 'Dragon Palace Surge', stageNames: ['Pearl Sea-Wyrm', 'Eastern Sea Dragon', 'Ao Sovereign of Tides'], description: 'Pearl-crowned ocean ruler presiding over sunken crystal palaces.' },
+  { id: 'eu_kelpie', regionId: 'misty_coast', origin: 'europe', name: 'Scottish Kelpie', element: 'water', rarity: 'common', archetype: 'wolf', accentHex: '#0369a1', basePowerPct: 7, baseQiPct: 7, catchRate: 0.52, sigMoveName: 'Loch Undertow', stageNames: ['Scottish Kelpie', 'Foam Stallion', 'Abyssal Loch Steed'], description: 'Shape-changing water steed rising from foggy highland lochs.' },
+  { id: 'eu_kraken', regionId: 'misty_coast', origin: 'europe', name: 'Nordic Kraken Spawn', element: 'water', rarity: 'mythic', archetype: 'serpent', accentHex: '#1d4ed8', basePowerPct: 18, baseQiPct: 16, catchRate: 0.17, sigMoveName: 'Maelstrom Coil', stageNames: ['Nordic Kraken Spawn', 'Trench Kraken', 'Leviathan Kraken'], description: 'Colossal Norse sea-monster swirling whirlpools beneath dark waves.' },
+  { id: 'us_chessie', regionId: 'misty_coast', origin: 'america', name: 'Bay Chessie', element: 'water', rarity: 'common', archetype: 'serpent', accentHex: '#0891b2', basePowerPct: 6, baseQiPct: 7, catchRate: 0.54, sigMoveName: 'Bay Wake Whip', stageNames: ['Bay Chessie', 'Channel Serpent', 'Chesapeake Elder'], description: 'Elusive looping sea-serpent sighted weaving through Chesapeake morning fog.' },
+  { id: 'us_champ', regionId: 'misty_coast', origin: 'america', name: 'Lake Champ Serpent', element: 'water', rarity: 'rare', archetype: 'serpent', accentHex: '#0e7490', basePowerPct: 11, baseQiPct: 10, catchRate: 0.35, sigMoveName: 'Deep Echo Pulse', stageNames: ['Lake Champ Serpent', 'Champlain Wyrm', 'Ancient Lake Sovereign'], description: 'Famed horned lake monster patrolling cold northern depths.' },
+  { id: 'dnd_ooze', regionId: 'misty_coast', origin: 'dnd', name: 'Gelatinous Ooze', element: 'water', rarity: 'common', archetype: 'golem', accentHex: '#06b6d4', basePowerPct: 7, baseQiPct: 6, catchRate: 0.55, sigMoveName: 'Acidic Engulf', stageNames: ['Gelatinous Ooze', 'Crystal Cube', 'Elder Primordial Cube'], description: 'Translucent dungeon cube quietly digesting lost swords and silver coins.' },
+  { id: 'dnd_aboleth', regionId: 'misty_coast', origin: 'dnd', name: 'Tidal Aboleth', element: 'water', rarity: 'rare', archetype: 'serpent', accentHex: '#155e75', basePowerPct: 12, baseQiPct: 12, catchRate: 0.32, sigMoveName: 'Psionic Lash', stageNames: ['Tidal Aboleth', 'Elder Mind-Lurker', 'Sunken Aboleth Lord'], description: 'Ancient three-eyed aquatic aberration harboring forgotten pre-realm memories.' },
 
-  // Region 3: Ember Canyon
-  { id: 'cinder_pup', regionId: 'ember_canyon', name: 'Cinder Pup', element: 'fire', rarity: 'common', archetype: 'fox', accentHex: '#c2410c', basePowerPct: 8, baseQiPct: 7, catchRate: 0.5, sigMoveName: 'Spark Nip', stageNames: ['Cinder Pup', 'Blaze Fox', 'Solar Flare Vixen'], description: 'Playful canyon scavenger whose coat crackles like embers.' },
-  { id: 'basalt_imp', regionId: 'ember_canyon', name: 'Basalt Shardling', element: 'earth', rarity: 'rare', archetype: 'golem', accentHex: '#b45309', basePowerPct: 12, baseQiPct: 10, catchRate: 0.34, sigMoveName: 'Magma Knuckle', stageNames: ['Basalt Shardling', 'Obsidian Brute', 'Caldera Titan'], description: 'Living volcanic boulder veined with glowing orange ore.' },
-  { id: 'sun_drake', regionId: 'ember_canyon', name: 'Sunscale Drake', element: 'fire', rarity: 'mythic', archetype: 'drake', accentHex: '#dc2626', basePowerPct: 19, baseQiPct: 17, catchRate: 0.16, sigMoveName: 'Solar Breath', stageNames: ['Ember Hatchling', 'Sunscale Drake', 'Inferno Sky Wyvern'], description: 'Mythic winged reptile soaring straight above erupting vents.' },
+  // Region 3: Ember Canyon (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_huodou', regionId: 'ember_canyon', origin: 'china', name: 'Huodou Fire-Hound', element: 'fire', rarity: 'common', archetype: 'wolf', accentHex: '#c2410c', basePowerPct: 8, baseQiPct: 7, catchRate: 0.5, sigMoveName: 'Ember Snarl', stageNames: ['Huodou Fire-Hound', 'Cinder Wolf', 'Wildfire Huodou'], description: 'Black-furred mythical dog that spits sparks wherever it trots across dry brush.' },
+  { id: 'cn_zhuque', regionId: 'ember_canyon', origin: 'china', name: 'Vermilion Bird Chick', element: 'fire', rarity: 'mythic', archetype: 'crane', accentHex: '#dc2626', basePowerPct: 20, baseQiPct: 18, catchRate: 0.16, sigMoveName: 'Southern Flame Wing', stageNames: ['Vermilion Bird Chick', 'Crimson Phoenix', 'Zhuque Sovereign'], description: 'Sacred southern phoenix guardian clad in dazzling five-color fire.' },
+  { id: 'eu_salamander', regionId: 'ember_canyon', origin: 'europe', name: 'Ember Salamander', element: 'fire', rarity: 'common', archetype: 'serpent', accentHex: '#ea580c', basePowerPct: 8, baseQiPct: 7, catchRate: 0.5, sigMoveName: 'Hearth Coil', stageNames: ['Ember Salamander', 'Furnace Lizard', 'Alchemical Pyro-Drake'], description: 'Legendary elemental reptile born directly inside white-hot forge coals.' },
+  { id: 'eu_chimera', regionId: 'ember_canyon', origin: 'europe', name: 'Greek Chimera', element: 'fire', rarity: 'rare', archetype: 'drake', accentHex: '#b91c1c', basePowerPct: 13, baseQiPct: 11, catchRate: 0.32, sigMoveName: 'Triple Maw Blaze', stageNames: ['Young Chimera', 'Greek Chimera', 'Lycia Dread Chimera'], description: 'Lion, goat, and serpent united into one roaring fire-breathing legend.' },
+  { id: 'us_chupacabra', regionId: 'ember_canyon', origin: 'america', name: 'Mesa Chupacabra', element: 'fire', rarity: 'common', archetype: 'wolf', accentHex: '#9a3412', basePowerPct: 8, baseQiPct: 7, catchRate: 0.5, sigMoveName: 'Spined Pounce', stageNames: ['Mesa Chupacabra', 'Dusk Stalker', 'Crimson Spine Alpha'], description: 'Spined nocturnal prowler stalking canyon ranches under glowing red moons.' },
+  { id: 'us_snallygaster', regionId: 'ember_canyon', origin: 'america', name: 'Ridge Snallygaster', element: 'fire', rarity: 'rare', archetype: 'drake', accentHex: '#c2410c', basePowerPct: 12, baseQiPct: 11, catchRate: 0.34, sigMoveName: 'Metallic Screech', stageNames: ['Ridge Snallygaster', 'Appalachian Wyvern', 'Iron-Beak Terror'], description: 'Half-bird, half-reptile sky hunter from dusty eastern mountain tales.' },
+  { id: 'dnd_rust_crawler', regionId: 'ember_canyon', origin: 'dnd', name: 'Rust Crawler', element: 'metal', rarity: 'common', archetype: 'moth', accentHex: '#b45309', basePowerPct: 8, baseQiPct: 8, catchRate: 0.5, sigMoveName: 'Antenna Corrode', stageNames: ['Rust Crawler', 'Feeler Scavenger', 'Carapace Devourer'], description: 'Subterranean armored insect feared by knights for instantly melting iron plate.' },
+  { id: 'dnd_red_wyrm', regionId: 'ember_canyon', origin: 'dnd', name: 'Crimson Red Wyrmling', element: 'fire', rarity: 'mythic', archetype: 'drake', accentHex: '#991b1b', basePowerPct: 21, baseQiPct: 17, catchRate: 0.15, sigMoveName: 'Volcanic Cone', stageNames: ['Crimson Red Wyrmling', 'Adult Red Dragon', 'Ancient Wyrm Monarch'], description: 'Proud winged terror hoarding gold mountains inside smoldering caldera caverns.' },
 
-  // Region 4: Iron Highlands
-  { id: 'ore_golem', regionId: 'iron_highlands', name: 'Ironclaw Sentinel', element: 'metal', rarity: 'common', archetype: 'golem', accentHex: '#475569', basePowerPct: 10, baseQiPct: 8, catchRate: 0.48, sigMoveName: 'Riveted Slam', stageNames: ['Ironclaw Cub', 'Forged Sentinel', 'Bastion Colossus'], description: 'Construct awakened inside abandoned highland silver mines.' },
-  { id: 'ridge_wolf', regionId: 'iron_highlands', name: 'Silverback Fang', element: 'metal', rarity: 'rare', archetype: 'wolf', accentHex: '#64748b', basePowerPct: 14, baseQiPct: 12, catchRate: 0.32, sigMoveName: 'Steel Rend', stageNames: ['Steel Pup', 'Silverback Fang', 'Mythril Pack Alpha'], description: 'Claws sharp enough to score tempered sword steel.' },
-  { id: 'aegis_crane', regionId: 'iron_highlands', name: 'Bladewing Heron', element: 'metal', rarity: 'mythic', archetype: 'crane', accentHex: '#334155', basePowerPct: 21, baseQiPct: 19, catchRate: 0.15, sigMoveName: 'Feather Halberd', stageNames: ['Quill Chick', 'Bladewing Heron', 'Valkyrie Iron Crane'], description: 'Highland legend shedding razor-edged steel feathers.' },
+  // Region 4: Iron Highlands (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_pixiu', regionId: 'iron_highlands', origin: 'china', name: 'Gilded Pixiu', element: 'metal', rarity: 'rare', archetype: 'wolf', accentHex: '#ca8a04', basePowerPct: 15, baseQiPct: 13, catchRate: 0.32, sigMoveName: 'Golden Maw', stageNames: ['Gilded Pixiu', 'Treasure Guardian', 'Imperial Fortune Pixiu'], description: 'Winged fortune lion said to swallow wealth and spirit ores without losing a grain.' },
+  { id: 'cn_baihu', regionId: 'iron_highlands', origin: 'china', name: 'White Tiger Baihu', element: 'metal', rarity: 'mythic', archetype: 'wolf', accentHex: '#475569', basePowerPct: 23, baseQiPct: 20, catchRate: 0.15, sigMoveName: 'Autumn Fang Cleave', stageNames: ['Silver Cub', 'White Tiger Baihu', 'West Sovereign Baihu'], description: 'Mythic western guardian embodying tempered steel and sharp autumn winds.' },
+  { id: 'eu_griffin', regionId: 'iron_highlands', origin: 'europe', name: 'Alpine Griffin', element: 'metal', rarity: 'common', archetype: 'crane', accentHex: '#64748b', basePowerPct: 11, baseQiPct: 9, catchRate: 0.46, sigMoveName: 'Talon Dive', stageNames: ['Alpine Griffin', 'Crag Griffin', 'Royal Sun Griffin'], description: 'Eagle-headed lion nesting high above gleaming highland gold veins.' },
+  { id: 'eu_manticore', regionId: 'iron_highlands', origin: 'europe', name: 'Iron-Mane Manticore', element: 'metal', rarity: 'rare', archetype: 'drake', accentHex: '#334155', basePowerPct: 15, baseQiPct: 12, catchRate: 0.3, sigMoveName: 'Tail Spike Volley', stageNames: ['Iron-Mane Manticore', 'Scorpion Mane', 'Dread Manticore Lord'], description: 'Winged lion launching iron-tipped tail spikes from jagged ridge perches.' },
+  { id: 'us_hodag', regionId: 'iron_highlands', origin: 'america', name: 'Northwoods Hodag', element: 'metal', rarity: 'common', archetype: 'golem', accentHex: '#52525b', basePowerPct: 11, baseQiPct: 8, catchRate: 0.48, sigMoveName: 'Spine Ram', stageNames: ['Northwoods Hodag', 'Iron-Back Hodag', 'Rhinelander Alpha'], description: 'Spiked lumberjack folklore beast stomping between frost-bitten iron pines.' },
+  { id: 'us_jersey_devil', regionId: 'iron_highlands', origin: 'america', name: 'Pine Jersey Devil', element: 'fire', rarity: 'rare', archetype: 'drake', accentHex: '#7f1d1d', basePowerPct: 14, baseQiPct: 13, catchRate: 0.31, sigMoveName: 'Barrens Shriek', stageNames: ['Pine Jersey Devil', 'Leathern Fiend', 'Pine Barrens Sovereign'], description: 'Hooved bat-winged cryptid howling above misty cedar swamps and ridges.' },
+  { id: 'dnd_iron_golem', regionId: 'iron_highlands', origin: 'dnd', name: 'Highland Iron Golem', element: 'metal', rarity: 'common', archetype: 'golem', accentHex: '#475569', basePowerPct: 12, baseQiPct: 8, catchRate: 0.46, sigMoveName: 'Forge Hammer Slam', stageNames: ['Highland Iron Golem', 'Rune-Plate Golem', 'Adamantine Colossus'], description: 'Arcane forged sentinel shrugging off blades inside ancient dwarven halls.' },
+  { id: 'dnd_phase_panther', regionId: 'iron_highlands', origin: 'dnd', name: 'Phase Panther', element: 'metal', rarity: 'mythic', archetype: 'fox', accentHex: '#312e81', basePowerPct: 22, baseQiPct: 19, catchRate: 0.15, sigMoveName: 'Mirage Tentacle', stageNames: ['Dusk Kit', 'Phase Panther', 'Displacer Alpha'], description: 'Six-legged shadow feline flickering inches away from every incoming strike.' },
 
-  // Region 5: Sunken Fen
-  { id: 'amber_snake', regionId: 'sunken_fen', name: 'Amber Viper', element: 'earth', rarity: 'common', archetype: 'serpent', accentHex: '#a16207', basePowerPct: 11, baseQiPct: 11, catchRate: 0.46, sigMoveName: 'Resin Bite', stageNames: ['Amber Viper', 'Bog Boa', 'Gilded Swamp Basilisk'], description: 'Patient ambush hunter coiled beneath sunlit amber pools.' },
-  { id: 'bog_stag', regionId: 'sunken_fen', name: 'Lichen Elk', element: 'wood', rarity: 'rare', archetype: 'stag', accentHex: '#166534', basePowerPct: 15, baseQiPct: 16, catchRate: 0.3, sigMoveName: 'Spore Antler Charge', stageNames: ['Spore Fawn', 'Lichen Elk', 'Ancient Mire Monarch'], description: 'Silently guides lost travelers across shifting peat beds.' },
-  { id: 'mire_golem', regionId: 'sunken_fen', name: 'Monolith Shell', element: 'earth', rarity: 'mythic', archetype: 'golem', accentHex: '#78350f', basePowerPct: 23, baseQiPct: 21, catchRate: 0.14, sigMoveName: 'Quake Pillar', stageNames: ['Pebble Relic', 'Monolith Shell', 'Citadel Earth Sovereign'], description: 'Carved temple guardian overgrown with glowing runes.' },
+  // Region 5: Sunken Fen (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_taotie', regionId: 'sunken_fen', origin: 'china', name: 'Bronze Taotie', element: 'earth', rarity: 'rare', archetype: 'wolf', accentHex: '#92400e', basePowerPct: 17, baseQiPct: 16, catchRate: 0.28, sigMoveName: 'Ravenous Maw', stageNames: ['Bronze Taotie', 'Vessel Devourer', 'Ancestral Taotie'], description: 'Masked bronze beast of old legend driven by endless hunger for spirit ore.' },
+  { id: 'cn_xuanwu', regionId: 'sunken_fen', origin: 'china', name: 'Black Tortoise Xuanwu', element: 'earth', rarity: 'mythic', archetype: 'golem', accentHex: '#44403c', basePowerPct: 24, baseQiPct: 22, catchRate: 0.14, sigMoveName: 'North Bastion Shell', stageNames: ['Shell Hatchling', 'Black Tortoise Xuanwu', 'Sovereign Xuanwu'], description: 'Armored turtle intertwined with a watchful serpent guarding the northern horizon.' },
+  { id: 'eu_cockatrice', regionId: 'sunken_fen', origin: 'europe', name: 'Mire Cockatrice', element: 'earth', rarity: 'common', archetype: 'crane', accentHex: '#a16207', basePowerPct: 12, baseQiPct: 11, catchRate: 0.45, sigMoveName: 'Petrify Peck', stageNames: ['Mire Cockatrice', 'Stonewing Terror', 'Basilisk Rooster'], description: 'Wyvern-tailed fowl whose startled peck turns careless boots to brittle stone.' },
+  { id: 'eu_hydra', regionId: 'sunken_fen', origin: 'europe', name: 'Lernaean Hydra', element: 'water', rarity: 'mythic', archetype: 'serpent', accentHex: '#0f766e', basePowerPct: 24, baseQiPct: 21, catchRate: 0.14, sigMoveName: 'Nine-Head Snap', stageNames: ['Marsh Hydra', 'Lernaean Hydra', 'Immortal Swamp Hydra'], description: 'Multi-headed serpent from Greek legend sprouting twin fangs whenever wounded.' },
+  { id: 'us_rougarou', regionId: 'sunken_fen', origin: 'america', name: 'Bayou Rougarou', element: 'earth', rarity: 'common', archetype: 'wolf', accentHex: '#78350f', basePowerPct: 12, baseQiPct: 11, catchRate: 0.45, sigMoveName: 'Cypress Howl', stageNames: ['Bayou Rougarou', 'Mire Werewolf', 'Cajun Marsh Alpha'], description: 'Wolf-headed bayou prowler pacing mossy levees under pale lantern light.' },
+  { id: 'us_sasquatch', regionId: 'sunken_fen', origin: 'america', name: 'Pacific Sasquatch', element: 'earth', rarity: 'rare', archetype: 'golem', accentHex: '#6b4f3a', basePowerPct: 17, baseQiPct: 16, catchRate: 0.3, sigMoveName: 'Boulder Heave', stageNames: ['Mist Walker', 'Pacific Sasquatch', 'Redwood Giant Elder'], description: 'Towering forest legend leaving giant footprints along fern-covered ridges.' },
+  { id: 'dnd_bulette', regionId: 'sunken_fen', origin: 'dnd', name: 'Armored Bulette', element: 'earth', rarity: 'common', archetype: 'golem', accentHex: '#713f12', basePowerPct: 13, baseQiPct: 10, catchRate: 0.44, sigMoveName: 'Land-Shark Leap', stageNames: ['Pebble Bulette', 'Armored Bulette', 'Quake Land-Shark'], description: 'Subterranean shark-jawed titan bursting straight up through muddy fen floors.' },
+  { id: 'dnd_shambling_mound', regionId: 'sunken_fen', origin: 'dnd', name: 'Shambling Mound', element: 'wood', rarity: 'rare', archetype: 'golem', accentHex: '#15803d', basePowerPct: 16, baseQiPct: 17, catchRate: 0.3, sigMoveName: 'Root Engulf', stageNames: ['Vine Mound', 'Shambling Mound', 'Elder Bog Behemoth'], description: 'Electric-fed pile of tangled roots lumbering silently out of lightning bogs.' },
 
-  // Region 6: Storm Plateau
-  { id: 'volt_moth', regionId: 'storm_plateau', name: 'Static Moth', element: 'metal', rarity: 'common', archetype: 'moth', accentHex: '#4338ca', basePowerPct: 13, baseQiPct: 13, catchRate: 0.44, sigMoveName: 'Spark Flutter', stageNames: ['Static Cocoon', 'Volt Moth', 'Tempest Halo Moth'], description: 'Clusters around brass lightning rods during summer squalls.' },
-  { id: 'gale_wolf', regionId: 'storm_plateau', name: 'Thunder Hound', element: 'water', rarity: 'rare', archetype: 'wolf', accentHex: '#1d4ed8', basePowerPct: 18, baseQiPct: 17, catchRate: 0.28, sigMoveName: 'Thunder Dash', stageNames: ['Storm Pup', 'Thunder Hound', 'Raijin Sky Wolf'], description: 'Leaves crackling ozone trails racing across cloud ridges.' },
-  { id: 'tempest_drake', regionId: 'storm_plateau', name: 'Cloudbolt Drake', element: 'metal', rarity: 'mythic', archetype: 'drake', accentHex: '#3730a3', basePowerPct: 26, baseQiPct: 24, catchRate: 0.13, sigMoveName: 'Arc Tempest', stageNames: ['Cloudling', 'Cloudbolt Drake', 'Celestial Storm Dragon'], description: 'Rides high storm walls where sky lightning is born.' },
+  // Region 6: Storm Plateau (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_feilian', regionId: 'storm_plateau', origin: 'china', name: 'Fei-Lian Wind Spirit', element: 'wood', rarity: 'common', archetype: 'crane', accentHex: '#047857', basePowerPct: 14, baseQiPct: 14, catchRate: 0.44, sigMoveName: 'Squall Fan', stageNames: ['Fei-Lian Wind Spirit', 'Gale Herald', 'Lord of Eight Winds'], description: 'Swift antlered wind-bearer whipping cyclones across towering cloud plateaus.' },
+  { id: 'cn_kui', regionId: 'storm_plateau', origin: 'china', name: 'Kui Thunder-Ox', element: 'metal', rarity: 'rare', archetype: 'stag', accentHex: '#4338ca', basePowerPct: 19, baseQiPct: 18, catchRate: 0.28, sigMoveName: 'Drum-Roar Bolt', stageNames: ['Kui Thunder-Ox', 'Cloud Drum Ox', 'Tempest Sovereign Kui'], description: 'One-legged mythic storm ox whose bellow crashes louder than heaven drums.' },
+  { id: 'eu_sleipnir', regionId: 'storm_plateau', origin: 'europe', name: 'Eight-Leg Sleipnir', element: 'metal', rarity: 'rare', archetype: 'stag', accentHex: '#334155', basePowerPct: 19, baseQiPct: 18, catchRate: 0.27, sigMoveName: 'Bifrost Gallop', stageNames: ['Sky Colt', 'Eight-Leg Sleipnir', 'Runic War Sleipnir'], description: 'Swift eight-legged Nordic steed racing smoothly across rainbow storm clouds.' },
+  { id: 'eu_zmey', regionId: 'storm_plateau', origin: 'europe', name: 'Slavic Storm Zmey', element: 'metal', rarity: 'mythic', archetype: 'drake', accentHex: '#3730a3', basePowerPct: 27, baseQiPct: 25, catchRate: 0.13, sigMoveName: 'Thunder-Cloud Coil', stageNames: ['Young Zmey', 'Slavic Storm Zmey', 'High Sky Zmey King'], description: 'Three-headed Slavic sky dragon commanding hailstorms across mountain borders.' },
+  { id: 'us_mothman', regionId: 'storm_plateau', origin: 'america', name: 'Omen Mothman', element: 'metal', rarity: 'common', archetype: 'moth', accentHex: '#312e81', basePowerPct: 14, baseQiPct: 14, catchRate: 0.43, sigMoveName: 'Crimson Glare', stageNames: ['Omen Mothman', 'Bridge Watcher', 'Harbinger Mothman'], description: 'Red-eyed winged figure perched atop swaying iron bridges before heavy storms.' },
+  { id: 'us_thunderbird', regionId: 'storm_plateau', origin: 'america', name: 'Plains Thunderbird', element: 'metal', rarity: 'mythic', archetype: 'crane', accentHex: '#1d4ed8', basePowerPct: 28, baseQiPct: 25, catchRate: 0.12, sigMoveName: 'Sky-Drum Bolt', stageNames: ['Storm Fledgling', 'Plains Thunderbird', 'Great Sky Thunderbird'], description: 'Majestic storm eagle shooting lightning bolts straight from blinking eyes.' },
+  { id: 'dnd_blink_hound', regionId: 'storm_plateau', origin: 'dnd', name: 'Warp Blink-Hound', element: 'metal', rarity: 'common', archetype: 'wolf', accentHex: '#2563eb', basePowerPct: 14, baseQiPct: 13, catchRate: 0.42, sigMoveName: 'Phase Bite', stageNames: ['Blink Pup', 'Warp Blink-Hound', 'Astral Pack Hound'], description: 'Loyal dimensional canine flickering cleanly behind foes mid-stride.' },
+  { id: 'dnd_storm_wyvern', regionId: 'storm_plateau', origin: 'dnd', name: 'Blue Storm-Wyvern', element: 'metal', rarity: 'rare', archetype: 'drake', accentHex: '#1e40af', basePowerPct: 20, baseQiPct: 18, catchRate: 0.27, sigMoveName: 'Lightning Breath', stageNames: ['Spark Wyvern', 'Blue Storm-Wyvern', 'Apex Blue Dragon'], description: 'Horned blue sky-tyrant crackling with static arc lightning over high mesas.' },
 
-  // Region 7: Obsidian Wastes
-  { id: 'ash_fox', regionId: 'obsidian_wastes', name: 'Obsidian Fox', element: 'fire', rarity: 'common', archetype: 'fox', accentHex: '#991b1b', basePowerPct: 16, baseQiPct: 15, catchRate: 0.42, sigMoveName: 'Glass Ember', stageNames: ['Ash Kit', 'Obsidian Fox', 'Eclipse Ember Kitsune'], description: 'Sleek prowler blending seamlessly against volcanic mirrors.' },
-  { id: 'pyre_serpent', regionId: 'obsidian_wastes', name: 'Cinder Basilisk', element: 'fire', rarity: 'rare', archetype: 'serpent', accentHex: '#b91c1c', basePowerPct: 22, baseQiPct: 20, catchRate: 0.26, sigMoveName: 'Magma Fang', stageNames: ['Soot Viper', 'Cinder Basilisk', 'Infernal Glass Hydra'], description: 'Slithers straight across cooling lava sheets unharmed.' },
-  { id: 'eclipse_drake', regionId: 'obsidian_wastes', name: 'Crimson Eclipse Wyrm', element: 'fire', rarity: 'mythic', archetype: 'drake', accentHex: '#7f1d1d', basePowerPct: 30, baseQiPct: 27, catchRate: 0.12, sigMoveName: 'Twilight Flare', stageNames: ['Dusk Drake', 'Eclipse Wyrm', 'Solar Eclipse Emperor'], description: 'Apex predator awakened once every eclipse above the glass flats.' },
+  // Region 7: Obsidian Wastes (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_nian', regionId: 'obsidian_wastes', origin: 'china', name: 'Horned Nian Beast', element: 'fire', rarity: 'common', archetype: 'wolf', accentHex: '#991b1b', basePowerPct: 16, baseQiPct: 15, catchRate: 0.42, sigMoveName: 'New-Year Roar', stageNames: ['Horned Nian Beast', 'Crimson Nian', 'Calamity Nian Lord'], description: 'Fierce horned creature from lunar folklore scared only by booming thunder cracks.' },
+  { id: 'cn_qiongqi', regionId: 'obsidian_wastes', origin: 'china', name: 'Winged Qiongqi', element: 'fire', rarity: 'rare', archetype: 'drake', accentHex: '#b91c1c', basePowerPct: 23, baseQiPct: 21, catchRate: 0.26, sigMoveName: 'Dusk Wing Rend', stageNames: ['Winged Qiongqi', 'Storm-Mane Qiongqi', 'Ruin Sovereign Qiongqi'], description: 'Winged tiger-fiend counted among the Four Perils of classic myth.' },
+  { id: 'eu_firebird', regionId: 'obsidian_wastes', origin: 'europe', name: 'Slavic Firebird', element: 'fire', rarity: 'common', archetype: 'crane', accentHex: '#ea580c', basePowerPct: 17, baseQiPct: 16, catchRate: 0.4, sigMoveName: 'Radiant Plume', stageNames: ['Slavic Firebird', 'Gilded Emberbird', 'Tsar Firebird'], description: 'Blazing plumage bird whose single glowing feather lights up an entire castle.' },
+  { id: 'eu_cerberus', regionId: 'obsidian_wastes', origin: 'europe', name: 'Three-Head Cerberus', element: 'fire', rarity: 'rare', archetype: 'wolf', accentHex: '#7f1d1d', basePowerPct: 24, baseQiPct: 20, catchRate: 0.25, sigMoveName: 'Gatekeeper Fang', stageNames: ['Hound of Ash', 'Three-Head Cerberus', 'Infernal Gatekeeper'], description: 'Relentless three-headed hound standing sentinel over sunken volcanic gates.' },
+  { id: 'us_coyote', regionId: 'obsidian_wastes', origin: 'america', name: 'Skinwalker Coyote', element: 'fire', rarity: 'common', archetype: 'fox', accentHex: '#9a3412', basePowerPct: 16, baseQiPct: 16, catchRate: 0.42, sigMoveName: 'Mirage Snap', stageNames: ['Skinwalker Coyote', 'Ash Trickster', 'Mesa Spirit Trickster'], description: 'Cunning desert shape-shifter weaving dust devils across red-glass flats.' },
+  { id: 'us_wendigo', regionId: 'obsidian_wastes', origin: 'america', name: 'Algonquian Wendigo', element: 'water', rarity: 'mythic', archetype: 'stag', accentHex: '#334155', basePowerPct: 31, baseQiPct: 27, catchRate: 0.12, sigMoveName: 'Rime Hunger', stageNames: ['Frost Stalker', 'Algonquian Wendigo', 'Winter Famine Lord'], description: 'Gaunt antlered frost spirit carrying endless bitter chill into fiery wastes.' },
+  { id: 'dnd_balor', regionId: 'obsidian_wastes', origin: 'dnd', name: 'Obsidian Pit-Balor', element: 'fire', rarity: 'rare', archetype: 'drake', accentHex: '#7f1d1d', basePowerPct: 24, baseQiPct: 21, catchRate: 0.24, sigMoveName: 'Flame Lash', stageNames: ['Cinder Fiend', 'Obsidian Pit-Balor', 'Abyssal Balor Lord'], description: 'Wreathed-in-fire demon swinging a blazing whip across shattered obsidian plains.' },
+  { id: 'dnd_gaze_tyrant', regionId: 'obsidian_wastes', origin: 'dnd', name: 'Many-Eyed Gaze Tyrant', element: 'fire', rarity: 'mythic', archetype: 'moth', accentHex: '#6b21a8', basePowerPct: 32, baseQiPct: 28, catchRate: 0.11, sigMoveName: 'Ten-Beam Ray', stageNames: ['Eye-Orb Hatchling', 'Many-Eyed Gaze Tyrant', 'Supreme Eye Tyrant'], description: 'Floating aberrant orb bristling with arcane eyestalks and unmatched paranoia.' },
 
-  // Region 8: Astral Peaks
-  { id: 'star_moth', regionId: 'astral_peaks', name: 'Comet Moth', element: 'water', rarity: 'common', archetype: 'moth', accentHex: '#4f46e5', basePowerPct: 19, baseQiPct: 20, catchRate: 0.4, sigMoveName: 'Starlight Veil', stageNames: ['Astral Larva', 'Comet Moth', 'Galactic Wing'], description: 'Glows softly with blue cosmic pollen high above the clouds.' },
-  { id: 'celestial_crane', regionId: 'astral_peaks', name: 'Horizon Crane', element: 'wood', rarity: 'rare', archetype: 'crane', accentHex: '#047857', basePowerPct: 26, baseQiPct: 25, catchRate: 0.24, sigMoveName: 'Astral Glide', stageNames: ['Mist Chick', 'Horizon Crane', 'Immortal Sky Phoenix'], description: 'Said to ferry ancient cultivators between floating peaks.' },
-  { id: 'astral_stag', regionId: 'astral_peaks', name: 'Starborn Qilin Stag', element: 'wood', rarity: 'mythic', archetype: 'stag', accentHex: '#6d28d9', basePowerPct: 35, baseQiPct: 34, catchRate: 0.11, sigMoveName: 'Constellation Horn', stageNames: ['Starlight Fawn', 'Astral Stag', 'Crown of the Cosmos'], description: 'Living constellation walking calmly along the edge of heaven.' }
+  // Region 8: Astral Peaks (2 Chinese, 2 European, 2 American, 2 D&D)
+  { id: 'cn_baize', regionId: 'astral_peaks', origin: 'china', name: 'Omniscient Bai Ze', element: 'wood', rarity: 'rare', archetype: 'stag', accentHex: '#047857', basePowerPct: 26, baseQiPct: 26, catchRate: 0.24, sigMoveName: 'True Name Decree', stageNames: ['Omniscient Bai Ze', 'Sage-Horn Bai Ze', 'Heavenly Scribe Bai Ze'], description: 'Snow-white horned sage said to know the name of every monster under heaven.' },
+  { id: 'cn_qinglong', regionId: 'astral_peaks', origin: 'china', name: 'Azure Dragon Qinglong', element: 'wood', rarity: 'mythic', archetype: 'drake', accentHex: '#059669', basePowerPct: 36, baseQiPct: 35, catchRate: 0.11, sigMoveName: 'East Star Ascension', stageNames: ['Azure Dragon Qinglong', 'Celestial Lung', 'Emperor Qinglong'], description: 'Supreme spring dragon weaving through galaxies along the eastern sky.' },
+  { id: 'eu_white_hart', regionId: 'astral_peaks', origin: 'europe', name: 'Celtic White-Hart', element: 'wood', rarity: 'common', archetype: 'stag', accentHex: '#4f46e5', basePowerPct: 20, baseQiPct: 21, catchRate: 0.38, sigMoveName: 'Moonlight Bound', stageNames: ['Celtic White-Hart', 'Starlit Stag', 'Arthurian Quest Hart'], description: 'Radiant uncatchable stag leading noble knights toward hidden star realms.' },
+  { id: 'eu_nidhogg', regionId: 'astral_peaks', origin: 'europe', name: 'Cosmic Nidhogg', element: 'earth', rarity: 'mythic', archetype: 'serpent', accentHex: '#5b21b6', basePowerPct: 35, baseQiPct: 33, catchRate: 0.11, sigMoveName: 'World-Root Gnaw', stageNames: ['Root Wyrm', 'Cosmic Nidhogg', 'Yggdrasil Ender'], description: 'Legendary Norse dragon coiled beneath the starlit roots of the World Tree.' },
+  { id: 'us_uktena', regionId: 'astral_peaks', origin: 'america', name: 'Horned Uktena', element: 'water', rarity: 'rare', archetype: 'serpent', accentHex: '#0e7490', basePowerPct: 27, baseQiPct: 26, catchRate: 0.23, sigMoveName: 'Ulunsuti Flash', stageNames: ['Horned Uktena', 'Crystal-Brow Serpent', 'Sovereign Uktena'], description: 'Diamond-crowned giant serpent of Cherokee lore radiating blinding starlight.' },
+  { id: 'us_quetzalcoatl', regionId: 'astral_peaks', origin: 'america', name: 'Plumed Quetzalcoatl', element: 'wood', rarity: 'mythic', archetype: 'serpent', accentHex: '#15803d', basePowerPct: 36, baseQiPct: 34, catchRate: 0.11, sigMoveName: 'Dawn Wind Coil', stageNames: ['Emerald Plume', 'Plumed Quetzalcoatl', 'Morning Star Sovereign'], description: 'Iridescent feathered serpent soaring between sunlit clouds and morning stars.' },
+  { id: 'dnd_mind_weaver', regionId: 'astral_peaks', origin: 'dnd', name: 'Astral Mind-Weaver', element: 'water', rarity: 'rare', archetype: 'moth', accentHex: '#6d28d9', basePowerPct: 27, baseQiPct: 28, catchRate: 0.23, sigMoveName: 'Mind Blast', stageNames: ['Psi Larva', 'Astral Mind-Weaver', 'Elder Brain Seraph'], description: 'Floating psychic sovereign drifting gracefully along astral silver streams.' },
+  { id: 'dnd_tarrasque', regionId: 'astral_peaks', origin: 'dnd', name: 'Dread Tarrasque', element: 'earth', rarity: 'mythic', archetype: 'golem', accentHex: '#7c2d12', basePowerPct: 38, baseQiPct: 34, catchRate: 0.1, sigMoveName: 'Cataclysm Stampede', stageNames: ['Young Tarrasque', 'Dread Tarrasque', 'Worldbreaker Tarrasque'], description: 'Unstoppable armored apex legend whose awakening shakes entire campaigns.' }
 ];
 
 export const WILD_MONSTER_MAP: Record<string, WildMonsterDef> = Object.fromEntries(
@@ -782,12 +876,15 @@ export function evaluateWorldJourneyBonuses(state: GameState): WorldJourneyBonus
 
   const bestiarySet = new Set(state.bestiarySpeciesIds || []);
   const uniqueSpeciesCount = WILD_MONSTERS.filter((m) => bestiarySet.has(m.id)).length;
-  powerBonusPct += Math.round(uniqueSpeciesCount * 1.5);
-  qiBonusPct += Math.round(uniqueSpeciesCount * 1.5);
+  powerBonusPct += uniqueSpeciesCount;
+  qiBonusPct += uniqueSpeciesCount;
 
-  const activeMonster = state.activeMonsterUid
-    ? (state.capturedMonsters || []).find((m) => m.uid === state.activeMonsterUid) || null
-    : null;
+  const activeMonster =
+    (state.activeMonsterUid
+      ? (state.capturedMonsters || []).find((m) => m.uid === state.activeMonsterUid)
+      : null) ||
+    (state.capturedMonsters || [])[0] ||
+    null;
   let activeMonsterName: string | null = null;
   let activeMonsterStageName: string | null = null;
   let activeMonsterLevel = 0;
@@ -920,7 +1017,7 @@ export function createWildEncounter(
       regionId: region.id,
       usedEnergy,
       enemyName: `${isRadiant ? 'Radiant ' : ''}${species.name}`,
-      enemyTitle: `Lv.${baseLv} ${species.rarity.toUpperCase()} Monster`,
+      enemyTitle: `Lv.${baseLv} ${species.rarity.toUpperCase()} • ${MONSTER_ORIGIN_META[species.origin].label}`,
       enemyElement: species.element,
       enemyPower,
       enemyMaxHp,
