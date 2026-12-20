@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
+  Building2,
   Coins,
   Flame,
   HelpCircle,
@@ -27,6 +28,7 @@ interface HelpModalProps {
 const TOPICS: { id: NavTab; label: string }[] = [
   { id: 'lineage', label: 'Lineage' },
   { id: 'cultivate', label: 'Cultivate' },
+  { id: 'city', label: 'City' },
   { id: 'disciples', label: 'Disciples' },
   { id: 'sect', label: 'Sect' },
   { id: 'codex', label: 'Codex' }
@@ -85,7 +87,7 @@ export function HelpModal({
         </div>
 
         {/* Topic Switcher */}
-        <div className="mt-2.5 grid grid-cols-5 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1 shrink-0">
+        <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1 shrink-0">
           {TOPICS.map((t) => (
             <button
               key={t.id}
@@ -275,6 +277,35 @@ export function HelpModal({
             </>
           )}
 
+          {topic === 'city' && (
+            <section className="rounded-xl border border-amber-500/35 bg-parchment-50/95 p-2.5">
+              <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
+                <Building2 className="h-3.5 w-3.5 text-amber-700" />
+                <span>Spirit City &amp; Year-Long Progression</span>
+              </h3>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                <li>
+                  <strong>Energy &amp; Nerve Bars:</strong> Energy regenerates <strong>+1/60s</strong> (offline too!) for the Gym and World Bosses; Nerve regenerates <strong>+1/90s</strong> for Shadow Ops.
+                </li>
+                <li>
+                  <strong>Training Halls (Gym):</strong> Spend Energy across <strong>10 tiered halls</strong> unlocked by cumulative Energy spent. Gains scale permanently with your Estate&apos;s <strong>Comfort</strong>.
+                </li>
+                <li>
+                  <strong>Spirit Academy:</strong> Enroll in <strong>30 real-time courses</strong> (6 disciplines × 5 tiers, 10m to 24h) that finish offline and unlock permanent discipline <strong>Capstones</strong>.
+                </li>
+                <li>
+                  <strong>Career Ladders:</strong> Advance across <strong>5 tracks (25 ranks)</strong> to collect accruing paychecks and spend <strong>Job Points</strong> on 6 instant Specials (Energy refills, Nerve, herbs, essence, boosts).
+                </li>
+                <li>
+                  <strong>Shadow Ops (Contracts):</strong> Spend Nerve on <strong>12 operations</strong> that raise your persistent <strong>Contract Skill (0–100)</strong> for higher odds and larger Stone/XP payouts.
+                </li>
+                <li>
+                  <strong>Estates &amp; Spirit Market:</strong> Upgrade across <strong>10 Estates + 6 permanent upgrades</strong> (Comfort, Max E/N, Disciple Cap, Course Speed) and trade <strong>8 stocks</strong> with UTC wave prices and 12h Dividends.
+                </li>
+              </ul>
+            </section>
+          )}
+
           {topic === 'sect' && (
             <section className="rounded-xl border border-ink-700/15 bg-parchment-50/95 p-2.5">
               <h3 className="flex items-center gap-1.5 font-serif text-[12.5px] font-bold text-ink-900">
@@ -287,6 +318,9 @@ export function HelpModal({
                 </li>
                 <li>
                   <strong>Multiplayer Arena (PvP &amp; NPCs):</strong> Challenge other <strong>Manifest player accounts</strong> asynchronously, climb the global Leaderboard, check your defense logs, or reroll and battle 4 power-scaled randomized NPC rivals (works offline too!).
+                </li>
+                <li>
+                  <strong>Co-op World Boss:</strong> Spend Energy with the whole Manifest server to defeat scaling raid bosses for elemental bonus hits, Stones, Essence, XP, and contributor rankings.
                 </li>
                 <li>
                   <strong>Mystic Rifts:</strong> Send yourself into timed expeditions (accelerated by AGI and Spellblade speed, progressing offline too!) to gather <strong>Spirit Herbs</strong>, <strong>Refining Essence</strong>, Stones, and System XP.
@@ -311,6 +345,12 @@ export function HelpModal({
                 <span>Physiques, Realms &amp; Save Scrolls</span>
               </h3>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-700">
+                <li>
+                  <strong>Daily &amp; Weekly Quests:</strong> Complete rotating UTC contracts for Stones, XP, Energy refills, and Merit Points while building your 365-day login streak.
+                </li>
+                <li>
+                  <strong>40 Honors &amp; 120 Merit Upgrades:</strong> Earn Merit Points from long-term milestones and invest them across 12 permanent tracks (Lv.0–10, respec anytime).
+                </li>
                 <li>
                   <strong>Physiques:</strong> Discover and mutate rare bloodlines across generations or through random events for massive Qi, Power, Breakthrough, and Lifespan boosts.
                 </li>

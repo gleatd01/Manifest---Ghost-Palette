@@ -12,6 +12,7 @@ import { ELEMENTS, SECT_RANKS, doesElementOvercome, getRealmByIndex } from '../d
 import { CultivatorPortrait } from './CultivatorPortrait';
 import { SecretRealmsSection } from './SecretRealmsSection';
 import { ArenaPanel } from './ArenaPanel';
+import { WorldBossPanel } from './WorldBossPanel';
 
 interface SectPanelProps {
   state: GameState;
@@ -29,6 +30,13 @@ interface SectPanelProps {
     won: boolean;
     ratingDelta: number;
   }) => void;
+  onApplyWorldBossHit: (params: {
+    energySpent: number;
+    damage: number;
+    rewards: ArenaRewards;
+    bossName: string;
+    killedBoss: boolean;
+  }) => void;
   onToast: (msg: string, tone?: 'jade' | 'gold' | 'crimson' | 'mythic') => void;
   onOpenHelp: () => void;
 }
@@ -43,10 +51,11 @@ export function SectPanel({
   onSeekEncounter,
   onStartExpedition,
   onApplyArenaRewards,
+  onApplyWorldBossHit,
   onToast,
   onOpenHelp
 }: SectPanelProps) {
-  const [subTab, setSubTab] = useState<'trials' | 'realms' | 'arena'>('trials');
+  const [subTab, setSubTab] = useState<'trials' | 'realms' | 'arena' | 'boss'>('trials');
   const selfElement = stats.self.roots[0] || 'wood';
 
   return (
@@ -98,11 +107,11 @@ export function SectPanel({
       </section>
 
       {/* Sub-tabs */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
         <button
           type="button"
           onClick={() => setSubTab('trials')}
-          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+          className={`rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
             subTab === 'trials'
               ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
               : 'text-ink-500 hover:text-ink-900'
@@ -113,7 +122,7 @@ export function SectPanel({
         <button
           type="button"
           onClick={() => setSubTab('realms')}
-          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+          className={`rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
             subTab === 'realms'
               ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
               : 'text-ink-500 hover:text-ink-900'
@@ -124,17 +133,36 @@ export function SectPanel({
         <button
           type="button"
           onClick={() => setSubTab('arena')}
-          className={`rounded-lg py-1.5 text-[10.5px] font-bold transition-colors ${
+          className={`rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
             subTab === 'arena'
               ? 'bg-parchment-50 text-ink-900 shadow-sm border border-ink-700/15'
               : 'text-ink-500 hover:text-ink-900'
           }`}
         >
-          Arena (PvP)
+          Arena
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('boss')}
+          className={`rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
+            subTab === 'boss'
+              ? 'bg-parchment-50 text-cinnabar-700 shadow-sm border border-cinnabar-500/25'
+              : 'text-ink-500 hover:text-ink-900'
+          }`}
+        >
+          Boss
         </button>
       </div>
 
-      {subTab === 'arena' ? (
+      {subTab === 'boss' ? (
+        <WorldBossPanel
+          state={state}
+          stats={stats}
+          user={user}
+          onApplyWorldBossHit={onApplyWorldBossHit}
+          onToast={onToast}
+        />
+      ) : subTab === 'arena' ? (
         <ArenaPanel
           state={state}
           stats={stats}

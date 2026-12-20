@@ -33,7 +33,9 @@ const inMemoryDb = {
     users: [{ id: 1, username: 'jules', email: 'jules@example.com', plan_type: 'free' }],
     topics: [],
     taorpg_saves: new Map(),
-    taorpg_arena_battles: []
+    taorpg_arena_battles: [],
+    taorpg_world_bosses: [],
+    taorpg_world_boss_hits: []
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -154,6 +156,76 @@ pool.query = async (text, params) => {
             inMemoryDb.taorpg_arena_battles.unshift(battle);
             return { rows: [{ id: battle.id, created_at: battle.created_at }] };
         }
+        if (queryText.includes('from taorpg_world_bosses')) {
+            let rows = [...inMemoryDb.taorpg_world_bosses];
+            if (queryText.includes('defeated = false')) {
+                rows = rows.filter((b) => !b.defeated).sort((a, b) => b.tier - a.tier).slice(0, 1);
+            } else if (queryText.includes('count(*)')) {
+                const count = rows.filter((b) => b.defeated).length;
+                return { rows: [{ count, max_tier: rows.reduce((m, b) => Math.max(m, b.tier), 0) }] };
+            }
+            return { rows };
+        }
+        if (queryText.includes('insert into taorpg_world_bosses')) {
+            const boss = {
+                id: inMemoryDb.taorpg_world_bosses.length + 1,
+                tier: Number(params?.[0]) || 1,
+                name: params?.[1] || 'Ashen Leviathan',
+                element: params?.[2] || 'fire',
+                max_hp: Number(params?.[3]) || 25000,
+                current_hp: Number(params?.[4] ?? params?.[3]) || 25000,
+                defeated: false,
+                spawned_at: new Date().toISOString(),
+                defeated_at: null
+            };
+            inMemoryDb.taorpg_world_bosses.push(boss);
+            return { rows: [boss] };
+        }
+        if (queryText.includes('update taorpg_world_bosses')) {
+            const id = params?.[2];
+            const boss = inMemoryDb.taorpg_world_bosses.find((b) => String(b.id) === String(id));
+            if (boss) {
+                boss.current_hp = Math.max(0, Number(params?.[0]) || 0);
+                boss.defeated = Boolean(params?.[1]);
+                if (boss.defeated) boss.defeated_at = new Date().toISOString();
+            }
+            return { rows: boss ? [boss] : [] };
+        }
+        if (queryText.includes('insert into taorpg_world_boss_hits')) {
+            const bossId = params?.[0];
+            const userId = params?.[1];
+            const username = params?.[2];
+            const dmg = Number(params?.[3]) || 0;
+            let hit = inMemoryDb.taorpg_world_boss_hits.find(
+                (h) => String(h.boss_id) === String(bossId) && String(h.user_id) === String(userId)
+            );
+            if (hit) {
+                hit.total_damage += dmg;
+                hit.hits += 1;
+                hit.username = username;
+            } else {
+                hit = {
+                    id: inMemoryDb.taorpg_world_boss_hits.length + 1,
+                    boss_id: bossId,
+                    user_id: userId,
+                    username,
+                    total_damage: dmg,
+                    hits: 1
+                };
+                inMemoryDb.taorpg_world_boss_hits.push(hit);
+            }
+            return { rows: [hit] };
+        }
+        if (queryText.includes('from taorpg_world_boss_hits')) {
+            const bossId = String(params?.[0]);
+            const rows = inMemoryDb.taorpg_world_boss_hits
+                .filter((h) => String(h.boss_id) === bossId)
+                .sort((a, b) => b.total_damage - a.total_damage);
+            if (queryText.includes('and user_id = $2')) {
+                return { rows: rows.filter((h) => String(h.user_id) === String(params?.[1])) };
+            }
+            return { rows: rows.slice(0, 10) };
+        }
         if (queryText.includes('from taorpg_arena_battles')) {
             const userId = String(params?.[0]);
             const rows = inMemoryDb.taorpg_arena_battles
@@ -256,6 +328,32 @@ export async function initDB() {
                 rating_delta INTEGER NOT NULL DEFAULT 0,
                 summary TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS taorpg_world_bosses (
+                id SERIAL PRIMARY KEY,
+                tier INTEGER NOT NULL DEFAULT 1,
+                name VARCHAR(120) NOT NULL,
+                element VARCHAR(20) NOT NULL,
+                max_hp BIGINT NOT NULL,
+                current_hp BIGINT NOT NULL,
+                defeated BOOLEAN NOT NULL DEFAULT false,
+                spawned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                defeated_at TIMESTAMP
+            );
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS taorpg_world_boss_hits (
+                id SERIAL PRIMARY KEY,
+                boss_id INTEGER REFERENCES taorpg_world_bosses(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                username VARCHAR(120) NOT NULL,
+                total_damage BIGINT NOT NULL DEFAULT 0,
+                hits INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(boss_id, user_id)
             );
         `);
 

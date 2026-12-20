@@ -644,4 +644,169 @@ router.post('/arena/battle', ensureAuthenticatedOrApiKey, async (req, res) => {
     }
 });
 
+// Server-wide co-op World Bosses (Torn-style endless scaling raid)
+const WORLD_BOSS_ROSTER = [
+    { name: 'Ashen Leviathan', element: 'fire' },
+    { name: 'Void-Forged Behemoth', element: 'earth' },
+    { name: 'Sovereign Storm Dragon', element: 'metal' },
+    { name: 'Abyssal Tide Serpent', element: 'water' },
+    { name: 'World-Root Titan', element: 'wood' }
+];
+
+function formatWorldBoss(row) {
+    return {
+        id: row.id,
+        tier: Number(row.tier) || 1,
+        name: row.name,
+        element: row.element,
+        maxHp: Number(row.max_hp) || 25000,
+        currentHp: Math.max(0, Number(row.current_hp) || 0),
+        defeated: Boolean(row.defeated),
+        spawnedAt: row.spawned_at
+    };
+}
+
+async function getOrSpawnActiveWorldBoss() {
+    const activeRes = await pool.query(
+        'SELECT * FROM taorpg_world_bosses WHERE defeated = false ORDER BY tier DESC LIMIT 1'
+    );
+    if (activeRes.rows && activeRes.rows.length > 0) {
+        return activeRes.rows[0];
+    }
+    const statRes = await pool.query(
+        'SELECT COUNT(*)::int AS count, COALESCE(MAX(tier), 0)::int AS max_tier FROM taorpg_world_bosses'
+    );
+    const nextTier = (Number(statRes.rows?.[0]?.max_tier) || 0) + 1;
+    const spec = WORLD_BOSS_ROSTER[(nextTier - 1) % WORLD_BOSS_ROSTER.length];
+    const maxHp = Math.round(25000 * Math.pow(1.85, nextTier - 1));
+    const inserted = await pool.query(
+        `INSERT INTO taorpg_world_bosses (tier, name, element, max_hp, current_hp, defeated)
+         VALUES ($1, $2, $3, $4, $4, false)
+         RETURNING *`,
+        [nextTier, spec.name, spec.element, maxHp]
+    );
+    return inserted.rows[0];
+}
+
+/**
+ * GET /api/taorpg/world-boss
+ */
+router.get('/world-boss', ensureAuthenticatedOrApiKey, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    try {
+        const bossRow = await getOrSpawnActiveWorldBoss();
+        const topRes = await pool.query(
+            `SELECT user_id, username, total_damage, hits
+             FROM taorpg_world_boss_hits
+             WHERE boss_id = $1
+             ORDER BY total_damage DESC
+             LIMIT 10`,
+            [bossRow.id]
+        );
+        const myRes = await pool.query(
+            `SELECT total_damage, hits
+             FROM taorpg_world_boss_hits
+             WHERE boss_id = $1 AND user_id = $2`,
+            [bossRow.id, req.user.id]
+        );
+        const statRes = await pool.query(
+            'SELECT COUNT(*)::int AS count, COALESCE(MAX(tier), 0)::int AS max_tier FROM taorpg_world_bosses WHERE defeated = true'
+        );
+        return res.json({
+            boss: formatWorldBoss(bossRow),
+            topContributors: (topRes.rows || []).map((r) => ({
+                userId: r.user_id,
+                username: r.username,
+                totalDamage: Number(r.total_damage) || 0,
+                hits: Number(r.hits) || 0,
+                isMe: String(r.user_id) === String(req.user.id)
+            })),
+            myContribution: {
+                totalDamage: Number(myRes.rows?.[0]?.total_damage) || 0,
+                hits: Number(myRes.rows?.[0]?.hits) || 0
+            },
+            totalDefeated: Number(statRes.rows?.[0]?.count) || 0
+        });
+    } catch (err) {
+        console.error('Error loading World Boss:', err);
+        return res.status(500).json({ error: 'Failed to load World Boss' });
+    }
+});
+
+/**
+ * POST /api/taorpg/world-boss/attack
+ */
+router.post('/world-boss/attack', ensureAuthenticatedOrApiKey, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    try {
+        const {
+            attackerPower = 300,
+            attackerElement = 'wood',
+            attackerCritPct = 8,
+            attackerRealmQi = 80,
+            energySpent = 10
+        } = req.body || {};
+
+        const safeEnergy = energySpent >= 25 ? 25 : 10;
+        const safePower = Math.max(100, Math.round(Number(attackerPower) || 300));
+        const safeCrit = Math.max(0, Math.min(75, Number(attackerCritPct) || 8));
+        const atkEl = ELEMENTS.includes(attackerElement) ? attackerElement : 'wood';
+
+        const bossRow = await getOrSpawnActiveWorldBoss();
+        const hadElementAdv = ELEMENT_OVERCOMES[atkEl] === bossRow.element;
+        const isCrit = Math.random() * 100 < safeCrit;
+        const energyMult = safeEnergy / 10;
+        const variance = 0.88 + Math.random() * 0.28;
+        const damage = Math.max(
+            50,
+            Math.round(safePower * energyMult * variance * (hadElementAdv ? 1.2 : 1.0) * (isCrit ? 1.55 : 1.0))
+        );
+
+        const nextHp = Math.max(0, Number(bossRow.current_hp) - damage);
+        const killedBoss = nextHp <= 0;
+        await pool.query(
+            'UPDATE taorpg_world_bosses SET current_hp = $1, defeated = $2, defeated_at = CASE WHEN $2 THEN CURRENT_TIMESTAMP ELSE defeated_at END WHERE id = $3',
+            [nextHp, killedBoss, bossRow.id]
+        );
+
+        const displayName = getDisplayName(req.user);
+        await pool.query(
+            `INSERT INTO taorpg_world_boss_hits (boss_id, user_id, username, total_damage, hits)
+             VALUES ($1, $2, $3, $4, 1)
+             ON CONFLICT (boss_id, user_id) DO UPDATE SET
+                total_damage = taorpg_world_boss_hits.total_damage + EXCLUDED.total_damage,
+                hits = taorpg_world_boss_hits.hits + 1,
+                username = EXCLUDED.username`,
+            [bossRow.id, req.user.id, displayName, damage]
+        );
+
+        const tierScale = Math.max(1, Number(bossRow.tier) || 1);
+        const killMult = killedBoss ? 2.5 : 1.0;
+        const rewards = {
+            stones: Math.round((45 + tierScale * 35) * energyMult * killMult),
+            qi: Math.round(Math.max(80, Number(attackerRealmQi) || 80) * 0.14 * energyMult * killMult),
+            xp: Math.round((30 + tierScale * 14) * energyMult * killMult),
+            herbs: Math.round((killedBoss ? 5 : 1) * (safeEnergy >= 25 ? 2 : 1)),
+            essence: Math.round((killedBoss ? 4 : 1) * (safeEnergy >= 25 ? 2 : 1)),
+            power: Math.round((8 + tierScale * 6) * energyMult * killMult)
+        };
+
+        const returnedBoss = killedBoss
+            ? await getOrSpawnActiveWorldBoss()
+            : { ...bossRow, current_hp: nextHp, defeated: false };
+
+        return res.json({
+            damage,
+            isCrit,
+            hadElementAdv,
+            killedBoss,
+            boss: formatWorldBoss(returnedBoss),
+            rewards
+        });
+    } catch (err) {
+        console.error('Error attacking World Boss:', err);
+        return res.status(500).json({ error: 'Failed to attack World Boss' });
+    }
+});
+
 export default router;

@@ -8,6 +8,7 @@ import {
 import { ELEMENT_LIST, ELEMENTS, getRealmByIndex, getWuXingRelation } from './realms';
 import { PHYSIQUE_MAP, pickRandomPhysiqueByRarity } from './physiques';
 import { createInitialTerritories } from './disciples';
+import { getUtcDateKey, getUtcWeekKey } from './tornWorld';
 
 const SURNAMES = [
   'Vance',
@@ -405,7 +406,7 @@ export function createInitialGameState(): GameState {
   };
 
   return {
-    version: 4,
+    version: 5,
     generation: 3,
     qi: 18,
     totalQiEarned: 18,
@@ -454,6 +455,38 @@ export function createInitialGameState(): GameState {
     totalTrialsWon: 0,
     totalPillsBrewed: 0,
     totalBreakthroughs: 0,
+    energy: 100,
+    nerve: 25,
+    gymStats: { str: 0, spi: 0, con: 0, agi: 0, wil: 0 },
+    totalGymEnergySpent: 0,
+    activeGymId: 'bamboo_courtyard',
+    completedCourseIds: [],
+    activeCourse: null,
+    careerTrackId: null,
+    careerRankIndex: 0,
+    jobPoints: 0,
+    lastSalaryClaimAt: now,
+    contractSkill: 0,
+    totalOpsCompleted: 0,
+    totalOpsSucceeded: 0,
+    ownedEstateIds: ['bamboo_shack'],
+    activeEstateId: 'bamboo_shack',
+    estateUpgrades: [],
+    stockHoldings: {},
+    stockAvgCost: {},
+    stockLastDividendAt: {},
+    unlockedHonorIds: [],
+    meritPoints: 1,
+    meritLevels: {},
+    dailyKey: getUtcDateKey(now),
+    dailyCounters: {},
+    dailyClaimedIds: [],
+    weeklyKey: getUtcWeekKey(now),
+    weeklyCounters: {},
+    weeklyClaimedIds: [],
+    loginStreak: 1,
+    lastLoginDateKey: getUtcDateKey(now),
+    totalWorldBossDamage: 0,
     lastSavedAt: now,
     lastEventAt: now,
     eventCount: 0,

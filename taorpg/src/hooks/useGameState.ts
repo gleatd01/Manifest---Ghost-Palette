@@ -5,6 +5,7 @@ import {
   AttributeKey,
   BreakthroughResult,
   BreakthroughStance,
+  CareerTrackId,
   CharacterAttributes,
   CloudSyncState,
   CombatLogEntry,
@@ -18,6 +19,7 @@ import {
   LastTrialResult,
   LitRpgClassId,
   MeridianId,
+  MeritId,
   ResonanceBonus,
   SectTrialOpponent,
   ToastMessage
@@ -91,6 +93,59 @@ import {
   getRankBadge,
   getXpForNextLevel
 } from '../data/litrpg';
+import {
+  ACADEMY_COURSE_MAP,
+  CAREER_TRACK_MAP,
+  DAILY_QUESTS,
+  ESTATE_MAP,
+  ESTATE_UPGRADE_MAP,
+  GYM_HALL_MAP,
+  JOB_SPECIALS,
+  MARKET_STOCK_MAP,
+  MERIT_MAP,
+  SHADOW_OP_MAP,
+  WEEKLY_QUESTS,
+  aggregateTornBonuses,
+  checkNewHonors,
+  evaluateShadowOpChance,
+  getMeritCost,
+  getStockPrice,
+  getUtcDateKey,
+  getUtcWeekKey
+} from '../data/tornWorld';
+
+function bumpQuestCounters(
+  prev: GameState,
+  counterKey: string,
+  delta = 1
+): Pick<GameState, 'dailyKey' | 'dailyCounters' | 'dailyClaimedIds' | 'weeklyKey' | 'weeklyCounters' | 'weeklyClaimedIds'> {
+  const dk = getUtcDateKey();
+  const wk = getUtcWeekKey();
+  const dailySame = prev.dailyKey === dk;
+  const weeklySame = prev.weeklyKey === wk;
+  const dc = dailySame ? { ...(prev.dailyCounters || {}) } : {};
+  const wc = weeklySame ? { ...(prev.weeklyCounters || {}) } : {};
+  dc[counterKey] = (dc[counterKey] || 0) + delta;
+  wc[counterKey] = (wc[counterKey] || 0) + delta;
+  return {
+    dailyKey: dk,
+    dailyCounters: dc,
+    dailyClaimedIds: dailySame ? prev.dailyClaimedIds : [],
+    weeklyKey: wk,
+    weeklyCounters: wc,
+    weeklyClaimedIds: weeklySame ? prev.weeklyClaimedIds : []
+  };
+}
+
+function advanceLoginStreak(prevDateKey: string, prevStreak: number, nowDateKey: string): number {
+  if (!prevDateKey) return Math.max(1, prevStreak || 1);
+  if (prevDateKey === nowDateKey) return Math.max(1, prevStreak || 1);
+  const prevMs = Date.parse(`${prevDateKey}T00:00:00Z`);
+  const nowMs = Date.parse(`${nowDateKey}T00:00:00Z`);
+  const diffDays = Math.round((nowMs - prevMs) / 86400000);
+  if (diffDays === 1) return Math.max(1, (prevStreak || 0) + 1);
+  return 1;
+}
 
 const MAX_OFFLINE_SECONDS = 8 * 3600;
 const AUTO_EVENT_INTERVAL_MS = 55 * 1000;
@@ -218,9 +273,35 @@ export function migrateGameState(raw: GameState): GameState {
     ? Array.from(new Set(raw.unlockedTitleIds.filter((id) => Boolean(LITRPG_TITLE_MAP[id]))))
     : [];
 
+  const nowMs = Date.now();
+  const curDayKey = getUtcDateKey(nowMs);
+  const curWeekKey = getUtcWeekKey(nowMs);
+  const safeGymStats: CharacterAttributes = {
+    str: Math.max(0, Number(raw.gymStats?.str) || 0),
+    spi: Math.max(0, Number(raw.gymStats?.spi) || 0),
+    con: Math.max(0, Number(raw.gymStats?.con) || 0),
+    agi: Math.max(0, Number(raw.gymStats?.agi) || 0),
+    wil: Math.max(0, Number(raw.gymStats?.wil) || 0)
+  };
+  const ownedEstates = Array.isArray(raw.ownedEstateIds) && raw.ownedEstateIds.length > 0
+    ? Array.from(new Set(['bamboo_shack', ...raw.ownedEstateIds.filter((id) => Boolean(ESTATE_MAP[id]))]))
+    : ['bamboo_shack'];
+  const activeEstateId = raw.activeEstateId && ownedEstates.includes(raw.activeEstateId)
+    ? raw.activeEstateId
+    : ownedEstates[ownedEstates.length - 1];
+  const activeCourse =
+    raw.activeCourse && ACADEMY_COURSE_MAP[raw.activeCourse.courseId]
+      ? {
+          courseId: raw.activeCourse.courseId,
+          startedAt: Number(raw.activeCourse.startedAt) || nowMs,
+          endsAt: Number(raw.activeCourse.endsAt) || nowMs + 60000,
+          durationSec: Math.max(1, Number(raw.activeCourse.durationSec) || 600)
+        }
+      : null;
+
   return {
     ...raw,
-    version: 4,
+    version: 5,
     activeMethodId,
     unlockedMethodIds: unlocked,
     methodLevels,
@@ -260,12 +341,49 @@ export function migrateGameState(raw: GameState): GameState {
     totalMeditations: Number.isFinite(raw.totalMeditations) ? Math.max(0, Math.floor(raw.totalMeditations)) : 0,
     totalTrialsWon: Number.isFinite(raw.totalTrialsWon) ? Math.max(0, Math.floor(raw.totalTrialsWon)) : 0,
     totalPillsBrewed: Number.isFinite(raw.totalPillsBrewed) ? Math.max(0, Math.floor(raw.totalPillsBrewed)) : 0,
-    totalBreakthroughs: Number.isFinite(raw.totalBreakthroughs) ? Math.max(0, Math.floor(raw.totalBreakthroughs)) : 0
+    totalBreakthroughs: Number.isFinite(raw.totalBreakthroughs) ? Math.max(0, Math.floor(raw.totalBreakthroughs)) : 0,
+    energy: Number.isFinite(raw.energy) ? Math.max(0, raw.energy) : 100,
+    nerve: Number.isFinite(raw.nerve) ? Math.max(0, raw.nerve) : 25,
+    gymStats: safeGymStats,
+    totalGymEnergySpent: Number.isFinite(raw.totalGymEnergySpent) ? Math.max(0, raw.totalGymEnergySpent) : 0,
+    activeGymId: raw.activeGymId && GYM_HALL_MAP[raw.activeGymId] ? raw.activeGymId : 'bamboo_courtyard',
+    completedCourseIds: Array.isArray(raw.completedCourseIds)
+      ? Array.from(new Set(raw.completedCourseIds.filter((id) => Boolean(ACADEMY_COURSE_MAP[id]))))
+      : [],
+    activeCourse,
+    careerTrackId: raw.careerTrackId && CAREER_TRACK_MAP[raw.careerTrackId] ? raw.careerTrackId : null,
+    careerRankIndex: Number.isFinite(raw.careerRankIndex) ? Math.max(0, Math.min(4, Math.floor(raw.careerRankIndex))) : 0,
+    jobPoints: Number.isFinite(raw.jobPoints) ? Math.max(0, raw.jobPoints) : 0,
+    lastSalaryClaimAt: Number.isFinite(raw.lastSalaryClaimAt) && raw.lastSalaryClaimAt > 0 ? raw.lastSalaryClaimAt : nowMs,
+    contractSkill: Number.isFinite(raw.contractSkill) ? Math.max(0, Math.min(100, raw.contractSkill)) : 0,
+    totalOpsCompleted: Number.isFinite(raw.totalOpsCompleted) ? Math.max(0, Math.floor(raw.totalOpsCompleted)) : 0,
+    totalOpsSucceeded: Number.isFinite(raw.totalOpsSucceeded) ? Math.max(0, Math.floor(raw.totalOpsSucceeded)) : 0,
+    ownedEstateIds: ownedEstates,
+    activeEstateId,
+    estateUpgrades: Array.isArray(raw.estateUpgrades)
+      ? Array.from(new Set(raw.estateUpgrades.filter((id) => Boolean(ESTATE_UPGRADE_MAP[id]))))
+      : [],
+    stockHoldings: raw.stockHoldings && typeof raw.stockHoldings === 'object' ? { ...raw.stockHoldings } : {},
+    stockAvgCost: raw.stockAvgCost && typeof raw.stockAvgCost === 'object' ? { ...raw.stockAvgCost } : {},
+    stockLastDividendAt:
+      raw.stockLastDividendAt && typeof raw.stockLastDividendAt === 'object' ? { ...raw.stockLastDividendAt } : {},
+    unlockedHonorIds: Array.isArray(raw.unlockedHonorIds) ? Array.from(new Set(raw.unlockedHonorIds)) : [],
+    meritPoints: Number.isFinite(raw.meritPoints) ? Math.max(0, Math.floor(raw.meritPoints)) : 1,
+    meritLevels: raw.meritLevels && typeof raw.meritLevels === 'object' ? { ...raw.meritLevels } : {},
+    dailyKey: raw.dailyKey === curDayKey ? curDayKey : curDayKey,
+    dailyCounters: raw.dailyKey === curDayKey && raw.dailyCounters ? { ...raw.dailyCounters } : {},
+    dailyClaimedIds: raw.dailyKey === curDayKey && Array.isArray(raw.dailyClaimedIds) ? [...raw.dailyClaimedIds] : [],
+    weeklyKey: raw.weeklyKey === curWeekKey ? curWeekKey : curWeekKey,
+    weeklyCounters: raw.weeklyKey === curWeekKey && raw.weeklyCounters ? { ...raw.weeklyCounters } : {},
+    weeklyClaimedIds: raw.weeklyKey === curWeekKey && Array.isArray(raw.weeklyClaimedIds) ? [...raw.weeklyClaimedIds] : [],
+    loginStreak: advanceLoginStreak(raw.lastLoginDateKey || '', Number(raw.loginStreak) || 1, curDayKey),
+    lastLoginDateKey: curDayKey,
+    totalWorldBossDamage: Number.isFinite(raw.totalWorldBossDamage) ? Math.max(0, raw.totalWorldBossDamage) : 0
   };
 }
 
 export function computeCultivationStats(stateInput: GameState): DerivedCultivationStats {
-  const state = stateInput.version >= 4 ? stateInput : migrateGameState(stateInput);
+  const state = stateInput.version >= 5 ? stateInput : migrateGameState(stateInput);
   const self =
     state.cultivators.find((c) => c.isSelf) || state.cultivators[state.cultivators.length - 1];
   const realm = getRealmByIndex(self.realmIndex);
@@ -342,17 +460,36 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   );
   const daoHeartState = getDaoHeartState(state.daoHeart);
   const daoAlignment = getDaoAlignment(state.karma);
-  // Western LitRPG System: Attributes, Classes, Titles, Rank Grade
-  const attributeBonuses = evaluateAttributeBonuses(state.attributes);
+  // Western LitRPG + Torn World: effective attributes include Gym stats
+  const effectiveAttrs: CharacterAttributes = {
+    str: (state.attributes?.str || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.str || 0),
+    spi: (state.attributes?.spi || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.spi || 0),
+    con: (state.attributes?.con || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.con || 0),
+    agi: (state.attributes?.agi || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.agi || 0),
+    wil: (state.attributes?.wil || BASE_ATTRIBUTE_VALUE) + (state.gymStats?.wil || 0)
+  };
+  const tornBonuses = aggregateTornBonuses(state);
+  const maxEnergy = 100 + tornBonuses.maxEnergyBonus;
+  const maxNerve = 25 + tornBonuses.maxNerveBonus;
+  const energyRegenSec = 60; // +1 Energy / 60s (fast enough to stay lively + stacks offline)
+  const nerveRegenSec = 90;  // +1 Nerve / 90s
+  const estateComfort = tornBonuses.estateComfort;
+  const courseSpeedPct = tornBonuses.courseSpeedPct;
+  const opSuccessBonusPct = tornBonuses.opSuccessBonusPct;
+
+  const attributeBonuses = evaluateAttributeBonuses(effectiveAttrs);
   const activeClass = state.classId ? LITRPG_CLASS_MAP[state.classId] || null : null;
   const classEval = evaluateClassStats(state.classId, state.level);
   const titleBonuses = evaluateTitleBonuses(state.unlockedTitleIds || []);
   const rankBadge = getRankBadge(self.realmIndex);
   const xpRequired = getXpForNextLevel(state.level);
   const xpGainMult = 1 + titleBonuses.xpBonusPct / 100;
-  const critChancePct = Math.min(75, attributeBonuses.critChancePct + classEval.critChancePct);
+  const critChancePct = Math.min(
+    80,
+    attributeBonuses.critChancePct + classEval.critChancePct + tornBonuses.critChancePct
+  );
   const riftSpeedBonusPct = Math.min(75, attributeBonuses.riftSpeedBonusPct + classEval.riftSpeedBonusPct);
-  const riftLootBonusPct = classEval.riftLootBonusPct;
+  const riftLootBonusPct = classEval.riftLootBonusPct + tornBonuses.riftLootBonusPct;
 
   const nextTribulation = nextRealm ? getTribulationInfo(nextRealm.index) : null;
   const tribulationResist =
@@ -360,18 +497,21 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     equippedArtifactEval.tribulationResist +
     activeBeastEval.tribulationResist +
     attributeBonuses.tribulationResist +
-    classEval.tribulationResist;
+    classEval.tribulationResist +
+    tornBonuses.tribulationResist;
   const alchemyBonusPct =
     meridianBonuses.alchemyBonusPct +
     daoHeartState.alchemyBonusPct +
     attributeBonuses.alchemyBonusPct +
-    classEval.alchemyBonusPct;
+    classEval.alchemyBonusPct +
+    tornBonuses.alchemyBonusPct;
   const effectiveMaxLifespan =
     self.maxLifespan +
     meridianBonuses.lifespanBonus +
     activeBeastEval.lifespanBonus +
     attributeBonuses.lifespanBonus +
-    classEval.lifespanBonus;
+    classEval.lifespanBonus +
+    tornBonuses.lifespanBonus;
 
   // Conquered RTS Spirit Territories bonuses
   let territoryStonePerMin = 0;
@@ -392,7 +532,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     meridianBonuses.discipleTributePct +
     equippedArtifactEval.discipleTributePct +
     daoAlignment.discipleTributePct +
-    classEval.discipleTributePct;
+    classEval.discipleTributePct +
+    tornBonuses.discipleTributePct;
 
   const effectiveDiscipleQiPct = methodEval.discipleQiPct + classEval.discipleQiPct;
 
@@ -432,7 +573,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         daoAlignment.qiBonusPct +
         attributeBonuses.qiBonusPct +
         classEval.qiBonusPct +
-        titleBonuses.qiBonusPct) /
+        titleBonuses.qiBonusPct +
+        tornBonuses.qiBonusPct) /
         100) *
     ancestralMultiplier;
 
@@ -472,6 +614,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
             attributeBonuses.breakthroughBonus +
             classEval.breakthroughBonus +
             titleBonuses.breakthroughBonus +
+            tornBonuses.breakthroughBonus +
             tribDefBtBonus +
             ancestorBreakthroughBonus +
             pyramid.discipleBreakthroughBonus +
@@ -500,7 +643,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
         daoAlignment.powerBonusPct +
         attributeBonuses.powerBonusPct +
         classEval.powerBonusPct +
-        titleBonuses.powerBonusPct) /
+        titleBonuses.powerBonusPct +
+        tornBonuses.powerBonusPct) /
         100) *
     (1 + resPowerPct / 100);
 
@@ -509,8 +653,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
   );
 
   const discipleCap = Math.min(
-    14,
-    3 + Math.floor(self.realmIndex / 2) + sectRank.order + classEval.extraDiscipleCap
+    18,
+    3 + Math.floor(self.realmIndex / 2) + sectRank.order + classEval.extraDiscipleCap + tornBonuses.discipleCapBonus
   );
   const grandDiscipleCapPerElder = 2;
 
@@ -521,7 +665,8 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
 
   const rawStonePerMin = sectRank.stonePerMin + territoryStonePerMin + pyramid.discipleStonePerMin;
   const totalStonePerMin = Math.round(
-    rawStonePerMin * (1 + (daoAlignment.stoneBonusPct + classEval.stoneBonusPct + titleBonuses.stoneBonusPct) / 100)
+    rawStonePerMin *
+      (1 + (daoAlignment.stoneBonusPct + classEval.stoneBonusPct + titleBonuses.stoneBonusPct + tornBonuses.stoneBonusPct) / 100)
   );
 
   return {
@@ -587,6 +732,14 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
     activeClass,
     classEval,
     titleBonuses,
+    maxEnergy,
+    maxNerve,
+    energyRegenSec,
+    nerveRegenSec,
+    estateComfort,
+    courseSpeedPct,
+    opSuccessBonusPct,
+    tornBonuses,
     powerBreakdown: {
       realmBase,
       cultivationBonus,
@@ -602,6 +755,7 @@ export function computeCultivationStats(stateInput: GameState): DerivedCultivati
       attributeBonusPct: attributeBonuses.powerBonusPct,
       classBonusPct: classEval.powerBonusPct,
       titleBonusPct: titleBonuses.powerBonusPct,
+      tornBonusPct: tornBonuses.powerBonusPct,
       discipleTributePower: pyramid.discipleTributePower,
       disciplePowerMultPct,
       totalPower: combatPower,
@@ -681,9 +835,26 @@ export function applyOfflineCatchup(
       }
     }
 
+    const energyGain = elapsedSec / stats.energyRegenSec;
+    const nerveGain = elapsedSec / stats.nerveRegenSec;
+    let nextActiveCourse = migrated.activeCourse;
+    let nextCompletedCourses = migrated.completedCourseIds;
+    if (nextActiveCourse && now >= nextActiveCourse.endsAt) {
+      const doneCourse = ACADEMY_COURSE_MAP[nextActiveCourse.courseId];
+      if (doneCourse && !nextCompletedCourses.includes(doneCourse.id)) {
+        nextCompletedCourses = [...nextCompletedCourses, doneCourse.id];
+        extraMsg += ` • Completed Course: ${doneCourse.name}`;
+      }
+      nextActiveCourse = null;
+    }
+
     const updated: GameState = {
       ...migrated,
       ...offlineExtra,
+      energy: Math.min(stats.maxEnergy, migrated.energy + energyGain),
+      nerve: Math.min(stats.maxNerve, migrated.nerve + nerveGain),
+      activeCourse: nextActiveCourse,
+      completedCourseIds: nextCompletedCourses,
       qi: migrated.qi + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
       totalQiEarned:
         migrated.totalQiEarned + gainedQi + (offlineExtra.lastExpeditionReport?.qiGained || 0),
@@ -978,20 +1149,34 @@ export function useGameState(userId: string | number) {
       state.unlockedBeastIds.length,
       state.unlockedTitleIds.length,
       state.disciples.length,
+      state.completedCourseIds.length,
+      state.unlockedHonorIds.length,
+      state.ownedEstateIds.length,
+      state.careerTrackId || '',
+      state.careerRankIndex,
+      state.meritPoints,
+      Object.values(state.stockHoldings || {}).reduce((s, n) => s + (Number(n) || 0), 0),
       channelSum
     ].join('|');
   }, [
+    state.careerRankIndex,
+    state.careerTrackId,
     state.classId,
+    state.completedCourseIds.length,
     state.completedExpeditions,
     state.disciples.length,
     state.generation,
     state.highestRealmIndex,
     state.level,
     state.meridianLevels,
+    state.meritPoints,
+    state.ownedEstateIds.length,
+    state.stockHoldings,
     state.totalPillsBrewed,
     state.totalTrialsWon,
     state.unlockedArtifactIds.length,
     state.unlockedBeastIds.length,
+    state.unlockedHonorIds.length,
     state.unlockedTitleIds.length
   ]);
 
@@ -1261,6 +1446,32 @@ export function useGameState(userId: string | number) {
           ].slice(0, 40);
         }
 
+        // Real-time Energy/Nerve regen + Academy Course auto-completion
+        const nextEnergy = Math.min(s.maxEnergy, (prev.energy || 0) + dt / s.energyRegenSec);
+        const nextNerve = Math.min(s.maxNerve, (prev.nerve || 0) + dt / s.nerveRegenSec);
+        let nextCourse = prev.activeCourse;
+        let nextCompletedCourses = prev.completedCourseIds;
+        if (nextCourse && Date.now() >= nextCourse.endsAt) {
+          const courseDef = ACADEMY_COURSE_MAP[nextCourse.courseId];
+          if (courseDef && !nextCompletedCourses.includes(courseDef.id)) {
+            nextCompletedCourses = [...nextCompletedCourses, courseDef.id];
+            tickTitleNotices.push(`[ACADEMY] Completed ${courseDef.name}! (${courseDef.summary})`);
+            nextChronicle = [
+              {
+                id: makeId('chr'),
+                year: Math.floor(prev.sectYear),
+                text: `[ACADEMY] Graduated ${courseDef.name}: ${courseDef.summary}.`,
+                tone: 'breakthrough' as const
+              },
+              ...nextChronicle
+            ].slice(0, 40);
+          }
+          nextCourse = null;
+        }
+
+        // Daily / Weekly key check
+        const dkNow = getUtcDateKey();
+        const wkNow = getUtcWeekKey();
         const nextDraft: GameState = {
           ...prev,
           qi: prev.qi + qiGain + extraExpQi,
@@ -1269,6 +1480,10 @@ export function useGameState(userId: string | number) {
           spiritHerbs: nextHerbs,
           refiningEssence: nextEssence,
           daoHeart: nextDaoHeart,
+          energy: nextEnergy,
+          nerve: nextNerve,
+          activeCourse: nextCourse,
+          completedCourseIds: nextCompletedCourses,
           activeExpedition: nextExpedition,
           completedExpeditions: nextCompletedExp,
           lastExpeditionReport: nextLastReport,
@@ -1276,6 +1491,14 @@ export function useGameState(userId: string | number) {
           level: lvRes.level,
           xp: lvRes.xp,
           unspentStatPoints: nextUnspent,
+          dailyKey: dkNow,
+          dailyCounters: prev.dailyKey === dkNow ? prev.dailyCounters : {},
+          dailyClaimedIds: prev.dailyKey === dkNow ? prev.dailyClaimedIds : [],
+          weeklyKey: wkNow,
+          weeklyCounters: prev.weeklyKey === wkNow ? prev.weeklyCounters : {},
+          weeklyClaimedIds: prev.weeklyKey === wkNow ? prev.weeklyClaimedIds : [],
+          loginStreak: advanceLoginStreak(prev.lastLoginDateKey, prev.loginStreak, dkNow),
+          lastLoginDateKey: dkNow,
           sectYear: prev.sectYear + ageGain,
           cultivators: finalCultivators,
           disciples: finalDisciples,
@@ -1293,6 +1516,17 @@ export function useGameState(userId: string | number) {
             ...prev.unlockedTitleIds,
             ...newlyUnlocked.map((t) => t.id)
           ];
+        }
+
+        const newHonors = checkNewHonors(nextDraft, s);
+        if (newHonors.length > 0) {
+          let meritGain = 0;
+          for (const h of newHonors) {
+            meritGain += h.meritReward;
+            tickTitleNotices.push(`[HONOR] ${h.name}! (+${h.meritReward} Merit)`);
+          }
+          nextDraft.unlockedHonorIds = [...prev.unlockedHonorIds, ...newHonors.map((h) => h.id)];
+          nextDraft.meritPoints = (prev.meritPoints || 0) + meritGain;
         }
         return nextDraft;
       });
@@ -1342,6 +1576,7 @@ export function useGameState(userId: string | number) {
       const lvRes = applyXpGain(prev.level, prev.xp, xpGain);
       return {
         ...prev,
+        ...bumpQuestCounters(prev, 'meditate', 1),
         qi: prev.qi + gain,
         totalQiEarned: prev.totalQiEarned + gain,
         level: lvRes.level,
@@ -2730,6 +2965,7 @@ export function useGameState(userId: string | number) {
         const lvRes = applyXpGain(prev.level, prev.xp, rewards.xp);
         const nextState: GameState = {
           ...prev,
+          ...bumpQuestCounters(prev, 'battle', won ? 1 : 0),
           qi: prev.qi + rewards.qi,
           totalQiEarned: prev.totalQiEarned + rewards.qi,
           spiritStones: prev.spiritStones + rewards.stones,
@@ -2767,6 +3003,488 @@ export function useGameState(userId: string | number) {
           ? `Arena Victory vs ${defenderName}! +${rewards.stones} Stones, +${rewards.xp} XP`
           : `Arena Spar vs ${defenderName}: +${rewards.stones} Stones, +${rewards.xp} XP`,
         won ? 'gold' : 'jade'
+      );
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const trainInGym = useCallback(
+    (attr: AttributeKey, gymId?: string) => {
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      const gym = GYM_HALL_MAP[gymId || curr.activeGymId] || GYM_HALL_MAP.bamboo_courtyard;
+      if (curr.totalGymEnergySpent < gym.unlockEnergy) {
+        pushToast(`Spend ${gym.unlockEnergy.toLocaleString()} total Gym Energy to unlock ${gym.name}.`, 'crimson');
+        return;
+      }
+      if (curr.energy < gym.energyCost) {
+        pushToast(`Need ${gym.energyCost} Energy (currently ${Math.floor(curr.energy)}).`, 'crimson');
+        return;
+      }
+      // Comfort multiplier gives Torn-style Happy/Estate scaling!
+      const comfortMult = 1 + Math.log10(Math.max(10, s.estateComfort)) * 0.42;
+      const gain = Number((0.18 * (gym.energyCost / 5) * gym.gainMult * comfortMult).toFixed(2));
+      const xpGain = Math.max(4, Math.round(gym.energyCost * 1.4 * s.xpGainMult));
+
+      setState((prev) => {
+        const lvRes = applyXpGain(prev.level, prev.xp, xpGain);
+        return {
+          ...prev,
+          ...bumpQuestCounters(prev, 'gym', 1),
+          energy: Math.max(0, prev.energy - gym.energyCost),
+          activeGymId: gym.id,
+          totalGymEnergySpent: prev.totalGymEnergySpent + gym.energyCost,
+          gymStats: {
+            ...prev.gymStats,
+            [attr]: Number(((prev.gymStats[attr] || 0) + gain).toFixed(2))
+          },
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3
+        };
+      });
+      pushToast(`Trained ${ATTRIBUTE_META[attr].short} +${gain.toFixed(2)} (${gym.name}, +${xpGain} XP)`, 'jade');
+    },
+    [pushToast]
+  );
+
+  const enrollCourse = useCallback(
+    (courseId: string) => {
+      const course = ACADEMY_COURSE_MAP[courseId];
+      if (!course) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      if (curr.activeCourse) {
+        pushToast('Already enrolled in an Academy Course!', 'gold');
+        return;
+      }
+      if (curr.completedCourseIds.includes(courseId)) return;
+      if (course.tier > 1 && !curr.completedCourseIds.includes(`course_${course.discipline}_${course.tier - 1}`)) {
+        pushToast(`Complete Tier ${course.tier - 1} in this discipline first.`, 'crimson');
+        return;
+      }
+      if (curr.spiritStones < course.costStones) {
+        pushToast(`Need ${course.costStones.toLocaleString()} Spirit Stones to enroll.`, 'crimson');
+        return;
+      }
+      const effSec = Math.max(30, Math.round(course.durationSec / (1 + s.courseSpeedPct / 100)));
+      const now = Date.now();
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - course.costStones,
+        activeCourse: {
+          courseId: course.id,
+          startedAt: now,
+          endsAt: now + effSec * 1000,
+          durationSec: effSec
+        },
+        chronicle: appendChronicle(prev, `[ACADEMY] Enrolled in ${course.name}.`, 'normal')
+      }));
+      pushToast(`Enrolled in ${course.name}!`, 'jade');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const joinOrPromoteCareer = useCallback(
+    (trackId: CareerTrackId) => {
+      const track = CAREER_TRACK_MAP[trackId];
+      if (!track) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      const effectiveAttrs: CharacterAttributes = {
+        str: (curr.attributes?.str || 5) + (curr.gymStats?.str || 0),
+        spi: (curr.attributes?.spi || 5) + (curr.gymStats?.spi || 0),
+        con: (curr.attributes?.con || 5) + (curr.gymStats?.con || 0),
+        agi: (curr.attributes?.agi || 5) + (curr.gymStats?.agi || 0),
+        wil: (curr.attributes?.wil || 5) + (curr.gymStats?.wil || 0)
+      };
+
+      if (curr.careerTrackId === trackId) {
+        const nextRankIdx = curr.careerRankIndex + 1;
+        const nextRank = track.ranks[nextRankIdx];
+        if (!nextRank) {
+          pushToast('Already at max rank in this career!', 'gold');
+          return;
+        }
+        if (curr.level < nextRank.reqLevel || effectiveAttrs[nextRank.reqAttrKey] < nextRank.reqAttrValue) {
+          pushToast(
+            `Requires Lv.${nextRank.reqLevel} & ${ATTRIBUTE_META[nextRank.reqAttrKey].short} ${nextRank.reqAttrValue}.`,
+            'crimson'
+          );
+          return;
+        }
+        setState((prev) => ({
+          ...prev,
+          careerRankIndex: nextRankIdx,
+          chronicle: appendChronicle(prev, `[CAREER] Promoted to ${nextRank.title} (${track.name})!`, 'sect')
+        }));
+        pushToast(`Promoted to ${nextRank.title}!`, 'gold');
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        careerTrackId: trackId,
+        careerRankIndex: 0,
+        lastSalaryClaimAt: prev.lastSalaryClaimAt || Date.now(),
+        chronicle: appendChronicle(prev, `[CAREER] Joined ${track.name} as ${track.ranks[0].title}.`, 'sect')
+      }));
+      void s;
+      pushToast(`Joined ${track.name} — ${track.ranks[0].title}!`, 'jade');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const claimJobSalary = useCallback(() => {
+    const curr = stateRef.current;
+    if (!curr.careerTrackId) return;
+    const track = CAREER_TRACK_MAP[curr.careerTrackId];
+    const rank = track?.ranks[Math.max(0, Math.min(4, curr.careerRankIndex || 0))];
+    if (!rank) return;
+    const now = Date.now();
+    const elapsedHours = Math.max(0, (now - (curr.lastSalaryClaimAt || now)) / 3600000);
+    if (elapsedHours < 1) {
+      const minsLeft = Math.ceil((1 - elapsedHours) * 60);
+      pushToast(`Next paycheck ready in ~${minsLeft}m (accrues every hour).`, 'gold');
+      return;
+    }
+    const dayMult = Math.min(7, elapsedHours / 24);
+    const stones = Math.max(5, Math.round(rank.salaryStones * dayMult));
+    const jp = Math.max(1, Math.round(rank.jobPointsPerDay * dayMult));
+    setState((prev) => ({
+      ...prev,
+      spiritStones: prev.spiritStones + stones,
+      jobPoints: prev.jobPoints + jp,
+      lastSalaryClaimAt: now
+    }));
+    pushToast(`Paycheck Claimed! +${stones.toLocaleString()} Stones, +${jp} JP`, 'gold');
+  }, [pushToast]);
+
+  const useJobSpecial = useCallback(
+    (specialId: string) => {
+      const sp = JOB_SPECIALS.find((j) => j.id === specialId);
+      if (!sp) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      if (curr.jobPoints < sp.jpCost) {
+        pushToast(`Need ${sp.jpCost} Job Points.`, 'crimson');
+        return;
+      }
+      setState((prev) => {
+        const next: GameState = { ...prev, jobPoints: prev.jobPoints - sp.jpCost };
+        if (sp.id === 'jp_energy_tonic') next.energy = Math.min(s.maxEnergy, prev.energy + 35);
+        if (sp.id === 'jp_nerve_vial') next.nerve = Math.min(s.maxNerve, prev.nerve + 15);
+        if (sp.id === 'jp_focus_incense') next.daoHeart = Math.min(100, prev.daoHeart + 20);
+        if (sp.id === 'jp_course_skip' && prev.activeCourse) {
+          next.activeCourse = { ...prev.activeCourse, endsAt: prev.activeCourse.endsAt - 7200000 };
+        }
+        if (sp.id === 'jp_herb_crate') next.spiritHerbs = prev.spiritHerbs + 6;
+        if (sp.id === 'jp_essence_cache') next.refiningEssence = prev.refiningEssence + 4;
+        return next;
+      });
+      pushToast(`Used ${sp.name}: ${sp.shortEffect}!`, 'jade');
+    },
+    [pushToast]
+  );
+
+  const runShadowOp = useCallback(
+    (opId: string) => {
+      const op = SHADOW_OP_MAP[opId];
+      if (!op) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      if (curr.nerve < op.nerveCost) {
+        pushToast(`Need ${op.nerveCost} Nerve (currently ${Math.floor(curr.nerve)}).`, 'crimson');
+        return;
+      }
+      const chance = evaluateShadowOpChance(op, curr.contractSkill, s.opSuccessBonusPct);
+      const ok = Math.random() * 100 < chance;
+      const stoneGain = ok
+        ? op.stoneRange[0] + Math.floor(Math.random() * (op.stoneRange[1] - op.stoneRange[0] + 1))
+        : 0;
+      const gotHerb = ok && Math.random() * 100 < op.herbChancePct ? 1 + (op.nerveCost >= 10 ? 1 : 0) : 0;
+      const gotEssence = ok && Math.random() * 100 < op.essenceChancePct ? 1 : 0;
+      const skillGain = Number((ok ? 0.8 + op.nerveCost * 0.08 : 0.25).toFixed(2));
+      const xpGain = Math.round((ok ? op.xpReward : 4) * s.xpGainMult);
+
+      setState((prev) => {
+        const lvRes = applyXpGain(prev.level, prev.xp, xpGain);
+        return {
+          ...prev,
+          ...bumpQuestCounters(prev, 'shadow_op', 1),
+          nerve: Math.max(0, prev.nerve - op.nerveCost),
+          spiritStones: prev.spiritStones + stoneGain,
+          spiritHerbs: prev.spiritHerbs + gotHerb,
+          refiningEssence: prev.refiningEssence + gotEssence,
+          karma: Math.max(-100, Math.min(100, prev.karma + (ok ? op.karmaDelta : 0))),
+          contractSkill: Math.min(100, Number((prev.contractSkill + skillGain).toFixed(2))),
+          totalOpsCompleted: prev.totalOpsCompleted + 1,
+          totalOpsSucceeded: prev.totalOpsSucceeded + (ok ? 1 : 0),
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3
+        };
+      });
+
+      if (ok) {
+        pushToast(
+          `${op.name} Success! +${stoneGain} Stn${gotHerb ? `, +${gotHerb} Herb` : ''}${gotEssence ? `, +${gotEssence} Ess` : ''} (+${skillGain} Skill)`,
+          'gold'
+        );
+      } else {
+        pushToast(`${op.name} botched — slipped away (+${skillGain} Skill).`, 'crimson');
+      }
+    },
+    [pushToast]
+  );
+
+  const buyOrEquipEstate = useCallback(
+    (estateId: string) => {
+      const est = ESTATE_MAP[estateId];
+      if (!est) return;
+      const curr = stateRef.current;
+      if (curr.ownedEstateIds.includes(estateId)) {
+        if (curr.activeEstateId === estateId) return;
+        setState((prev) => ({ ...prev, activeEstateId: estateId }));
+        pushToast(`Moved into ${est.name}!`, 'jade');
+        return;
+      }
+      if (curr.spiritStones < est.costStones) {
+        pushToast(`Need ${est.costStones.toLocaleString()} Spirit Stones.`, 'crimson');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - est.costStones,
+        ownedEstateIds: [...prev.ownedEstateIds, estateId],
+        activeEstateId: estateId,
+        chronicle: appendChronicle(prev, `[ESTATE] Purchased ${est.name} (Comfort ${est.comfort})!`, 'sect')
+      }));
+      pushToast(`Purchased & moved into ${est.name}!`, 'gold');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const buyEstateUpgrade = useCallback(
+    (upgradeId: string) => {
+      const upg = ESTATE_UPGRADE_MAP[upgradeId];
+      if (!upg) return;
+      const curr = stateRef.current;
+      if (curr.estateUpgrades.includes(upgradeId)) return;
+      if (curr.spiritStones < upg.costStones) {
+        pushToast(`Need ${upg.costStones.toLocaleString()} Spirit Stones.`, 'crimson');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones - upg.costStones,
+        estateUpgrades: [...prev.estateUpgrades, upgradeId],
+        chronicle: appendChronicle(prev, `[ESTATE] Installed ${upg.name}!`, 'normal')
+      }));
+      pushToast(`Installed ${upg.name}!`, 'gold');
+    },
+    [appendChronicle, pushToast]
+  );
+
+  const tradeStock = useCallback(
+    (stockId: string, action: 'buy' | 'sell', shares = 1) => {
+      const stock = MARKET_STOCK_MAP[stockId];
+      if (!stock) return;
+      const qty = Math.max(1, Math.floor(shares));
+      const price = getStockPrice(stock);
+      const curr = stateRef.current;
+      const held = Number(curr.stockHoldings?.[stockId]) || 0;
+
+      if (action === 'buy') {
+        const total = price * qty;
+        if (curr.spiritStones < total) {
+          pushToast(`Need ${total.toLocaleString()} Stones for ${qty} ${stock.ticker}.`, 'crimson');
+          return;
+        }
+        const prevAvg = Number(curr.stockAvgCost?.[stockId]) || price;
+        const nextAvg = Math.round((prevAvg * held + total) / (held + qty));
+        setState((prev) => ({
+          ...prev,
+          spiritStones: prev.spiritStones - total,
+          stockHoldings: { ...prev.stockHoldings, [stockId]: held + qty },
+          stockAvgCost: { ...prev.stockAvgCost, [stockId]: nextAvg }
+        }));
+        pushToast(`Bought ${qty} ${stock.ticker} @ ${price} Stones.`, 'jade');
+      } else {
+        if (held < qty) {
+          pushToast(`You only hold ${held} ${stock.ticker}.`, 'crimson');
+          return;
+        }
+        const total = price * qty;
+        setState((prev) => ({
+          ...prev,
+          spiritStones: prev.spiritStones + total,
+          stockHoldings: { ...prev.stockHoldings, [stockId]: held - qty }
+        }));
+        pushToast(`Sold ${qty} ${stock.ticker} for +${total.toLocaleString()} Stones!`, 'gold');
+      }
+    },
+    [pushToast]
+  );
+
+  const claimStockDividend = useCallback(
+    (stockId: string) => {
+      const stock = MARKET_STOCK_MAP[stockId];
+      if (!stock) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      const held = Number(curr.stockHoldings?.[stockId]) || 0;
+      if (held < stock.dividendShares) {
+        pushToast(`Hold ${stock.dividendShares} shares of ${stock.ticker} for dividends.`, 'crimson');
+        return;
+      }
+      const now = Date.now();
+      const last = Number(curr.stockLastDividendAt?.[stockId]) || 0;
+      const cdMs = stock.dividendCooldownHours * 3600000;
+      if (now - last < cdMs) {
+        const hrs = Math.ceil((cdMs - (now - last)) / 3600000);
+        pushToast(`Next ${stock.ticker} dividend ready in ~${hrs}h.`, 'gold');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        spiritStones: prev.spiritStones + stock.dividendStones,
+        spiritHerbs: prev.spiritHerbs + stock.dividendHerbs,
+        refiningEssence: prev.refiningEssence + stock.dividendEssence,
+        energy: Math.min(s.maxEnergy, prev.energy + stock.dividendEnergy),
+        stockLastDividendAt: { ...prev.stockLastDividendAt, [stockId]: now }
+      }));
+      pushToast(
+        `${stock.ticker} Dividend: +${stock.dividendStones} Stn${stock.dividendHerbs ? `, +${stock.dividendHerbs} Herbs` : ''}${stock.dividendEssence ? `, +${stock.dividendEssence} Ess` : ''}${stock.dividendEnergy ? `, +${stock.dividendEnergy} E` : ''}`,
+        'gold'
+      );
+    },
+    [pushToast]
+  );
+
+  const upgradeMerit = useCallback(
+    (meritId: MeritId) => {
+      const def = MERIT_MAP[meritId];
+      if (!def) return;
+      const curr = stateRef.current;
+      const curLv = Number(curr.meritLevels?.[meritId]) || 0;
+      if (curLv >= def.maxLevel) return;
+      const cost = getMeritCost(curLv);
+      if (curr.meritPoints < cost) {
+        pushToast(`Need ${cost} Merit Points.`, 'crimson');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        meritPoints: prev.meritPoints - cost,
+        meritLevels: { ...prev.meritLevels, [meritId]: curLv + 1 }
+      }));
+      pushToast(`${def.name} Lv.${curLv + 1}!`, 'gold');
+    },
+    [pushToast]
+  );
+
+  const respecMerits = useCallback(() => {
+    const cost = 500;
+    const curr = stateRef.current;
+    let refund = 0;
+    for (const lv of Object.values(curr.meritLevels || {})) {
+      const n = Math.max(0, Math.floor(Number(lv) || 0));
+      refund += (n * (n + 1)) / 2;
+    }
+    if (refund <= 0) {
+      pushToast('No spent Merit Points to refund.', 'gold');
+      return;
+    }
+    if (curr.spiritStones < cost) {
+      pushToast(`Need ${cost} Stones to respec Merits.`, 'crimson');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      spiritStones: prev.spiritStones - cost,
+      meritLevels: {},
+      meritPoints: prev.meritPoints + refund
+    }));
+    pushToast(`Merits reset! +${refund} Merit Points refunded.`, 'gold');
+  }, [pushToast]);
+
+  const claimQuest = useCallback(
+    (scope: 'daily' | 'weekly', questId: string) => {
+      const pool = scope === 'daily' ? DAILY_QUESTS : WEEKLY_QUESTS;
+      const q = pool.find((item) => item.id === questId);
+      if (!q) return;
+      const curr = stateRef.current;
+      const s = computeCultivationStats(curr);
+      const counters = scope === 'daily' ? curr.dailyCounters : curr.weeklyCounters;
+      const claimed = scope === 'daily' ? curr.dailyClaimedIds : curr.weeklyClaimedIds;
+      if (claimed.includes(q.id)) return;
+      if ((counters[q.counterKey] || 0) < q.target) {
+        pushToast('Quest objective not completed yet.', 'crimson');
+        return;
+      }
+      setState((prev) => {
+        const lvRes = applyXpGain(prev.level, prev.xp, q.xpReward);
+        return {
+          ...prev,
+          spiritStones: prev.spiritStones + q.stonesReward,
+          spiritHerbs: prev.spiritHerbs + q.herbsReward,
+          refiningEssence: prev.refiningEssence + q.essenceReward,
+          energy: Math.min(s.maxEnergy, prev.energy + q.energyReward),
+          meritPoints: prev.meritPoints + q.meritReward,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          dailyClaimedIds: scope === 'daily' ? [...prev.dailyClaimedIds, q.id] : prev.dailyClaimedIds,
+          weeklyClaimedIds: scope === 'weekly' ? [...prev.weeklyClaimedIds, q.id] : prev.weeklyClaimedIds
+        };
+      });
+      pushToast(`Claimed ${q.title}! +${q.stonesReward} Stn, +${q.xpReward} XP${q.meritReward ? `, +${q.meritReward} Merit` : ''}`, 'gold');
+    },
+    [pushToast]
+  );
+
+  const applyWorldBossHit = useCallback(
+    (params: {
+      energySpent: number;
+      damage: number;
+      rewards: ArenaRewards;
+      bossName: string;
+      killedBoss: boolean;
+    }) => {
+      const { energySpent, damage, rewards, bossName, killedBoss } = params;
+      setState((prev) => {
+        const lvRes = applyXpGain(prev.level, prev.xp, rewards.xp);
+        return {
+          ...prev,
+          ...bumpQuestCounters(prev, 'battle', 1),
+          energy: Math.max(0, prev.energy - energySpent),
+          qi: prev.qi + rewards.qi,
+          totalQiEarned: prev.totalQiEarned + rewards.qi,
+          spiritStones: prev.spiritStones + rewards.stones,
+          spiritHerbs: prev.spiritHerbs + rewards.herbs,
+          refiningEssence: prev.refiningEssence + rewards.essence,
+          totalWorldBossDamage: (prev.totalWorldBossDamage || 0) + damage,
+          level: lvRes.level,
+          xp: lvRes.xp,
+          unspentStatPoints: prev.unspentStatPoints + lvRes.levelsGained * 3,
+          cultivators: prev.cultivators.map((c) =>
+            c.isSelf
+              ? { ...c, cultivationPower: c.cultivationPower + Math.max(0, rewards.power) + lvRes.levelsGained * 5 }
+              : c
+          ),
+          chronicle: appendChronicle(
+            prev,
+            `[WORLD BOSS] Dealt ${damage.toLocaleString()} dmg to ${bossName}${killedBoss ? ' (FINISHING BLOW!)' : ''}.`,
+            'sect'
+          )
+        };
+      });
+      pushToast(
+        killedBoss
+          ? `BOSS SLAIN: ${bossName}! +${rewards.stones} Stn, +${rewards.herbs} Herbs, +${rewards.essence} Ess`
+          : `Dealt ${damage.toLocaleString()} dmg to ${bossName}! (+${rewards.stones} Stn)`,
+        killedBoss ? 'mythic' : 'gold'
       );
     },
     [appendChronicle, pushToast]
@@ -2846,6 +3564,20 @@ export function useGameState(userId: string | number) {
     startExpedition,
     challengeSectTrial,
     applyArenaRewards,
+    trainInGym,
+    enrollCourse,
+    joinOrPromoteCareer,
+    claimJobSalary,
+    useJobSpecial,
+    runShadowOp,
+    buyOrEquipEstate,
+    buyEstateUpgrade,
+    tradeStock,
+    claimStockDividend,
+    upgradeMerit,
+    respecMerits,
+    claimQuest,
+    applyWorldBossHit,
     resolveEvent,
     dismissEvent: () => setActiveEvent(null),
     triggerManualEncounter,

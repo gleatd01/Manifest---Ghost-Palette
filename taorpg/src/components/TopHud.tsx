@@ -197,6 +197,12 @@ export function TopHud({
         <span className={`${stats.daoHeartState.colorClass} truncate`}>
           {stats.daoHeartState.label} ({stats.daoHeartState.value})
         </span>
+        <span
+          className="shrink-0 rounded-full border border-amber-500/40 bg-amber-100/80 px-1.5 py-px text-amber-900"
+          title={`Energy ${Math.floor(state.energy)}/${stats.maxEnergy} • Nerve ${Math.floor(state.nerve)}/${stats.maxNerve}`}
+        >
+          ⚡{Math.floor(state.energy)} • ✦{Math.floor(state.nerve)}
+        </span>
         {state.level >= 2 && !state.classId ? (
           <button
             type="button"

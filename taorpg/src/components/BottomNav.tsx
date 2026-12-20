@@ -1,4 +1,4 @@
-import { BookOpen, Flame, GitBranch, Shield, Users } from 'lucide-react';
+import { BookOpen, Building2, Flame, GitBranch, Shield, Users } from 'lucide-react';
 import { NavTab } from '../types/game';
 
 interface BottomNavProps {
@@ -8,6 +8,7 @@ interface BottomNavProps {
   canFoundGeneration: boolean;
   hasAvailableTrial: boolean;
   hasDiscipleAction: boolean;
+  hasCityAction?: boolean;
 }
 
 export function BottomNav({
@@ -16,7 +17,8 @@ export function BottomNav({
   canBreakthrough,
   canFoundGeneration,
   hasAvailableTrial,
-  hasDiscipleAction
+  hasDiscipleAction,
+  hasCityAction
 }: BottomNavProps) {
   const items: { id: NavTab; label: string; icon: typeof GitBranch; dotColor?: string }[] = [
     {
@@ -30,6 +32,12 @@ export function BottomNav({
       label: 'Cultivate',
       icon: Flame,
       dotColor: canBreakthrough ? 'bg-jade-500' : undefined
+    },
+    {
+      id: 'city',
+      label: 'City',
+      icon: Building2,
+      dotColor: hasCityAction ? 'bg-amber-500' : undefined
     },
     {
       id: 'disciples',
@@ -51,7 +59,7 @@ export function BottomNav({
   ];
 
   return (
-    <nav className="sticky bottom-0 z-20 shrink-0 grid grid-cols-5 border-t border-ink-700/20 bg-parchment-50/95 backdrop-blur-md px-1.5 py-1.5 shadow-[0_-4px_16px_rgba(31,36,33,0.06)]">
+    <nav className="sticky bottom-0 z-20 shrink-0 grid grid-cols-6 border-t border-ink-700/20 bg-parchment-50/95 backdrop-blur-md px-1 py-1.5 shadow-[0_-4px_16px_rgba(31,36,33,0.06)]">
       {items.map((item) => {
         const Icon = item.icon;
         const active = activeTab === item.id;

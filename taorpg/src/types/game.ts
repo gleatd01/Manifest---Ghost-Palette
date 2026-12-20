@@ -94,7 +94,7 @@ export type MeridianId =
 
 export type PhysiqueRarity = 'common' | 'rare' | 'epic' | 'immortal';
 
-export type NavTab = 'lineage' | 'cultivate' | 'disciples' | 'sect' | 'codex';
+export type NavTab = 'lineage' | 'cultivate' | 'city' | 'disciples' | 'sect' | 'codex';
 
 export type MethodRarity = 'mortal' | 'spirit' | 'earth' | 'heaven' | 'immortal';
 
@@ -387,6 +387,258 @@ export interface ArenaOverviewData {
   recentBattles: ArenaBattleHistoryEntry[];
 }
 
+export type CourseDiscipline =
+  | 'combat'
+  | 'arcane'
+  | 'alchemy'
+  | 'commerce'
+  | 'shadow'
+  | 'leadership';
+
+export type CareerTrackId =
+  | 'alchemist_guild'
+  | 'azure_guard'
+  | 'merchant_syndicate'
+  | 'archive_scribe'
+  | 'shadow_broker';
+
+export type MeritId =
+  | 'merit_might'
+  | 'merit_essence'
+  | 'merit_max_energy'
+  | 'merit_max_nerve'
+  | 'merit_education'
+  | 'merit_commerce'
+  | 'merit_crime'
+  | 'merit_crit'
+  | 'merit_breakthrough'
+  | 'merit_tribute'
+  | 'merit_alchemy'
+  | 'merit_longevity';
+
+export interface GymHallDef {
+  id: string;
+  name: string;
+  tierLabel: string;
+  unlockEnergy: number;
+  unlockCostStones: number;
+  energyCost: number;
+  gainMult: number;
+  description: string;
+}
+
+export interface AcademyCourseDef {
+  id: string;
+  discipline: CourseDiscipline;
+  tier: number;
+  name: string;
+  durationSec: number;
+  costStones: number;
+  summary: string;
+  powerPct?: number;
+  qiPct?: number;
+  critPct?: number;
+  stonePct?: number;
+  alchemyPct?: number;
+  opSuccessPct?: number;
+  discipleTributePct?: number;
+  courseSpeedPct?: number;
+  btBonus?: number;
+  tribResist?: number;
+  maxEnergy?: number;
+  maxNerve?: number;
+  lifespan?: number;
+  riftLootPct?: number;
+}
+
+export interface ActiveCourse {
+  courseId: string;
+  startedAt: number;
+  endsAt: number;
+  durationSec: number;
+}
+
+export interface CareerRankDef {
+  rank: number;
+  title: string;
+  salaryStones: number;
+  jobPointsPerDay: number;
+  reqLevel: number;
+  reqAttrKey: AttributeKey;
+  reqAttrValue: number;
+  powerPct: number;
+  qiPct: number;
+  stonePct: number;
+  alchemyPct: number;
+  opSuccessPct: number;
+  discipleTributePct: number;
+}
+
+export interface CareerTrackDef {
+  id: CareerTrackId;
+  name: string;
+  description: string;
+  ranks: CareerRankDef[];
+}
+
+export interface JobSpecialDef {
+  id: string;
+  name: string;
+  jpCost: number;
+  shortEffect: string;
+  description: string;
+}
+
+export interface ShadowOpDef {
+  id: string;
+  name: string;
+  tier: 'Street' | 'Syndicate' | 'High-Risk' | 'Apex';
+  nerveCost: number;
+  baseSuccessPct: number;
+  minSkill: number;
+  stoneRange: [number, number];
+  xpReward: number;
+  herbChancePct: number;
+  essenceChancePct: number;
+  karmaDelta: number;
+  description: string;
+}
+
+export interface EstateDef {
+  id: string;
+  name: string;
+  costStones: number;
+  comfort: number;
+  maxEnergyBonus: number;
+  maxNerveBonus: number;
+  qiPct: number;
+  stonePct: number;
+  description: string;
+}
+
+export interface EstateUpgradeDef {
+  id: string;
+  name: string;
+  costStones: number;
+  comfortBonus: number;
+  qiPct: number;
+  powerPct: number;
+  alchemyPct: number;
+  courseSpeedPct: number;
+  discipleCapBonus: number;
+  description: string;
+}
+
+export interface MarketStockDef {
+  id: string;
+  ticker: string;
+  name: string;
+  basePrice: number;
+  amplitudePct: number;
+  periodHours: number;
+  phase: number;
+  dividendShares: number;
+  dividendCooldownHours: number;
+  dividendStones: number;
+  dividendHerbs: number;
+  dividendEssence: number;
+  dividendEnergy: number;
+  passiveBonusText: string;
+  passivePowerPct?: number;
+  passiveQiPct?: number;
+  passiveStonePct?: number;
+  passiveCritPct?: number;
+  passiveAlchemyPct?: number;
+  passiveOpPct?: number;
+  passiveBtBonus?: number;
+}
+
+export interface MeritDef {
+  id: MeritId;
+  name: string;
+  maxLevel: number;
+  perLevelText: string;
+  description: string;
+}
+
+export interface HonorDef {
+  id: string;
+  category: string;
+  name: string;
+  conditionText: string;
+  meritReward: number;
+}
+
+export interface QuestDef {
+  id: string;
+  scope: 'daily' | 'weekly';
+  counterKey: string;
+  title: string;
+  target: number;
+  stonesReward: number;
+  xpReward: number;
+  herbsReward: number;
+  essenceReward: number;
+  energyReward: number;
+  meritReward: number;
+}
+
+export interface TornBonuses {
+  powerBonusPct: number;
+  qiBonusPct: number;
+  critChancePct: number;
+  stoneBonusPct: number;
+  alchemyBonusPct: number;
+  opSuccessBonusPct: number;
+  discipleTributePct: number;
+  discipleCapBonus: number;
+  courseSpeedPct: number;
+  breakthroughBonus: number;
+  tribulationResist: number;
+  maxEnergyBonus: number;
+  maxNerveBonus: number;
+  estateComfort: number;
+  lifespanBonus: number;
+  riftLootBonusPct: number;
+  energyRegenBonusPct: number;
+  nerveRegenBonusPct: number;
+}
+
+export interface WorldBossInfo {
+  id: number;
+  tier: number;
+  name: string;
+  element: ElementType;
+  maxHp: number;
+  currentHp: number;
+  defeated: boolean;
+  spawnedAt: string;
+}
+
+export interface WorldBossContributor {
+  userId: number | string;
+  username: string;
+  totalDamage: number;
+  hits: number;
+  isMe?: boolean;
+}
+
+export interface WorldBossOverview {
+  boss: WorldBossInfo;
+  topContributors: WorldBossContributor[];
+  myContribution: { totalDamage: number; hits: number };
+  totalDefeated: number;
+}
+
+export interface WorldBossHitResult {
+  damage: number;
+  isCrit: boolean;
+  hadElementAdv: boolean;
+  killedBoss: boolean;
+  boss: WorldBossInfo;
+  rewards: ArenaRewards;
+}
+
 export interface ChronicleEntry {
   id: string;
   year: number;
@@ -486,6 +738,7 @@ export interface PowerBreakdown {
   attributeBonusPct: number;
   classBonusPct: number;
   titleBonusPct: number;
+  tornBonusPct: number;
   discipleTributePower: number;
   disciplePowerMultPct: number;
   totalPower: number;
@@ -712,6 +965,38 @@ export interface GameState {
   totalTrialsWon: number;
   totalPillsBrewed: number;
   totalBreakthroughs: number;
+  energy: number;
+  nerve: number;
+  gymStats: CharacterAttributes;
+  totalGymEnergySpent: number;
+  activeGymId: string;
+  completedCourseIds: string[];
+  activeCourse: ActiveCourse | null;
+  careerTrackId: CareerTrackId | null;
+  careerRankIndex: number;
+  jobPoints: number;
+  lastSalaryClaimAt: number;
+  contractSkill: number;
+  totalOpsCompleted: number;
+  totalOpsSucceeded: number;
+  ownedEstateIds: string[];
+  activeEstateId: string;
+  estateUpgrades: string[];
+  stockHoldings: Record<string, number>;
+  stockAvgCost: Record<string, number>;
+  stockLastDividendAt: Record<string, number>;
+  unlockedHonorIds: string[];
+  meritPoints: number;
+  meritLevels: Record<string, number>;
+  dailyKey: string;
+  dailyCounters: Record<string, number>;
+  dailyClaimedIds: string[];
+  weeklyKey: string;
+  weeklyCounters: Record<string, number>;
+  weeklyClaimedIds: string[];
+  loginStreak: number;
+  lastLoginDateKey: string;
+  totalWorldBossDamage: number;
   lastSavedAt: number;
   lastEventAt: number;
   eventCount: number;
@@ -782,5 +1067,13 @@ export interface DerivedCultivationStats {
   activeClass: LitRpgClassDef | null;
   classEval: ClassEvalStats;
   titleBonuses: TitleBonuses;
+  maxEnergy: number;
+  maxNerve: number;
+  energyRegenSec: number;
+  nerveRegenSec: number;
+  estateComfort: number;
+  courseSpeedPct: number;
+  opSuccessBonusPct: number;
+  tornBonuses: TornBonuses;
   powerBreakdown: PowerBreakdown;
 }

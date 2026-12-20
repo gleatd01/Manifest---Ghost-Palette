@@ -3,6 +3,7 @@ import { ArrowUpRight, ScrollText, Sparkles, Swords } from 'lucide-react';
 import { Cultivator, ManifestUser, NavTab } from './types/game';
 import { ELEMENTS } from './data/realms';
 import { getDiscipleQiRequired, getDiscipleRecruitCost } from './data/disciples';
+import { ESTATE_MAP } from './data/tornWorld';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import { useGameState } from './hooks/useGameState';
 import { TopHud } from './components/TopHud';
@@ -10,6 +11,7 @@ import { BottomNav } from './components/BottomNav';
 import { LineageTree } from './components/LineageTree';
 import { AncestorDrawer } from './components/AncestorDrawer';
 import { CultivatePanel, CultivateSubTab } from './components/CultivatePanel';
+import { CityHubPanel } from './components/CityHubPanel';
 import { DisciplesPanel } from './components/DisciplesPanel';
 import { SectPanel } from './components/SectPanel';
 import { CodexPanel } from './components/CodexPanel';
@@ -138,6 +140,12 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
     (d) =>
       d.qi >= getDiscipleQiRequired(d.realmIndex) && d.realmIndex < game.stats.self.realmIndex
   );
+  const nowMs = Date.now();
+  const hasCityAction =
+    game.state.energy >= game.stats.maxEnergy * 0.9 ||
+    Boolean(game.state.activeCourse && nowMs >= game.state.activeCourse.endsAt) ||
+    Boolean(game.state.careerTrackId && nowMs - game.state.lastSalaryClaimAt >= 3600_000);
+  const activeEstateName = ESTATE_MAP[game.state.activeEstateId]?.name || 'Bamboo Shack';
 
   return (
     <div className="min-h-screen w-full flex items-stretch justify-center lg:gap-5 lg:py-4 lg:px-6">
@@ -205,6 +213,24 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
             />
           )}
 
+          {activeTab === 'city' && (
+            <CityHubPanel
+              state={game.state}
+              stats={game.stats}
+              onTrainInGym={game.trainInGym}
+              onEnrollCourse={game.enrollCourse}
+              onJoinOrPromoteCareer={game.joinOrPromoteCareer}
+              onClaimJobSalary={game.claimJobSalary}
+              onUseJobSpecial={game.useJobSpecial}
+              onRunShadowOp={game.runShadowOp}
+              onBuyOrEquipEstate={game.buyOrEquipEstate}
+              onBuyEstateUpgrade={game.buyEstateUpgrade}
+              onTradeStock={game.tradeStock}
+              onClaimStockDividend={game.claimStockDividend}
+              onOpenHelp={() => setHelpTopic('city')}
+            />
+          )}
+
           {activeTab === 'disciples' && (
             <DisciplesPanel
               state={game.state}
@@ -229,6 +255,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
               onSeekEncounter={game.triggerManualEncounter}
               onStartExpedition={game.startExpedition}
               onApplyArenaRewards={game.applyArenaRewards}
+              onApplyWorldBossHit={game.applyWorldBossHit}
               onToast={game.pushToast}
               onOpenHelp={() => setHelpTopic('sect')}
             />
@@ -237,6 +264,9 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           {activeTab === 'codex' && (
             <CodexPanel
               state={game.state}
+              onClaimQuest={game.claimQuest}
+              onUpgradeMerit={game.upgradeMerit}
+              onRespecMerits={game.respecMerits}
               onExportSave={game.exportSave}
               onImportSave={game.importSave}
               onResetSave={game.resetSave}
@@ -253,6 +283,7 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           canFoundGeneration={game.stats.canFoundNextGeneration}
           hasAvailableTrial={hasAvailableTrial}
           hasDiscipleAction={canRecruitDirect || hasDiscipleReady}
+          hasCityAction={hasCityAction}
         />
 
         <AncestorDrawer
@@ -370,6 +401,15 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
             </div>
             <div>
               Familiar: <strong className="text-jade-700">{game.stats.activeBeast ? `${game.stats.activeBeast.name} (S${game.stats.activeBeastEval.stage})` : 'None'}</strong>
+            </div>
+            <div>
+              Energy/Nerve: <strong className="text-amber-800">{Math.floor(game.state.energy)}/{game.stats.maxEnergy} • {Math.floor(game.state.nerve)}/{game.stats.maxNerve}</strong>
+            </div>
+            <div>
+              Estate: <strong className="text-ink-900">{activeEstateName}</strong> • Streak <strong>{game.state.loginStreak}d</strong>
+            </div>
+            <div>
+              Honors: <strong className="text-imperial-700">{game.state.unlockedHonorIds.length}/40</strong> • Merits <strong>{game.state.meritPoints}</strong>
             </div>
             {game.state.activeExpedition && (
               <div className="font-bold text-cinnabar-600">

@@ -1,6 +1,6 @@
 import { useState, ChangeEvent, useRef } from 'react';
 import { Download, HelpCircle, Lock, RotateCcw, Upload } from 'lucide-react';
-import { GameState } from '../types/game';
+import { GameState, MeritId } from '../types/game';
 import { ELEMENTS, REALMS } from '../data/realms';
 import { PHYSIQUES, RARITY_STYLES } from '../data/physiques';
 import {
@@ -11,9 +11,13 @@ import {
   getDaoAlignment,
   getDaoHeartState
 } from '../data/xianxia';
+import { MeritsAndHonorsView, QuestsView } from './MeritsQuestsPanel';
 
 interface CodexPanelProps {
   state: GameState;
+  onClaimQuest: (scope: 'daily' | 'weekly', questId: string) => void;
+  onUpgradeMerit: (meritId: MeritId) => void;
+  onRespecMerits: () => void;
   onExportSave: () => string;
   onImportSave: (json: string) => boolean;
   onResetSave: () => void;
@@ -21,10 +25,13 @@ interface CodexPanelProps {
   onOpenHelp: () => void;
 }
 
-type CodexSubTab = 'physiques' | 'realms' | 'legacy' | 'save';
+type CodexSubTab = 'quests' | 'merits' | 'physiques' | 'realms' | 'legacy' | 'save';
 
 export function CodexPanel({
   state,
+  onClaimQuest,
+  onUpgradeMerit,
+  onRespecMerits,
   onExportSave,
   onImportSave,
   onResetSave,
@@ -82,11 +89,16 @@ export function CodexPanel({
   return (
     <div className="scroll-paper flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
       {/* Sub-tabs + Help button */}
-      <div className="flex items-center gap-1.5">
-        <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
+      <div className="flex items-start gap-1.5">
+        <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl border border-ink-700/15 bg-parchment-200/85 p-1">
           {(
             [
-              { id: 'physiques', label: `Physiques` },
+              { id: 'quests', label: 'Quests' },
+              {
+                id: 'merits',
+                label: state.meritPoints > 0 ? `Merits (${state.meritPoints})` : 'Merits'
+              },
+              { id: 'physiques', label: 'Physiques' },
               { id: 'realms', label: 'Realms' },
               { id: 'legacy', label: 'Legacy' },
               { id: 'save', label: 'Save' }
@@ -110,12 +122,22 @@ export function CodexPanel({
           type="button"
           onClick={onOpenHelp}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-jade-500/35 bg-jade-100/80 text-jade-700 hover:bg-jade-100 transition-colors"
-          title="Codex & Save Scroll Help"
+          title="Codex, Quests, Merits & Save Scroll Help"
           aria-label="Codex Help"
         >
           <HelpCircle className="h-4 w-4" />
         </button>
       </div>
+
+      {subTab === 'quests' && <QuestsView state={state} onClaimQuest={onClaimQuest} />}
+
+      {subTab === 'merits' && (
+        <MeritsAndHonorsView
+          state={state}
+          onUpgradeMerit={onUpgradeMerit}
+          onRespecMerits={onRespecMerits}
+        />
+      )}
 
       {subTab === 'physiques' && (
         <div className="flex flex-col gap-2">
