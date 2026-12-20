@@ -76,19 +76,19 @@ export function JrpgBattleModal({
           id: 'elem_slash',
           label: `${ELEMENTS[state.playerElement].label} Slash`,
           cost: TECH_MP_COSTS.elem_slash,
-          desc: '1.45× elem hit'
+          desc: '1.55× elem hit'
         },
         {
           id: 'armor_shatter',
           label: 'Armor Shatter',
           cost: TECH_MP_COSTS.armor_shatter,
-          desc: '1.2× & -25% foe ATK'
+          desc: '1.25×, -30% ATK & +20% Dmg 3T'
         },
         {
           id: 'dual_tech',
           label: dualName,
           cost: TECH_MP_COSTS.dual_tech,
-          desc: '2.3× dual-elem'
+          desc: '2.65× dual-elem'
         },
         {
           id: 'lotus_mend',
@@ -210,7 +210,7 @@ export function JrpgBattleModal({
           className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-amber-500 to-amber-600 px-3 py-3 text-xs font-extrabold text-parchment-50 shadow active:scale-95"
         >
           <Swords className="h-4 w-4" />
-          <span>Strike (+22 MP)</span>
+          <span>Strike (+24 MP)</span>
         </button>
         <button
           type="button"
@@ -234,7 +234,7 @@ export function JrpgBattleModal({
           className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-slate-600 to-slate-700 px-3 py-3 text-xs font-extrabold text-parchment-50 shadow active:scale-95"
         >
           <Shield className="h-4 w-4" />
-          <span>{battle.enemyCharging ? 'GUARD! (80%)' : 'Guard (+20 MP)'}</span>
+          <span>{battle.enemyCharging ? 'GUARD! (82%)' : 'Guard (+24 MP)'}</span>
         </button>
       </div>
     );
@@ -293,13 +293,22 @@ export function JrpgBattleModal({
                   style={{ width: `${enemyPct}%` }}
                 />
               </div>
-              <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-bold text-ink-600">
+              <div className="mt-0.5 flex items-center justify-between gap-1 text-[9.5px] font-bold text-ink-600">
                 <span>
                   HP {formatCompactNumber(battle.enemyHp)} / {formatCompactNumber(battle.enemyMaxHp)}
                 </span>
-                {battle.enemyWeakenedTurns > 0 && (
-                  <span className="text-amber-700">-25% ATK ({battle.enemyWeakenedTurns}T)</span>
-                )}
+                <div className="flex items-center gap-1">
+                  {(battle.kind === 'zone_boss' || battle.kind === 'ascension_boss') &&
+                    battle.enemyHp > 0 &&
+                    battle.enemyHp / Math.max(1, battle.enemyMaxHp) < 0.45 && (
+                      <span className="rounded bg-cinnabar-600 px-1 text-[8.5px] font-extrabold text-parchment-50">
+                        ENRAGED +18%
+                      </span>
+                    )}
+                  {battle.enemyWeakenedTurns > 0 && (
+                    <span className="text-amber-700">-30% ATK ({battle.enemyWeakenedTurns}T)</span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -333,7 +342,7 @@ export function JrpgBattleModal({
           {battle.enemyCharging && !battle.resolved && (
             <div className="flex items-center justify-center gap-1.5 rounded-lg border border-cinnabar-500 bg-cinnabar-600 px-2.5 py-1 text-[10.5px] font-extrabold text-parchment-50 shadow animate-pulse">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>CHARGING {battle.enemySigMove}! Guard to block 80%!</span>
+              <span>CHARGING {battle.enemySigMove}! Guard to block 82%!</span>
             </div>
           )}
 
@@ -377,7 +386,7 @@ export function JrpgBattleModal({
                 <span className="font-serif text-xs font-bold text-ink-900">Self</span>
                 {battle.guardCounterReady && (
                   <span className="rounded-full bg-amber-100 border border-amber-400 px-1.5 py-0.2 text-[9px] font-extrabold text-amber-800">
-                    COUNTER +60%
+                    COUNTER +70%
                   </span>
                 )}
               </div>

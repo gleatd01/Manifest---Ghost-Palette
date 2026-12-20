@@ -80,7 +80,7 @@ function makeLog(turn: number, idx: number, text: string, tone: JrpgLogEntry['to
 
 function computePlayerCombatVitals(playerPower: number, bondedBeast: CapturedMonster | null) {
   const beastBoost = bondedBeast ? 1 + getMonsterEvalBonuses(bondedBeast).powerBonusPct / 400 : 1;
-  const maxHp = Math.max(140, Math.round(playerPower * 1.05 * beastBoost));
+  const maxHp = Math.max(120, Math.round(playerPower * 1.0 * beastBoost));
   const maxMp = 100;
   return { maxHp, maxMp };
 }
@@ -94,8 +94,8 @@ export function createZoneLevelBattle(
   const foe = zone.nodes[nodeKey];
   const { maxHp, maxMp } = computePlayerCombatVitals(playerPower, bondedBeast);
   const isBoss = nodeKey === 'G';
-  const hpMult = isBoss ? 1.15 : nodeKey === '3' ? 1.04 : 0.92;
-  const enemyMaxHp = Math.max(110, Math.round(foe.power * hpMult));
+  const hpMult = isBoss ? 3.1 : nodeKey === '3' ? 2.4 : nodeKey === '2' ? 2.05 : 1.75;
+  const enemyMaxHp = Math.max(140, Math.round(foe.power * hpMult));
   const kind =
     nodeKey === '1'
       ? 'level_1'
@@ -123,7 +123,7 @@ export function createZoneLevelBattle(
     playerMaxHp: maxHp,
     playerHp: maxHp,
     playerMaxMp: maxMp,
-    playerMp: 35,
+    playerMp: 20,
     enemyWeakenedTurns: 0,
     enemyCharging: false,
     ascensionPhase: 1,
@@ -157,7 +157,7 @@ export function createWildMonsterBattle(
   const rarityMult = species.rarity === 'mythic' ? 1.24 : species.rarity === 'rare' ? 1.06 : 0.88;
   const enemyPower = Math.max(60, Math.round(zone.recPower * rarityMult * (isRadiant ? 1.15 : 1)));
   const monsterLevel = Math.max(1, zone.planeIndex * 20 + Math.ceil(zone.zoneNumber * 0.45));
-  const enemyMaxHp = Math.max(100, Math.round(enemyPower * 0.96));
+  const enemyMaxHp = Math.max(130, Math.round(enemyPower * 1.8));
   const { maxHp, maxMp } = computePlayerCombatVitals(playerPower, bondedBeast);
   const originLabel =
     species.origin === 'china'
@@ -187,7 +187,7 @@ export function createWildMonsterBattle(
     playerMaxHp: maxHp,
     playerHp: maxHp,
     playerMaxMp: maxMp,
-    playerMp: 35,
+    playerMp: 20,
     enemyWeakenedTurns: 0,
     enemyCharging: false,
     ascensionPhase: 1,
@@ -213,8 +213,8 @@ export function createAscensionBattle(
 ): JrpgBattleState {
   const plane = getPlaneDef(planeIndex);
   const finalZonePower = getPlaneRecPower(plane.index, plane.campaignZones);
-  const enemyPower = Math.round(finalZonePower * 1.65);
-  const enemyMaxHp = Math.round(enemyPower * 1.15);
+  const enemyPower = Math.round(finalZonePower * 1.85);
+  const enemyMaxHp = Math.round(enemyPower * 2.6);
   const { maxHp, maxMp } = computePlayerCombatVitals(playerPower, bondedBeast);
 
   return {
@@ -243,7 +243,7 @@ export function createAscensionBattle(
     playerMaxHp: maxHp,
     playerHp: maxHp,
     playerMaxMp: maxMp,
-    playerMp: 50,
+    playerMp: 35,
     enemyWeakenedTurns: 0,
     enemyCharging: false,
     ascensionPhase: 1,
@@ -275,8 +275,8 @@ export function computeV7CaptureOdds(battle: JrpgBattleState, sealTier: SpiritSe
 }
 
 export function computeStarRating(playerHpRatio: number, turn: number): 1 | 2 | 3 {
-  if (playerHpRatio >= 0.72 && turn <= 7) return 3;
-  if (playerHpRatio >= 0.45) return 2;
+  if (playerHpRatio >= 0.7 && turn <= 10) return 3;
+  if (playerHpRatio >= 0.4) return 2;
   return 1;
 }
 
@@ -315,7 +315,7 @@ export function computeV7Spoils(
               : 0.85;
 
   // Tuned so active battles always yield ~6x-12x+ faster Qi than passive idle cultivation
-  const baseQi = Math.max(95, Math.round(Math.pow(recPower, 0.78) * 2.2 * plane.qiScaleMult));
+  const baseQi = Math.max(105, Math.round(Math.pow(recPower, 0.72) * 2.1 * plane.qiScaleMult));
   const totalQi = Math.max(
     60,
     Math.round(baseQi * kindMult * streakMult * firstClearMult * starMult)
@@ -323,9 +323,11 @@ export function computeV7Spoils(
   const directQi = Math.round(totalQi * 0.25);
   const spoilsQi = Math.max(10, totalQi - directQi);
 
+  const powerStreakBonus = 1 + Math.min(0.4, (streakMult - 1) * 0.25);
+  const powerFirstBonus = isFirstClear ? 1.35 : 1.0;
   const spoilsPower = Math.max(
-    12,
-    Math.round(Math.pow(recPower, 0.56) * 0.85 * kindMult * streakMult * firstClearMult * starMult)
+    2,
+    Math.round(Math.pow(recPower, 0.42) * 0.24 * kindMult * powerStreakBonus * powerFirstBonus)
   );
   const stones = Math.max(
     20,
@@ -414,13 +416,13 @@ export function resolveJrpgTurn(
     guardCounterReady = true;
     const heal = Math.round(battle.playerMaxHp * 0.12);
     playerHp = Math.min(battle.playerMaxHp, playerHp + heal);
-    playerMp = Math.min(battle.playerMaxMp, playerMp + 20);
+    playerMp = Math.min(battle.playerMaxMp, playerMp + 24);
     lastHitFx = { seq: seq++, target: 'player', text: `+${formatCompactNumber(heal)}`, color: 'jade' };
     logs.push(
       makeLog(
         turn,
         1,
-        `Guard raised! (+${formatCompactNumber(heal)} HP, +20 MP) Next attack hits +60% harder.`,
+        `Guard raised! (+${formatCompactNumber(heal)} HP, +24 MP) Next attack hits +70% harder.`,
         'self'
       )
     );
@@ -458,14 +460,15 @@ export function resolveJrpgTurn(
     const tags: string[] = [];
 
     if (command === 'strike') {
-      playerMp = Math.min(battle.playerMaxMp, playerMp + 22);
+      baseMult = 0.85;
+      playerMp = Math.min(battle.playerMaxMp, playerMp + 24);
       label = 'Strike';
     } else if (command === 'elem_slash') {
       if (playerMp < TECH_MP_COSTS.elem_slash) return battle;
       usedTech = true;
       playerMp -= TECH_MP_COSTS.elem_slash;
-      baseMult = 1.45;
-      elemMult = playerSuper ? 1.45 : playerResisted ? 0.78 : 1.0;
+      baseMult = 1.55;
+      elemMult = playerSuper ? 1.5 : playerResisted ? 0.72 : 1.0;
       label = `${ELEMENTS[playerElement].label} Slash`;
       fxColor = 'cyan';
       if (playerSuper) tags.push('SUPER');
@@ -474,38 +477,40 @@ export function resolveJrpgTurn(
       if (playerMp < TECH_MP_COSTS.armor_shatter) return battle;
       usedTech = true;
       playerMp -= TECH_MP_COSTS.armor_shatter;
-      baseMult = 1.2;
-      enemyWeakenedTurns = 2;
+      baseMult = 1.25;
+      enemyWeakenedTurns = 3;
       label = 'Armor Shatter';
       fxColor = 'amber';
-      tags.push('-25% ATK 2T');
+      tags.push('-30% ATK & +20% DMG 3T');
     } else if (command === 'dual_tech') {
       if (playerMp < TECH_MP_COSTS.dual_tech) return battle;
       usedTech = true;
       playerMp -= TECH_MP_COSTS.dual_tech;
-      baseMult = 2.3;
-      elemMult = playerSuper || beastSuper ? 1.4 : 1.0;
+      baseMult = 2.65;
+      elemMult = playerSuper || beastSuper ? 1.45 : 1.0;
       label = getDualTechName(playerElement, beastElement);
       fxColor = 'purple';
       if (playerSuper || beastSuper) tags.push('DUAL SUPER');
     }
 
-    const counterMult = guardCounterReady ? 1.6 : 1.0;
+    const counterMult = guardCounterReady ? 1.7 : 1.0;
     if (guardCounterReady) {
-      tags.push('COUNTER +60%');
+      tags.push('COUNTER +70%');
       guardCounterReady = false;
     }
 
+    const sunderMult = enemyWeakenedTurns > 0 ? 1.2 : 1.0;
     const isCrit = rng() < (usedTech ? 0.16 : 0.1);
     if (isCrit) tags.push('CRIT');
 
     const variance = 0.9 + rng() * 0.2;
     const rawDmg =
       playerPower *
-      0.3 *
+      0.21 *
       baseMult *
       elemMult *
       counterMult *
+      sunderMult *
       (isCrit ? 1.45 : 1.0) *
       variance;
     const dmg = Math.max(14, Math.round(rawDmg));
@@ -520,7 +525,7 @@ export function resolveJrpgTurn(
       makeLog(
         turn,
         1,
-        `${label} deals ${formatCompactNumber(dmg)}${tags.length ? ` (${tags.join(' • ')})` : ''}${command === 'strike' ? ' (+22 MP)' : ''}.`,
+        `${label} deals ${formatCompactNumber(dmg)}${tags.length ? ` (${tags.join(' • ')})` : ''}${command === 'strike' ? ' (+24 MP)' : ''}.`,
         'self'
       )
     );
@@ -591,13 +596,31 @@ export function resolveJrpgTurn(
   }
 
   // Enemy turn
-  const weakenMult = enemyWeakenedTurns > 0 ? 0.75 : 1.0;
-  const ultMult = enemyCharging ? 1.8 : 1.0;
-  const guardMult = guardingNow ? (enemyCharging ? 0.2 : 0.45) : 1.0;
+  const isBossEnraged =
+    (battle.kind === 'zone_boss' || battle.kind === 'ascension_boss') &&
+    enemyHp > 0 &&
+    enemyHp / Math.max(1, enemyMaxHp) < 0.45;
+  const enrageMult = isBossEnraged ? 1.18 : 1.0;
+  const weakenMult = enemyWeakenedTurns > 0 ? 0.7 : 1.0;
+  const ultMult = enemyCharging
+    ? battle.kind === 'zone_boss' || battle.kind === 'ascension_boss'
+      ? 2.15
+      : 1.95
+    : 1.0;
+  const guardMult = guardingNow ? (enemyCharging ? 0.18 : 0.4) : 1.0;
   const foeVar = 0.88 + rng() * 0.24;
   const foeDmg = Math.max(
-    6,
-    Math.round(enemyPower * 0.26 * (foeSuper ? 1.2 : 1.0) * weakenMult * ultMult * guardMult * foeVar)
+    8,
+    Math.round(
+      enemyPower *
+        0.31 *
+        (foeSuper ? 1.28 : 1.0) *
+        weakenMult *
+        enrageMult *
+        ultMult *
+        guardMult *
+        foeVar
+    )
   );
   playerHp = Math.max(0, playerHp - foeDmg);
   lastHitFx = {
@@ -611,7 +634,7 @@ export function resolveJrpgTurn(
       turn,
       3,
       enemyCharging
-        ? `${battle.enemyName} unleashes CHARGED ${battle.enemySigMove} for ${formatCompactNumber(foeDmg)}${guardingNow ? ' (80% BLOCKED!)' : '!'}`
+        ? `${battle.enemyName} unleashes CHARGED ${battle.enemySigMove} for ${formatCompactNumber(foeDmg)}${guardingNow ? ' (82% BLOCKED!)' : '!'}`
         : `${battle.enemyName} uses ${battle.enemySigMove} for ${formatCompactNumber(foeDmg)}${guardingNow ? ' (guarded)' : ''}.`,
       'foe'
     )
@@ -641,22 +664,26 @@ export function resolveJrpgTurn(
     };
   }
 
-  // Telegraph Charged Ultimate on every 3rd turn for tough encounters
+  // Telegraph Charged Ultimate on every 2nd turn for bosses and 3rd turn for tough encounters
   let nextCharging = false;
   if (!enemyCharging) {
-    const canCharge =
+    const isBossFight = battle.kind === 'zone_boss' || battle.kind === 'ascension_boss';
+    const isToughNonBoss =
+      battle.kind === 'level_2' ||
       battle.kind === 'level_3' ||
-      battle.kind === 'zone_boss' ||
-      battle.kind === 'ascension_boss' ||
       (battle.kind === 'wild_monster' &&
-        Boolean(battle.monsterSpeciesId && WILD_MONSTER_MAP[battle.monsterSpeciesId]?.rarity === 'mythic'));
-    if (canCharge && turn % 3 === 0) {
+        Boolean(
+          battle.monsterSpeciesId &&
+            (WILD_MONSTER_MAP[battle.monsterSpeciesId]?.rarity === 'rare' ||
+              WILD_MONSTER_MAP[battle.monsterSpeciesId]?.rarity === 'mythic')
+        ));
+    if ((isBossFight && turn % 2 === 0) || (isToughNonBoss && turn % 3 === 0)) {
       nextCharging = true;
       logs.push(
         makeLog(
           turn,
           4,
-          `WARNING: ${battle.enemyName} is charging ${battle.enemySigMove}! Guard next turn to block 80%!`,
+          `WARNING: ${battle.enemyName} is charging ${battle.enemySigMove}! Guard next turn to block 82%!`,
           'warn'
         )
       );

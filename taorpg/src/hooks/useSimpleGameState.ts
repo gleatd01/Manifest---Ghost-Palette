@@ -314,9 +314,17 @@ export function computeV7Stats(state: V7GameState): V7DerivedStats {
   const starBonusPct = Number((totalStars * 0.5).toFixed(1));
 
   const stageBasePower = getStagePowerBase(state.planeIndex, state.stageIndex);
+  const vesselPowerCap = Math.round(stageBasePower * 1.1);
+  const effectiveCompositedPower =
+    state.compositedPower <= vesselPowerCap
+      ? Math.round(state.compositedPower)
+      : Math.round(
+          vesselPowerCap +
+            Math.sqrt((state.compositedPower - vesselPowerCap) * vesselPowerCap * 0.35)
+        );
   const pctMult = 1 + (beastPowerPct + bestiaryBonusPct + starBonusPct) / 100;
   const combatPower = clampPower(
-    (stageBasePower + state.compositedPower + disciplePowerBonus) * pctMult * ascensionMult
+    (stageBasePower + effectiveCompositedPower + disciplePowerBonus) * pctMult * ascensionMult
   );
 
   const canBreakthrough =
@@ -377,6 +385,8 @@ export function computeV7Stats(state: V7GameState): V7DerivedStats {
     starBonusPct,
     ascensionMult,
     stageBasePower,
+    effectiveCompositedPower,
+    vesselPowerCap,
     combatPower,
     canBreakthrough,
     canAscend,
@@ -712,7 +722,7 @@ export function useSimpleGameState(userId: number | string) {
       const rec = getPlaneRecPower(plane.index, prevState.currentZoneNumber);
       const stoneReward = Math.max(45, Math.round(Math.pow(rec, 0.52) * 3.8));
       const qiReward = Math.max(70, Math.round(Math.pow(rec, 0.72) * 1.9 * plane.qiScaleMult));
-      const powerReward = Math.max(15, Math.round(Math.pow(rec, 0.45) * 2.1));
+      const powerReward = Math.max(3, Math.round(Math.pow(rec, 0.36) * 0.65));
       const herbReward = 1 + (prevState.currentZoneNumber % 3 === 0 ? 1 : 0);
       const sealBonus: SpiritSealTier = prevState.currentZoneNumber % 5 === 0 ? 'jade' : 'basic';
 

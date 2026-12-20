@@ -268,6 +268,8 @@ export interface V7DerivedStats {
   starBonusPct: number;
   ascensionMult: number;
   stageBasePower: number;
+  effectiveCompositedPower: number;
+  vesselPowerCap: number;
   combatPower: number;
   canBreakthrough: boolean;
   canAscend: boolean;

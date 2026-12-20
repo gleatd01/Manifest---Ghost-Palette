@@ -7,15 +7,15 @@ export const DEFAULT_V7_SEED = 777800;
 export const MAX_STAGES_PER_PLANE = 10;
 
 export const BASE_STAGE_QI: readonly number[] = [
-  1_200,
-  4_500,
-  14_000,
-  42_000,
-  120_000,
-  320_000,
-  820_000,
-  2_000_000,
-  5_000_000
+  1_800,
+  6_500,
+  22_000,
+  70_000,
+  210_000,
+  600_000,
+  1_650_000,
+  4_400_000,
+  11_500_000
 ];
 
 export const PLANES: readonly PlaneDef[] = [
@@ -29,8 +29,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~1 mo campaign',
     campaignZones: 100,
     qiScaleMult: 1.0,
-    basePower: 100,
-    powerCoeff: 65,
+    basePower: 110,
+    powerCoeff: 140,
     guardianName: 'Sovereign Terran',
     guardianTitle: 'Warden of the Earth Gate',
     guardianElement: 'earth',
@@ -115,8 +115,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~2 mo ascent',
     campaignZones: 150,
     qiScaleMult: 2.4,
-    basePower: 800,
-    powerCoeff: 18,
+    basePower: 2_400,
+    powerCoeff: 35,
     guardianName: 'Mirror Archon Veyla',
     guardianTitle: 'Keeper of the Twin Horizon',
     guardianElement: 'water',
@@ -188,8 +188,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~1 mo realm',
     campaignZones: 150,
     qiScaleMult: 3.6,
-    basePower: 25_000,
-    powerCoeff: 4.5,
+    basePower: 80_000,
+    powerCoeff: 9,
     guardianName: 'Sky Warden Aurelius',
     guardianTitle: 'Commander of the Brass Vault',
     guardianElement: 'metal',
@@ -261,8 +261,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~1 mo realm',
     campaignZones: 150,
     qiScaleMult: 5.0,
-    basePower: 500_000,
-    powerCoeff: 0.85,
+    basePower: 1_800_000,
+    powerCoeff: 1.8,
     guardianName: 'Constellation Weaver Nyx',
     guardianTitle: 'Mistress of the Silver Thread',
     guardianElement: 'wood',
@@ -334,8 +334,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~1 mo realm',
     campaignZones: 150,
     qiScaleMult: 6.5,
-    basePower: 10_000_000,
-    powerCoeff: 0.18,
+    basePower: 35_000_000,
+    powerCoeff: 0.36,
     guardianName: 'Arbiter Chronos',
     guardianTitle: 'Magistrate of the Fifth Edict',
     guardianElement: 'metal',
@@ -394,8 +394,8 @@ export const PLANES: readonly PlaneDef[] = [
     targetPaceLabel: '~1 mo realm',
     campaignZones: 150,
     qiScaleMult: 8.5,
-    basePower: 200_000_000,
-    powerCoeff: 0.04,
+    basePower: 700_000_000,
+    powerCoeff: 0.08,
     guardianName: 'Origin Flame Solis',
     guardianTitle: 'Sovereign of the First Spark',
     guardianElement: 'fire',
@@ -466,8 +466,10 @@ export function getStageQiRequired(planeIndex: number, stageIndex: number): numb
 export function getStagePowerBase(planeIndex: number, stageIndex: number): number {
   const plane = getPlaneDef(planeIndex);
   const s = Math.max(0, Math.min(MAX_STAGES_PER_PLANE - 1, Math.floor(stageIndex)));
-  const earthStageBase = Math.round(120 * Math.pow(1.52, s));
-  return Math.round(earthStageBase * Math.pow(1.85, plane.index) * (plane.index === 0 ? 1 : Math.pow(plane.basePower / 100, 0.55)));
+  const earthStageBase = Math.round(160 * Math.pow(1.58, s));
+  return Math.round(
+    earthStageBase * (plane.index === 0 ? 1 : Math.pow(plane.basePower / 110, 0.72))
+  );
 }
 
 export function hashZoneSeed(worldSeed: number, planeIndex: number, zoneNumber: number): number {
@@ -580,7 +582,7 @@ export function getZoneDef(planeIndex: number, zoneNumber: number, worldSeed = D
     };
   };
 
-  const boss = makeFoe('G', 1.38);
+  const boss = makeFoe('G', 1.55);
 
   return {
     planeIndex: plane.index,
@@ -595,9 +597,9 @@ export function getZoneDef(planeIndex: number, zoneNumber: number, worldSeed = D
     bossName: boss.name,
     bossTitle: boss.title,
     nodes: {
-      '1': makeFoe('1', 0.85),
+      '1': makeFoe('1', 0.82),
       '2': makeFoe('2', 1.0),
-      '3': makeFoe('3', 1.18),
+      '3': makeFoe('3', 1.22),
       G: boss
     }
   };

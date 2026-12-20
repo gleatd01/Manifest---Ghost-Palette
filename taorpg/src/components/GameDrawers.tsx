@@ -173,8 +173,13 @@ export function CultivateDrawer({
           <div>
             <div className="text-xs font-extrabold text-ink-900">Spoils Crucible</div>
             <div className="text-[10px] text-ink-600">
-              Banked from victories • Composited Power: <strong>{formatCompactNumber(state.compositedPower)}</strong>
+              Banked from victories • Active Power: <strong>{formatCompactNumber(stats.effectiveCompositedPower)}</strong>
             </div>
+            {state.compositedPower > stats.vesselPowerCap && (
+              <div className="mt-0.5 text-[9.5px] font-semibold text-amber-800">
+                Vessel soft-cap ({formatCompactNumber(stats.vesselPowerCap)}) reached — Break Through to unleash full stored power ({formatCompactNumber(state.compositedPower)})!
+              </div>
+            )}
           </div>
           <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[9.5px] font-bold text-amber-900">
             Streak {state.winStreak}
