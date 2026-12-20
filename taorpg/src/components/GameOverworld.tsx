@@ -1,4 +1,12 @@
-import { MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MouseEvent,
+  PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -6,6 +14,9 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  LocateFixed,
+  Maximize2,
+  Minimize2,
   Sparkles,
   Swords
 } from 'lucide-react';
@@ -17,14 +28,20 @@ import {
   ZoneNodeKey
 } from '../types/v7';
 import {
+  computeCameraViewBox,
   findV7Path,
   generateV7ZoneMap,
   getV7TileChar,
   isV7GrassTile,
   isV7TileWalkable,
+  mapClientToTile,
   TileCoord,
   V7_MAP_HEIGHT,
-  V7_MAP_WIDTH
+  V7_MAP_WIDTH,
+  V7_SVG_H,
+  V7_SVG_W,
+  V7_TILE_SIZE,
+  V7CameraMode
 } from '../data/overworldV7';
 import {
   getPlaneDef,
@@ -49,9 +66,7 @@ interface GameOverworldProps {
   onToast: (msg: string, tone?: 'jade' | 'gold' | 'crimson' | 'mythic') => void;
 }
 
-const TILE = 48;
-const SVG_W = V7_MAP_WIDTH * TILE;
-const SVG_H = V7_MAP_HEIGHT * TILE;
+const TILE = V7_TILE_SIZE;
 
 function MiniStars({ x, y, stars }: { x: number; y: number; stars: number }) {
   return (
@@ -107,6 +122,24 @@ export function GameOverworld({
     y: state.playerTileY
   });
   const [grassAlert, setGrassAlert] = useState(false);
+  const [cameraMode, setCameraMode] = useState<V7CameraMode>('follow');
+  const [manualCam, setManualCam] = useState<{ x: number; y: number } | null>(null);
+  const [containerSize, setContainerSize] = useState<{ w: number; h: number }>({
+    w: 370,
+    h: 420
+  });
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startCamX: number;
+    startCamY: number;
+  } | null>(null);
+  const didDragRef = useRef(false);
+  const isDraggingRef = useRef(false);
 
   const walkQueueRef = useRef<TileCoord[]>([]);
   walkQueueRef.current = walkQueue;
@@ -115,9 +148,105 @@ export function GameOverworld({
   const mapRef = useRef(map);
   mapRef.current = map;
 
-  // Clear queue when switching zone or entering battle
+  // Measure live map viewport size so portrait iPhones use a follow-camera viewBox
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      if (w > 0 && h > 0) {
+        setContainerSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const isPortraitViewport =
+    containerSize.w > 0 &&
+    containerSize.h > 0 &&
+    containerSize.w / containerSize.h < V7_SVG_W / V7_SVG_H;
+
+  const baseCam = useMemo(
+    () =>
+      computeCameraViewBox(
+        containerSize.w,
+        containerSize.h,
+        state.playerTileX,
+        state.playerTileY,
+        cameraMode
+      ),
+    [containerSize.w, containerSize.h, state.playerTileX, state.playerTileY, cameraMode]
+  );
+
+  const maxCamX = Math.max(0, V7_SVG_W - baseCam.camW);
+  const maxCamY = Math.max(0, V7_SVG_H - baseCam.camH);
+  const targetCamX = manualCam ? Math.max(0, Math.min(maxCamX, manualCam.x)) : baseCam.camX;
+  const targetCamY = manualCam ? Math.max(0, Math.min(maxCamY, manualCam.y)) : baseCam.camY;
+
+  const [renderCam, setRenderCam] = useState<{ x: number; y: number }>({
+    x: targetCamX,
+    y: targetCamY
+  });
+  const renderCamRef = useRef(renderCam);
+  renderCamRef.current = renderCam;
+  const targetCamRef = useRef({ x: targetCamX, y: targetCamY });
+  targetCamRef.current = { x: targetCamX, y: targetCamY };
+
+  // Snap immediately when switching zones, resizing viewport, or toggling camera mode
+  useEffect(() => {
+    setRenderCam({ x: targetCamX, y: targetCamY });
+  }, [zone.zoneKey, baseCam.camW, baseCam.camH, cameraMode]);
+
+  // Smoothly interpolate camera toward target when following character
+  useEffect(() => {
+    if (!baseCam.canPan) {
+      if (renderCamRef.current.x !== 0 || renderCamRef.current.y !== 0) {
+        setRenderCam({ x: 0, y: 0 });
+      }
+      return;
+    }
+    if (isDraggingRef.current) {
+      setRenderCam({ x: targetCamX, y: targetCamY });
+      return;
+    }
+    let rafId = 0;
+    const tick = () => {
+      const cur = renderCamRef.current;
+      const tgt = targetCamRef.current;
+      const dx = tgt.x - cur.x;
+      const dy = tgt.y - cur.y;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        if (cur.x !== tgt.x || cur.y !== tgt.y) {
+          setRenderCam({ x: tgt.x, y: tgt.y });
+        }
+        return;
+      }
+      setRenderCam({
+        x: cur.x + dx * 0.24,
+        y: cur.y + dy * 0.24
+      });
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [targetCamX, targetCamY, baseCam.canPan]);
+
+  const activeCamX = baseCam.canPan ? Math.max(0, Math.min(maxCamX, renderCam.x)) : 0;
+  const activeCamY = baseCam.canPan ? Math.max(0, Math.min(maxCamY, renderCam.y)) : 0;
+
+  // Clear queue and manual pan when switching zone or entering battle
   useEffect(() => {
     setWalkQueue([]);
+    setManualCam(null);
     setTrailTile({
       x: Math.max(0, state.playerTileX - 1),
       y: state.playerTileY
@@ -178,6 +307,7 @@ export function GameOverworld({
         return;
       }
       setWalkQueue([]);
+      setManualCam(null);
       setTrailTile({ x: curX, y: curY });
       onMoveTile(nx, ny, facing);
       handleArrivalAtTile(nx, ny, true);
@@ -196,6 +326,7 @@ export function GameOverworld({
       const curY = stateRef.current.playerTileY;
       const facing: V7GameState['playerFacing'] =
         next.x > curX ? 'right' : next.x < curX ? 'left' : next.y > curY ? 'down' : 'up';
+      setManualCam(null);
       setTrailTile({ x: curX, y: curY });
       onMoveTile(next.x, next.y, facing);
       const stopped = handleArrivalAtTile(next.x, next.y, true);
@@ -230,11 +361,87 @@ export function GameOverworld({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [stepDirection]);
 
-  const handleSvgClick = (e: MouseEvent<SVGSVGElement>) => {
-    if (state.activeBattle || grassAlert) return;
+  const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!baseCam.canPan || state.activeBattle || grassAlert) return;
+    didDragRef.current = false;
+    isDraggingRef.current = false;
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCamX: activeCamX,
+      startCamY: activeCamY
+    };
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!didDragRef.current && Math.hypot(dx, dy) > 10) {
+      didDragRef.current = true;
+      isDraggingRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore browsers that reject pointer capture
+      }
+    }
+    if (!didDragRef.current) return;
+
     const rect = e.currentTarget.getBoundingClientRect();
-    const tx = Math.floor(((e.clientX - rect.left) / rect.width) * V7_MAP_WIDTH);
-    const ty = Math.floor(((e.clientY - rect.top) / rect.height) * V7_MAP_HEIGHT);
+    const scale = Math.min(rect.width / baseCam.camW, rect.height / baseCam.camH);
+    if (scale <= 0) return;
+    const nextX = Math.max(0, Math.min(maxCamX, drag.startCamX - dx / scale));
+    const nextY = Math.max(0, Math.min(maxCamY, drag.startCamY - dy / scale));
+    setManualCam({ x: nextX, y: nextY });
+    setRenderCam({ x: nextX, y: nextY });
+  };
+
+  const handlePointerEnd = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    isDraggingRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+  };
+
+  const handleSvgClick = (e: MouseEvent<SVGSVGElement>) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
+    if (state.activeBattle || grassAlert) return;
+
+    const svg = svgRef.current || e.currentTarget;
+    let tx = -1;
+    let ty = -1;
+    const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    if (ctm && typeof svg.createSVGPoint === 'function') {
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX;
+      pt.y = e.clientY;
+      const svgPt = pt.matrixTransform(ctm.inverse());
+      tx = Math.floor(svgPt.x / V7_TILE_SIZE);
+      ty = Math.floor(svgPt.y / V7_TILE_SIZE);
+    } else {
+      const mapped = mapClientToTile(e.clientX, e.clientY, svg.getBoundingClientRect(), {
+        camX: activeCamX,
+        camY: activeCamY,
+        camW: baseCam.camW,
+        camH: baseCam.camH
+      });
+      if (!mapped) return;
+      tx = mapped.tx;
+      ty = mapped.ty;
+    }
     if (tx < 0 || tx >= V7_MAP_WIDTH || ty < 0 || ty >= V7_MAP_HEIGHT) return;
 
     if (tx === state.playerTileX && ty === state.playerTileY) {
@@ -355,15 +562,22 @@ export function GameOverworld({
 
       {/* 2.5D Walkable Tile Map */}
       <div
+        ref={containerRef}
         className="relative flex-1 min-h-[250px] overflow-hidden rounded-2xl border-2 border-ink-700/30 shadow-scroll select-none"
         style={{
           background: `linear-gradient(180deg, ${plane.skyTopHex} 0%, ${plane.skyBottomHex} 100%)`
         }}
       >
         <svg
-          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-          className="h-full w-full cursor-pointer touch-manipulation"
-          preserveAspectRatio="xMidYMid slice"
+          ref={svgRef}
+          viewBox={`${activeCamX} ${activeCamY} ${baseCam.camW} ${baseCam.camH}`}
+          className="h-full w-full cursor-pointer"
+          style={{ touchAction: baseCam.canPan ? 'none' : 'manipulation' }}
+          preserveAspectRatio="xMidYMid meet"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
           onClick={handleSvgClick}
           role="img"
           aria-label={`${zone.name} walkable overworld map`}
@@ -689,14 +903,12 @@ export function GameOverworld({
             <g
               transform={`translate(${trailTile.x * TILE + TILE / 2 - 14}, ${trailTile.y * TILE + TILE / 2 - 14})`}
             >
-              <foreignObject width={28} height={28}>
-                <MonsterEmblemSvg
-                  archetype={bondedSpecies.archetype}
-                  accentHex={bondedSpecies.accentHex}
-                  isRadiant={state.bondedBeast?.isRadiant}
-                  size={28}
-                />
-              </foreignObject>
+              <MonsterEmblemSvg
+                archetype={bondedSpecies.archetype}
+                accentHex={bondedSpecies.accentHex}
+                isRadiant={state.bondedBeast?.isRadiant}
+                size={28}
+              />
             </g>
           )}
 
@@ -754,9 +966,48 @@ export function GameOverworld({
         {/* Corner Legend / Quick Action Chips */}
         <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap gap-1">
           <span className="rounded-full bg-ink-900/75 px-2 py-0.5 text-[9.5px] font-bold text-parchment-50 backdrop-blur-sm">
-            Tap tile or D-pad to walk
+            {baseCam.canPan ? 'Tap to walk • Drag to pan' : 'Tap tile or D-pad to walk'}
           </span>
         </div>
+
+        {(manualCam !== null || isPortraitViewport) && (
+          <div className="absolute top-2 right-2 flex items-center gap-1">
+            {manualCam !== null && (
+              <button
+                type="button"
+                onClick={() => setManualCam(null)}
+                className="inline-flex items-center gap-1 rounded-full border border-parchment-50/50 bg-ink-900/80 px-2 py-1 text-[9.5px] font-bold text-parchment-50 shadow backdrop-blur-sm hover:bg-ink-900"
+                aria-label="Center camera on character"
+              >
+                <LocateFixed className="h-3 w-3" />
+                <span>Center</span>
+              </button>
+            )}
+            {isPortraitViewport && (
+              <button
+                type="button"
+                onClick={() => {
+                  setManualCam(null);
+                  setCameraMode((m) => (m === 'follow' ? 'fit' : 'follow'));
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-parchment-50/50 bg-ink-900/80 px-2 py-1 text-[9.5px] font-bold text-parchment-50 shadow backdrop-blur-sm hover:bg-ink-900"
+                aria-label={cameraMode === 'follow' ? 'Show full map' : 'Follow character'}
+              >
+                {cameraMode === 'follow' ? (
+                  <>
+                    <Maximize2 className="h-3 w-3" />
+                    <span>Full Map</span>
+                  </>
+                ) : (
+                  <>
+                    <Minimize2 className="h-3 w-3" />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
           {stats.canAscend && (

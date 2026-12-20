@@ -4,6 +4,26 @@ import { mulberry32 } from './worldJourney';
 
 export const V7_MAP_WIDTH = 13;
 export const V7_MAP_HEIGHT = 9;
+export const V7_TILE_SIZE = 48;
+export const V7_SVG_W = V7_MAP_WIDTH * V7_TILE_SIZE;
+export const V7_SVG_H = V7_MAP_HEIGHT * V7_TILE_SIZE;
+
+export type V7CameraMode = 'follow' | 'fit';
+
+export interface CameraViewBox {
+  camX: number;
+  camY: number;
+  camW: number;
+  camH: number;
+  canPan: boolean;
+}
+
+export interface ClientRectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 export type V7TileChar = '.' | 'g' | '#' | '~' | '1' | '2' | '3' | 'G' | 'T' | 'P' | 'N' | 'A';
 
@@ -383,4 +403,73 @@ export function generateV7ZoneMap(
     },
     grassCount
   };
+}
+
+export function computeCameraViewBox(
+  containerW: number,
+  containerH: number,
+  playerTileX: number,
+  playerTileY: number,
+  mode: V7CameraMode
+): CameraViewBox {
+  if (
+    mode === 'fit' ||
+    containerW <= 0 ||
+    containerH <= 0 ||
+    containerW / containerH >= V7_SVG_W / V7_SVG_H
+  ) {
+    return {
+      camX: 0,
+      camY: 0,
+      camW: V7_SVG_W,
+      camH: V7_SVG_H,
+      canPan: false
+    };
+  }
+
+  const aspect = containerW / containerH;
+  const camH = V7_SVG_H;
+  const camW = Math.max(
+    V7_TILE_SIZE * 5,
+    Math.min(V7_SVG_W, Math.round(V7_SVG_H * aspect))
+  );
+  const maxCamX = Math.max(0, V7_SVG_W - camW);
+  const focusX = (playerTileX + 0.5) * V7_TILE_SIZE;
+  const camX = Math.max(0, Math.min(maxCamX, focusX - camW / 2));
+  const maxCamY = Math.max(0, V7_SVG_H - camH);
+  const focusY = (playerTileY + 0.5) * V7_TILE_SIZE;
+  const camY = Math.max(0, Math.min(maxCamY, focusY - camH / 2));
+
+  return {
+    camX,
+    camY,
+    camW,
+    camH,
+    canPan: camW < V7_SVG_W - 1
+  };
+}
+
+export function mapClientToTile(
+  clientX: number,
+  clientY: number,
+  rect: ClientRectLike,
+  viewBox: Pick<CameraViewBox, 'camX' | 'camY' | 'camW' | 'camH'>
+): { tx: number; ty: number } | null {
+  if (rect.width <= 0 || rect.height <= 0 || viewBox.camW <= 0 || viewBox.camH <= 0) {
+    return null;
+  }
+  const scale = Math.min(rect.width / viewBox.camW, rect.height / viewBox.camH);
+  if (scale <= 0) return null;
+
+  const offsetX = (rect.width - viewBox.camW * scale) / 2;
+  const offsetY = (rect.height - viewBox.camH * scale) / 2;
+  const svgX = viewBox.camX + (clientX - rect.left - offsetX) / scale;
+  const svgY = viewBox.camY + (clientY - rect.top - offsetY) / scale;
+  const tx = Math.floor(svgX / V7_TILE_SIZE);
+  const ty = Math.floor(svgY / V7_TILE_SIZE);
+
+  if (tx < 0 || tx >= V7_MAP_WIDTH || ty < 0 || ty >= V7_MAP_HEIGHT) {
+    return null;
+  }
+  return { tx, ty };
 }
