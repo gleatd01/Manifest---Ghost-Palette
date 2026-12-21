@@ -3,6 +3,9 @@ import {
     RH_KEYS,
     KEY_MAP,
     STARTER_SONGS,
+    DIFFICULTY_LEVELS,
+    computeSongDifficulty,
+    getDifficultyOrderedSongs,
     enrichSongNotes,
     getAllLocalUserSongs,
     saveLocalUserSong,
@@ -17,6 +20,84 @@ import { PianoAudioEngine } from './audio-engine.js';
 
 const audio = new PianoAudioEngine();
 const LOCAL_VISION_KEY_STORAGE = 'pianoteacher_local_gemini_key';
+const PROGRESS_STORAGE_KEY = 'pianoteacher_song_progress_v1';
+
+function loadSongProgress() {
+    try {
+        const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveSongProgress(map) {
+    try {
+        localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+}
+
+let songProgress = loadSongProgress();
+let orderedBuiltInSongs = [...STARTER_SONGS];
+let orderedLocalSongs = [];
+
+function recordSongCompletion(songId, accuracyPct) {
+    const earnedStars = accuracyPct >= 95 ? 3 : accuracyPct >= 80 ? 2 : accuracyPct >= 50 ? 1 : 0;
+    const prev = songProgress[songId] || {
+        bestAccuracy: 0,
+        bestStars: 0,
+        passed: false,
+        completions: 0,
+        lastPlayedAt: 0
+    };
+    const passed = prev.passed || accuracyPct >= 80;
+    const next = {
+        bestAccuracy: Math.max(prev.bestAccuracy || 0, accuracyPct),
+        bestStars: Math.max(prev.bestStars || 0, earnedStars),
+        passed,
+        completions: (prev.completions || 0) + 1,
+        lastPlayedAt: Date.now()
+    };
+    songProgress = { ...songProgress, [songId]: next };
+    saveSongProgress(songProgress);
+    return { earnedStars, passed, newlyPassed: !prev.passed && passed };
+}
+
+function getNextRecommendedSong() {
+    return (
+        orderedBuiltInSongs.find((s) => !songProgress[s.id]?.passed) ||
+        orderedBuiltInSongs[0] ||
+        STARTER_SONGS[0]
+    );
+}
+
+function getNextSongInOrder(currentSong) {
+    if (!currentSong) return null;
+    if (currentSong.isBuiltIn) {
+        const idx = orderedBuiltInSongs.findIndex((s) => s.id === currentSong.id);
+        if (idx >= 0 && idx + 1 < orderedBuiltInSongs.length) {
+            return orderedBuiltInSongs[idx + 1];
+        }
+        return null;
+    }
+    const localIdx = orderedLocalSongs.findIndex((s) => s.id === currentSong.id);
+    if (localIdx >= 0 && localIdx + 1 < orderedLocalSongs.length) {
+        return orderedLocalSongs[localIdx + 1];
+    }
+    return null;
+}
+
+function getShortSongTitle(title) {
+    const noParen = String(title || '').split('(')[0].split('—')[0].trim();
+    return noParen.length > 22 ? `${noParen.slice(0, 21)}…` : noParen;
+}
+
+function formatStars(count) {
+    const filled = Math.max(0, Math.min(3, count || 0));
+    return `${'⭐'.repeat(filled)}${'☆'.repeat(3 - filled)}`;
+}
 
 // --- App State ---
 let allSongs = [...STARTER_SONGS];
@@ -98,6 +179,7 @@ const keyboardEl = document.getElementById('pianoKeyboard');
 const songTitleHeading = document.getElementById('songTitleHeading');
 const songMetaSubtitle = document.getElementById('songMetaSubtitle');
 const songSelect = document.getElementById('songSelect');
+const learningPathBtn = document.getElementById('learningPathBtn');
 const uploadSheetBtn = document.getElementById('uploadSheetBtn');
 const editSongBtn = document.getElementById('editSongBtn');
 const modeWaitBtn = document.getElementById('modeWaitBtn');
@@ -152,13 +234,23 @@ const deleteSongBtn = document.getElementById('deleteSongBtn');
 const saveDraftBtn = document.getElementById('saveDraftBtn');
 const draftNotesGrid = document.getElementById('draftNotesGrid');
 
+// Learning Path Modal DOM
+const pathModal = document.getElementById('pathModal');
+const closePathModalBtn = document.getElementById('closePathModalBtn');
+const pathProgressText = document.getElementById('pathProgressText');
+const pathProgressFill = document.getElementById('pathProgressFill');
+const pathLevelsContainer = document.getElementById('pathLevelsContainer');
+
 // Celebration Modal DOM
 const celebrationModal = document.getElementById('celebrationModal');
 const modalStars = document.getElementById('modalStars');
 const modalTitle = document.getElementById('modalTitle');
 const modalSummary = document.getElementById('modalSummary');
+const modalPassNote = document.getElementById('modalPassNote');
 const modalReplayBtn = document.getElementById('modalReplayBtn');
+const modalNextSongBtn = document.getElementById('modalNextSongBtn');
 const modalCloseBtn = document.getElementById('modalCloseBtn');
+let pendingNextSong = null;
 
 const FINGER_NAMES = {
     1: 'Finger 1 (Thumb)',
@@ -218,44 +310,183 @@ function handleMicStateChange(status) {
     }
 }
 
-// --- Song Library Management (IndexedDB + Public Domain Starters) ---
-async function refreshSongLibrary(selectSongId = null) {
-    const localSongs = await getAllLocalUserSongs();
-    allSongs = [...localSongs, ...STARTER_SONGS];
+// --- Song Library Management (IndexedDB + Difficulty-Ordered Public Domain Curriculum) ---
+function updatePathButtonLabel() {
+    if (!learningPathBtn) return;
+    const passedCount = orderedBuiltInSongs.filter((s) => songProgress[s.id]?.passed).length;
+    learningPathBtn.textContent = `🎓 Path (${passedCount}/${orderedBuiltInSongs.length})`;
+}
 
+function populateSongSelect() {
+    const recommended = getNextRecommendedSong();
     songSelect.innerHTML = '';
-    if (localSongs.length > 0) {
-        const localGroup = document.createElement('optgroup');
-        localGroup.label = `📚 My Local Cached Songs (${localSongs.length})`;
-        localSongs.forEach(s => {
+
+    DIFFICULTY_LEVELS.forEach((lvl) => {
+        const list = orderedBuiltInSongs.filter((s) => s.difficultyLevel === lvl.level);
+        if (list.length === 0) return;
+        const group = document.createElement('optgroup');
+        group.label = `${lvl.badge} ${lvl.label}`;
+        list.forEach((s) => {
+            const prog = songProgress[s.id];
+            const isRec = recommended && recommended.id === s.id && !prog?.passed;
+            const prefix = prog?.passed
+                ? `✅ ${'⭐'.repeat(prog.bestStars || 2)} `
+                : isRec
+                    ? '▶ '
+                    : '';
             const opt = document.createElement('option');
             opt.value = s.id;
-            opt.textContent = `⭐ ${s.title}`;
+            opt.textContent = `${prefix}#${s.difficultyOrder} ${s.title}`;
+            group.appendChild(opt);
+        });
+        songSelect.appendChild(group);
+    });
+
+    if (orderedLocalSongs.length > 0) {
+        const localGroup = document.createElement('optgroup');
+        localGroup.label = `📚 My Local Cached Songs (${orderedLocalSongs.length}, easiest → hardest)`;
+        orderedLocalSongs.forEach((s) => {
+            const diff = computeSongDifficulty(s);
+            const prog = songProgress[s.id];
+            const prefix = prog?.passed ? '✅ ' : '';
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = `${prefix}[${diff.badge}] ${s.title}`;
             localGroup.appendChild(opt);
         });
         songSelect.appendChild(localGroup);
     }
 
-    const grouped = new Map();
-    STARTER_SONGS.forEach(s => {
-        const cat = s.category || '🎼 Public Domain Starters';
-        if (!grouped.has(cat)) grouped.set(cat, []);
-        grouped.get(cat).push(s);
-    });
-    for (const [cat, list] of grouped.entries()) {
-        const group = document.createElement('optgroup');
-        group.label = cat;
-        list.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = s.title;
-            group.appendChild(opt);
-        });
-        songSelect.appendChild(group);
+    if (activeSong && allSongs.some((s) => s.id === activeSong.id)) {
+        songSelect.value = activeSong.id;
+    }
+    updatePathButtonLabel();
+}
+
+function renderLearningPathModal() {
+    if (!pathLevelsContainer) return;
+    const total = orderedBuiltInSongs.length;
+    const passedCount = orderedBuiltInSongs.filter((s) => songProgress[s.id]?.passed).length;
+    const pct = total > 0 ? Math.round((passedCount / total) * 100) : 0;
+    const recommended = getNextRecommendedSong();
+
+    if (pathProgressText) {
+        pathProgressText.textContent = `${passedCount} / ${total} songs passed (${pct}%) • Score 80%+ to check off each song`;
+    }
+    if (pathProgressFill) {
+        pathProgressFill.style.width = `${pct}%`;
     }
 
-    const targetId = selectSongId || activeSong?.id || allSongs[0].id;
-    const found = allSongs.find(s => s.id === targetId) || allSongs[0];
+    pathLevelsContainer.innerHTML = '';
+
+    DIFFICULTY_LEVELS.forEach((lvl) => {
+        const list = orderedBuiltInSongs.filter((s) => s.difficultyLevel === lvl.level);
+        if (list.length === 0) return;
+
+        const section = document.createElement('section');
+        section.className = 'path-level-section';
+
+        const lvlPassed = list.filter((s) => songProgress[s.id]?.passed).length;
+        const head = document.createElement('div');
+        head.className = 'path-level-head';
+        head.innerHTML = `<div class="path-level-title">${lvl.badge} ${lvl.label} (${lvlPassed}/${list.length})</div><div class="path-level-desc">${lvl.description}</div>`;
+        section.appendChild(head);
+
+        const grid = document.createElement('div');
+        grid.className = 'path-song-grid';
+
+        list.forEach((s) => {
+            const prog = songProgress[s.id];
+            const isNextUp = recommended && recommended.id === s.id && !prog?.passed;
+            const isActive = activeSong && activeSong.id === s.id;
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = `path-song-card${prog?.passed ? ' is-passed' : ''}${isNextUp ? ' is-next-up' : ''}${isActive ? ' is-active' : ''}`;
+
+            const top = document.createElement('div');
+            top.className = 'path-song-top';
+            top.innerHTML = `<span class="path-step-badge">#${s.difficultyOrder}</span>${isNextUp ? '<span class="path-next-pill">Next Up</span>' : `<span class="path-song-stars">${formatStars(prog?.bestStars || 0)}</span>`}`;
+
+            const title = document.createElement('div');
+            title.className = 'path-song-title';
+            title.textContent = s.title;
+
+            const meta = document.createElement('div');
+            meta.className = 'path-song-meta';
+            meta.textContent = `${s.key || 'C Major'} • ${s.beatsPerMeasure || 4}/4 • ${s.bpm || 96} BPM${prog?.bestAccuracy ? ` • Best ${prog.bestAccuracy}%` : ''}`;
+
+            card.appendChild(top);
+            card.appendChild(title);
+            card.appendChild(meta);
+
+            if (s.skillFocus) {
+                const focus = document.createElement('div');
+                focus.className = 'path-song-focus';
+                focus.textContent = s.skillFocus;
+                card.appendChild(focus);
+            }
+
+            card.addEventListener('click', () => {
+                pathModal.classList.add('hidden');
+                loadSong(s, false);
+                showToast(`Loaded #${s.difficultyOrder} ${getShortSongTitle(s.title)}`, 'good');
+            });
+
+            grid.appendChild(card);
+        });
+
+        section.appendChild(grid);
+        pathLevelsContainer.appendChild(section);
+    });
+
+    if (orderedLocalSongs.length > 0) {
+        const localSection = document.createElement('section');
+        localSection.className = 'path-level-section';
+        localSection.innerHTML = `<div class="path-level-head"><div class="path-level-title">📚 My Local Uploaded Songs (${orderedLocalSongs.length})</div><div class="path-level-desc">Auto-sorted easiest to hardest by pitch range, accidentals & leaps</div></div>`;
+
+        const grid = document.createElement('div');
+        grid.className = 'path-song-grid';
+        orderedLocalSongs.forEach((s) => {
+            const diff = computeSongDifficulty(s);
+            const prog = songProgress[s.id];
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = `path-song-card${prog?.passed ? ' is-passed' : ''}${activeSong?.id === s.id ? ' is-active' : ''}`;
+            card.innerHTML = `<div class="path-song-top"><span class="path-step-badge">${diff.badge}</span><span class="path-song-stars">${formatStars(prog?.bestStars || 0)}</span></div>`;
+
+            const title = document.createElement('div');
+            title.className = 'path-song-title';
+            title.textContent = s.title;
+
+            const meta = document.createElement('div');
+            meta.className = 'path-song-meta';
+            meta.textContent = `${s.key || 'C Major'} • ${s.beatsPerMeasure || 4}/4 • ${s.bpm || 96} BPM • Local Cache`;
+
+            card.appendChild(title);
+            card.appendChild(meta);
+            card.addEventListener('click', () => {
+                pathModal.classList.add('hidden');
+                loadSong(s, false);
+                showToast(`Loaded ${getShortSongTitle(s.title)}`, 'good');
+            });
+            grid.appendChild(card);
+        });
+
+        localSection.appendChild(grid);
+        pathLevelsContainer.appendChild(localSection);
+    }
+}
+
+async function refreshSongLibrary(selectSongId = null) {
+    const localSongs = await getAllLocalUserSongs();
+    const ordered = getDifficultyOrderedSongs(localSongs);
+    orderedBuiltInSongs = ordered.builtInOrdered;
+    orderedLocalSongs = ordered.localOrdered;
+    allSongs = [...orderedBuiltInSongs, ...orderedLocalSongs];
+
+    const targetId = selectSongId || getNextRecommendedSong().id;
+    const found = allSongs.find((s) => s.id === targetId) || allSongs[0];
+    populateSongSelect();
     loadSong(found, false);
 }
 
@@ -282,7 +513,12 @@ function loadSong(song, autoPlay = false) {
     updateBeatDotsVisibility();
     const bpmCount = getBeatsPerMeasure();
     songTitleHeading.textContent = song.title;
-    songMetaSubtitle.textContent = `${song.key || 'C Major'} • ${bpmCount}/4 • ${song.notes.length} notes • ${song.isBuiltIn ? 'Public Domain Starter' : '🔒 Stored in Local Browser Cache'}`;
+    const diff = computeSongDifficulty(song);
+    const stepLabel = song.isBuiltIn && song.difficultyOrder
+        ? `${diff.badge} (#${song.difficultyOrder}/${orderedBuiltInSongs.length})`
+        : `${diff.badge}`;
+    const focusPart = song.skillFocus ? ` • ${song.skillFocus}` : '';
+    songMetaSubtitle.textContent = `${stepLabel} • ${song.key || 'C Major'} • ${bpmCount}/4 • ${song.notes.length} notes${focusPart}${song.isBuiltIn ? '' : ' • 🔒 Local Browser Cache'}`;
     editSongBtn.classList.toggle('hidden', !!song.isBuiltIn);
     tempoBpmVal.textContent = String(getEffectiveBpm());
 
@@ -730,9 +966,41 @@ function showCelebration() {
     stopDemo();
     stopWaitPulse();
     const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
-    modalStars.textContent = pct >= 90 ? '⭐⭐⭐' : pct >= 65 ? '⭐⭐' : '⭐';
-    modalTitle.textContent = pct >= 90 ? 'Awesome Performance! 🎉' : 'Great Practice! 🎹';
-    modalSummary.textContent = `Finished "${activeSong.title}" with ${hits}/${notes.length} notes hit and a best streak of ${bestStreak}!`;
+    const { earnedStars, passed, newlyPassed } = recordSongCompletion(activeSong.id, pct);
+    populateSongSelect();
+
+    modalStars.textContent = earnedStars >= 3 ? '⭐⭐⭐' : earnedStars === 2 ? '⭐⭐' : '⭐';
+    modalTitle.textContent = pct >= 95
+        ? 'Mastered! 🎉'
+        : pct >= 80
+            ? 'Song Passed! 🌟'
+            : 'Great Practice! 🎹';
+    modalSummary.textContent = `Finished "${activeSong.title}" with ${hits}/${notes.length} notes hit (${pct}%) and a best streak of ${bestStreak}!`;
+
+    if (modalPassNote) {
+        if (newlyPassed) {
+            modalPassNote.textContent = '✅ Checked off in your Difficulty Path! Ready for the next song.';
+        } else if (passed) {
+            modalPassNote.textContent = `✅ Passed (${songProgress[activeSong.id]?.bestAccuracy || pct}% best) — replay for 3 stars or advance!`;
+        } else {
+            modalPassNote.textContent = 'Hit 80%+ to pass and check this song off in your Difficulty Path!';
+        }
+        modalPassNote.classList.remove('hidden');
+    }
+
+    pendingNextSong = getNextSongInOrder(activeSong);
+    if (modalNextSongBtn) {
+        if (pendingNextSong) {
+            const labelNum = pendingNextSong.isBuiltIn && pendingNextSong.difficultyOrder
+                ? ` (#${pendingNextSong.difficultyOrder})`
+                : '';
+            modalNextSongBtn.textContent = `Next${labelNum}: ${getShortSongTitle(pendingNextSong.title)} →`;
+            modalNextSongBtn.classList.remove('hidden');
+        } else {
+            modalNextSongBtn.classList.add('hidden');
+        }
+    }
+
     celebrationModal.classList.remove('hidden');
 }
 
@@ -1357,13 +1625,13 @@ deleteSongBtn.addEventListener('click', async () => {
     stopDraftAudition();
     await deleteLocalUserSong(currentDraft.id);
     uploadModal.classList.add('hidden');
-    await refreshSongLibrary(STARTER_SONGS[0].id);
+    await refreshSongLibrary(getNextRecommendedSong().id);
 });
 
 // Local Cache Backup / Restore JSON
 backupLibBtn.addEventListener('click', async () => {
     const localSongs = await getAllLocalUserSongs();
-    const blob = new Blob([JSON.stringify({ version: 1, songs: localSongs }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 2, songs: localSongs, progress: songProgress }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1378,6 +1646,10 @@ restoreLibInput.addEventListener('change', async (e) => {
     try {
         const parsed = JSON.parse(await file.text());
         const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
+        if (parsed && !Array.isArray(parsed) && parsed.progress && typeof parsed.progress === 'object') {
+            songProgress = { ...songProgress, ...parsed.progress };
+            saveSongProgress(songProgress);
+        }
         let lastId = null;
         for (const s of list) {
             if (s.notes && s.notes.length > 0) {
@@ -1393,6 +1665,21 @@ restoreLibInput.addEventListener('change', async (e) => {
 });
 
 // --- Main Controls Event Listeners ---
+if (learningPathBtn) {
+    learningPathBtn.addEventListener('click', () => {
+        renderLearningPathModal();
+        pathModal.classList.remove('hidden');
+    });
+}
+if (closePathModalBtn) {
+    closePathModalBtn.addEventListener('click', () => pathModal.classList.add('hidden'));
+}
+if (pathModal) {
+    pathModal.addEventListener('click', (e) => {
+        if (e.target === pathModal) pathModal.classList.add('hidden');
+    });
+}
+
 songSelect.addEventListener('change', (e) => {
     const found = allSongs.find(s => s.id === e.target.value);
     if (found) loadSong(found, false);
@@ -1510,6 +1797,16 @@ showFingersCheck.addEventListener('change', (e) => {
 });
 
 modalReplayBtn.addEventListener('click', () => loadSong(activeSong, true));
+if (modalNextSongBtn) {
+    modalNextSongBtn.addEventListener('click', () => {
+        if (pendingNextSong) {
+            loadSong(pendingNextSong, false);
+            showToast(`Up next: ${getShortSongTitle(pendingNextSong.title)}`, 'good');
+        } else {
+            celebrationModal.classList.add('hidden');
+        }
+    });
+}
 modalCloseBtn.addEventListener('click', () => celebrationModal.classList.add('hidden'));
 window.addEventListener('resize', resizeCanvas);
 

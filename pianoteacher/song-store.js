@@ -116,7 +116,7 @@ export function enrichSongNotes(rawNotes, defaultKeySharps = 0, beatsPerMeasure 
 }
 
 // --- Public-Domain Starter Songs (100% Pre-1908 Public Domain • Zero Copyright Restrictions) ---
-export const STARTER_SONGS = [
+const RAW_STARTER_SONGS = [
     // =========================================================================
     // 1. Classical Masterpieces (Public Domain)
     // =========================================================================
@@ -1242,6 +1242,141 @@ export const STARTER_SONGS = [
     }
 ];
 
+// --- Progressive 5-Level Difficulty Curriculum (1 Easiest -> 19 Hardest) ---
+export const DIFFICULTY_LEVELS = [
+    {
+        level: 1,
+        label: 'Level 1 • First Steps',
+        badge: '🌱 Lv.1',
+        description: '5-finger C-Major white keys, zero hand shifts'
+    },
+    {
+        level: 2,
+        label: 'Level 2 • Growing Range',
+        badge: '🌿 Lv.2',
+        description: 'Expanding beyond 5 fingers, eighth notes & lively rhythms'
+    },
+    {
+        level: 3,
+        label: 'Level 3 • Octave, 3/4 & Sharps',
+        badge: '🎹 Lv.3',
+        description: 'Full octaves, 3/4 waltz meter, pickup beats & first accidentals'
+    },
+    {
+        level: 4,
+        label: 'Level 4 • Keys & Endurance',
+        badge: '🎼 Lv.4',
+        description: 'G Major / D Major key signatures & longer multi-phrase hymns'
+    },
+    {
+        level: 5,
+        label: 'Level 5 • Classical Mastery',
+        badge: '🏆 Lv.5',
+        description: 'Chromatic accidentals, expressive phrasing & wide leaps'
+    }
+];
+
+const DIFFICULTY_LEVEL_MAP = Object.fromEntries(DIFFICULTY_LEVELS.map((d) => [d.level, d]));
+
+const DIFFICULTY_CURRICULUM = {
+    // Level 1: First Steps
+    pd_mary_little_lamb:      { difficultyLevel: 1, difficultyOrder: 1,  skillFocus: '5-finger C position, quarter notes' },
+    pd_new_world_largo:       { difficultyLevel: 1, difficultyOrder: 2,  skillFocus: 'Slow 5-finger legato & dotted rhythms' },
+    pd_ode_to_joy:            { difficultyLevel: 1, difficultyOrder: 3,  skillFocus: 'Classic 5-finger stepwise melody' },
+    pd_when_the_saints:       { difficultyLevel: 1, difficultyOrder: 4,  skillFocus: 'Upbeat 5-finger rhythm & pickup beat' },
+    // Level 2: Growing Range
+    pd_twinkle:               { difficultyLevel: 2, difficultyOrder: 5,  skillFocus: 'Stretching up to A4 with steady leaps' },
+    pd_london_bridge:         { difficultyLevel: 2, difficultyOrder: 6,  skillFocus: 'Dotted eighth rhythms & nimble steps' },
+    pd_jingle_bells:          { difficultyLevel: 2, difficultyOrder: 7,  skillFocus: 'Faster tempo & repeated-note endurance' },
+    // Level 3: Octave, 3/4 & Sharps
+    pd_joy_to_the_world:      { difficultyLevel: 3, difficultyOrder: 8,  skillFocus: 'Full descending C-Major octave scale' },
+    pd_aura_lee:              { difficultyLevel: 3, difficultyOrder: 9,  skillFocus: 'Wide phrasing & first black key (F♯)' },
+    pd_amazing_grace:         { difficultyLevel: 3, difficultyOrder: 10, skillFocus: '3/4 waltz meter in G Major with pickup' },
+    pd_brahms_lullaby:        { difficultyLevel: 3, difficultyOrder: 11, skillFocus: 'Gentle 3/4 phrasing & hand shifts' },
+    pd_silent_night:          { difficultyLevel: 3, difficultyOrder: 12, skillFocus: 'Wide 1.5-octave span & dotted 3/4 pulse' },
+    // Level 4: Keys & Endurance
+    pd_canon_in_d:            { difficultyLevel: 4, difficultyOrder: 13, skillFocus: 'Key of D Major (F♯ & C♯) at calm tempo' },
+    pd_auld_lang_syne:        { difficultyLevel: 4, difficultyOrder: 14, skillFocus: 'Longer G-Major melody with dotted rhythms' },
+    pd_holy_holy_holy:        { difficultyLevel: 4, difficultyOrder: 15, skillFocus: 'Full D-Major hymn with wide leaps' },
+    pd_o_come_all_ye_faithful:{ difficultyLevel: 4, difficultyOrder: 16, skillFocus: '62-note G-Major carol & hand shifts' },
+    // Level 5: Classical Mastery
+    pd_minuet_in_g:           { difficultyLevel: 5, difficultyOrder: 17, skillFocus: 'Baroque 3/4 phrasing & 11 melodic leaps' },
+    pd_greensleeves:          { difficultyLevel: 5, difficultyOrder: 18, skillFocus: 'A-Minor 3/4 with 12 raised-scale accidentals' },
+    pd_fur_elise:             { difficultyLevel: 5, difficultyOrder: 19, skillFocus: 'Rapid chromatic E5–D♯5 turns & wide leaps' }
+};
+
+export function computeSongDifficulty(song) {
+    const notesList = Array.isArray(song?.notes) ? song.notes : [];
+    const midis = notesList.map((n) => KEY_MAP[n.note]?.midi || 60);
+    const span = midis.length > 0 ? Math.max(...midis) - Math.min(...midis) : 0;
+    const blackKeys = notesList.filter((n) => KEY_MAP[n.note]?.isBlack).length;
+    const leaps = midis.slice(1).filter((m, i) => Math.abs(m - midis[i]) >= 5).length;
+    const hasShortNotes = notesList.some((n) => Number(n.beats) <= 0.5);
+    const bpm = Number(song?.bpm) || 96;
+    const isTriple = Number(song?.beatsPerMeasure) === 3;
+    const sharps = Math.abs(Number(song?.sharps) || 0);
+    const noteCount = notesList.length;
+
+    const rawScore =
+        Math.max(0, span - 5) * 2.1 +
+        blackKeys * 3.2 +
+        leaps * 2.4 +
+        (hasShortNotes ? 7 : 0) +
+        Math.max(0, bpm - 85) * 0.25 +
+        (isTriple ? 6 : 0) +
+        sharps * 5 +
+        Math.max(0, noteCount - 20) * 0.35;
+    const score = Math.round(rawScore);
+
+    let level = 1;
+    if (song?.difficultyLevel >= 1 && song?.difficultyLevel <= 5) {
+        level = song.difficultyLevel;
+    } else if (score >= 62) {
+        level = 5;
+    } else if (score >= 42) {
+        level = 4;
+    } else if (score >= 26) {
+        level = 3;
+    } else if (score >= 13) {
+        level = 2;
+    }
+
+    const meta = DIFFICULTY_LEVEL_MAP[level] || DIFFICULTY_LEVELS[0];
+    return {
+        level,
+        score,
+        label: meta.label,
+        badge: meta.badge
+    };
+}
+
+export const STARTER_SONGS = RAW_STARTER_SONGS.map((song) => {
+    const meta = DIFFICULTY_CURRICULUM[song.id] || {};
+    const diff = computeSongDifficulty({ ...song, difficultyLevel: meta.difficultyLevel });
+    return {
+        ...song,
+        difficultyLevel: meta.difficultyLevel || diff.level,
+        difficultyOrder: meta.difficultyOrder || 999,
+        difficultyScore: diff.score,
+        skillFocus: meta.skillFocus || ''
+    };
+}).sort((a, b) => a.difficultyOrder - b.difficultyOrder);
+
+export function getDifficultyOrderedSongs(localSongs = []) {
+    const builtInOrdered = [...STARTER_SONGS].sort((a, b) => a.difficultyOrder - b.difficultyOrder);
+    const localOrdered = (Array.isArray(localSongs) ? localSongs : [])
+        .map((song) => {
+            const diff = computeSongDifficulty(song);
+            return {
+                ...song,
+                difficultyLevel: diff.level,
+                difficultyScore: diff.score
+            };
+        })
+        .sort((a, b) => a.difficultyScore - b.difficultyScore);
+    return { builtInOrdered, localOrdered };
+}
+
 // --- Pure Client-Side IndexedDB Storage ---
 const DB_NAME = 'PianoTeacherLocalSongsDB';
 const DB_VERSION = 1;
@@ -1282,12 +1417,16 @@ export async function getAllLocalUserSongs() {
 
 export async function saveLocalUserSong(song) {
     const db = await openLocalSongsDB();
+    const enrichedNotes = enrichSongNotes(song.notes, song.sharps || 0, song.beatsPerMeasure || 4);
+    const diff = computeSongDifficulty({ ...song, notes: enrichedNotes, difficultyLevel: undefined });
     const record = {
         ...song,
         id: song.id || ('local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
         isBuiltIn: false,
         createdAt: song.createdAt || Date.now(),
-        notes: enrichSongNotes(song.notes, song.sharps || 0)
+        difficultyLevel: diff.level,
+        difficultyScore: diff.score,
+        notes: enrichedNotes
     };
     await new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
