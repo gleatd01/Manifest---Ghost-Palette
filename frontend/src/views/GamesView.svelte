@@ -5,6 +5,7 @@
             title: 'Xianxia Lineage & Cultivation RPG',
             subtitle: 'Ink-Wash Cultivation & Bloodline Strategy RPG',
             href: '/taorpg/',
+            ctaLabel: '▶ Play TaoRPG',
             description:
                 'Cultivate Qi across mortal and immortal realms, challenge sect trials, refine alchemy pills, and found new generations with Dao Companions to pass down Spirit Roots and rare mythic Physiques.',
             badges: ['Manifest Login Protected', 'Auto-Save', 'Mobile & Desktop'],
@@ -14,6 +15,22 @@
                 'Realm Breakthroughs, Alchemy & Wu Xing Resonance',
                 'Sect Trials, Combat Logs & Random Dao Events'
             ]
+        },
+        {
+            id: 'pianoteacher',
+            title: 'PianoTeacher Studio',
+            subtitle: '35-Song Progressive Piano Trainer & Local Sheet Music Studio',
+            href: '/pianoteacher/',
+            ctaLabel: '🎹 Open PianoTeacher',
+            description:
+                'Progress step-by-step from Day-1 5-finger melodies to classical masterpieces across 35 pre-1920 public-domain songs, or import your own MusicXML, MIDI, PDF, and photo sheet music 100% locally in your browser.',
+            badges: ['35 Public Domain Songs', '5 Difficulty Levels', '100% Local Cache', 'Mic Pitch Validation'],
+            highlights: [
+                'Structured 5-level Learning Path (#1–#35) with saved star progress',
+                'Real-time iPad/desktop microphone pitch detection & blue timing line',
+                '1-Hand & 2-Hand Grand Staff with Tempo, Wait, and Demo modes',
+                'Client-side MusicXML, MIDI, PDF & photo sheet-music importer'
+            ]
         }
     ];
 </script>
@@ -22,34 +39,51 @@
     <div class="games-header">
         <div>
             <h2>Manifest Games</h2>
-            <p class="games-subtitle">Protected side realms linked directly to your Manifest account.</p>
+            <p class="games-subtitle">Side realms and interactive trainers linked from your Manifest workspace.</p>
         </div>
         <span class="games-count">{games.length} Available</span>
     </div>
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card featured">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
-                        <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
-                            <rect x="4" y="4" width="72" height="72" rx="16" fill="#f4f1ea" stroke="#1f7a5c" stroke-width="2" />
-                            <circle cx="40" cy="40" r="24" stroke="#b8862d" stroke-width="1.3" stroke-dasharray="4 3" />
-                            <path d="M40 18C50 18 59 27.8 59 40C59 52.2 50 62 40 62C45.5 62 50 57 50 51C50 45 45.5 40 40 40C34.5 40 30 35 30 29C30 23 34.5 18 40 18Z" fill="#1f2421" opacity="0.9" />
-                            <circle cx="40" cy="29" r="3.2" fill="#f4f1ea" />
-                            <circle cx="40" cy="51" r="3.2" fill="#1f7a5c" />
-                            <path d="M18 57C26 51 32 54 40 49C48 44 55 48 62 42" stroke="#b53a2d" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
-                        </svg>
+                        {#if game.id === 'taorpg'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#f4f1ea" stroke="#1f7a5c" stroke-width="2" />
+                                <circle cx="40" cy="40" r="24" stroke="#b8862d" stroke-width="1.3" stroke-dasharray="4 3" />
+                                <path d="M40 18C50 18 59 27.8 59 40C59 52.2 50 62 40 62C45.5 62 50 57 50 51C50 45 45.5 40 40 40C34.5 40 30 35 30 29C30 23 34.5 18 40 18Z" fill="#1f2421" opacity="0.9" />
+                                <circle cx="40" cy="29" r="3.2" fill="#f4f1ea" />
+                                <circle cx="40" cy="51" r="3.2" fill="#1f7a5c" />
+                                <path d="M18 57C26 51 32 54 40 49C48 44 55 48 62 42" stroke="#b53a2d" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
+                            </svg>
+                        {:else}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+                                <rect x="14" y="24" width="52" height="34" rx="5" fill="#f8fafc" stroke="#1e293b" stroke-width="2" />
+                                <line x1="24.4" y1="24" x2="24.4" y2="58" stroke="#cbd5e1" stroke-width="1.5" />
+                                <line x1="34.8" y1="24" x2="34.8" y2="58" stroke="#cbd5e1" stroke-width="1.5" />
+                                <line x1="45.2" y1="24" x2="45.2" y2="58" stroke="#cbd5e1" stroke-width="1.5" />
+                                <line x1="55.6" y1="24" x2="55.6" y2="58" stroke="#cbd5e1" stroke-width="1.5" />
+                                <rect x="20.5" y="24" width="7.8" height="20" rx="1.5" fill="#0f172a" />
+                                <rect x="30.9" y="24" width="7.8" height="20" rx="1.5" fill="#0f172a" />
+                                <rect x="51.7" y="24" width="7.8" height="20" rx="1.5" fill="#0f172a" />
+                                <circle cx="40" cy="15" r="3" fill="#38bdf8" />
+                                <path d="M43 15V10L51 8V13" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                <rect x="14" y="62" width="52" height="3" rx="1.5" fill="#38bdf8" opacity="0.6" />
+                            </svg>
+                        {/if}
                     </div>
                     <div class="card-meta">
                         <div class="title-row">
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline">{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge">{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -59,12 +93,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class="jade-dot">✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn">▶ Play TaoRPG</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -138,6 +172,34 @@
             radial-gradient(circle at top right, rgba(184, 134, 45, 0.08), transparent 45%),
             radial-gradient(circle at bottom left, rgba(31, 122, 92, 0.09), transparent 45%),
             var(--modal-bg);
+    }
+
+    .game-card.featured-piano {
+        border-color: rgba(56, 189, 248, 0.45);
+        background:
+            radial-gradient(circle at top right, rgba(129, 140, 248, 0.1), transparent 48%),
+            radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.1), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .piano-tagline {
+        color: #38bdf8;
+    }
+
+    .piano-badge {
+        background: rgba(56, 189, 248, 0.14);
+        border-color: rgba(56, 189, 248, 0.35);
+        color: #7dd3fc;
+    }
+
+    .cyan-dot {
+        color: #38bdf8;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.piano-btn {
+        background: linear-gradient(135deg, #0284c7, #4f46e5);
+        border-color: rgba(125, 211, 252, 0.4);
     }
 
     .card-top {
