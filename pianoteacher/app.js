@@ -16,11 +16,146 @@ import {
     applyKeySignatureToRawNotes,
     importSheetMusicClientSide
 } from './omr-engine.js';
-import { PianoAudioEngine } from './audio-engine.js';
+import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
 
 const audio = new PianoAudioEngine();
 const LOCAL_VISION_KEY_STORAGE = 'pianoteacher_local_gemini_key';
 const PROGRESS_STORAGE_KEY = 'pianoteacher_song_progress_v1';
+const ADAPTIVE_STORAGE_KEY = 'pianoteacher_adaptive_tempo_v1';
+const DISABLED_NOTES_STORAGE_KEY = 'pianoteacher_disabled_notes_v1';
+
+// --- Per-Song Adaptive BPM State Machine ---
+function defaultAdaptiveEntry() {
+    return {
+        tempoPercent: 100,
+        consecutivePerfectPasses: 0,
+        protectedAfterIncrease: false,
+        failedSinceIncrease: 0
+    };
+}
+
+function loadAllAdaptiveTempo() {
+    try {
+        const raw = localStorage.getItem(ADAPTIVE_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveAllAdaptiveTempo(map) {
+    try {
+        localStorage.setItem(ADAPTIVE_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+}
+
+let adaptiveTempoMap = loadAllAdaptiveTempo();
+
+function getAdaptiveEntry(songId) {
+    const raw = adaptiveTempoMap[songId];
+    if (!raw || typeof raw !== 'object') return defaultAdaptiveEntry();
+    return {
+        tempoPercent: Math.max(40, Math.min(115, Number(raw.tempoPercent) || 100)),
+        consecutivePerfectPasses: Math.max(0, Number(raw.consecutivePerfectPasses) || 0),
+        protectedAfterIncrease: Boolean(raw.protectedAfterIncrease),
+        failedSinceIncrease: Math.max(0, Number(raw.failedSinceIncrease) || 0)
+    };
+}
+
+function setAdaptiveEntry(songId, entry) {
+    adaptiveTempoMap = { ...adaptiveTempoMap, [songId]: entry };
+    saveAllAdaptiveTempo(adaptiveTempoMap);
+}
+
+function evaluateAdaptiveTempoState(current, accuracyPct) {
+    const next = { ...current };
+    let message = '';
+
+    if (accuracyPct < 90) {
+        next.consecutivePerfectPasses = 0;
+        if (next.protectedAfterIncrease) {
+            next.failedSinceIncrease += 1;
+            if (next.failedSinceIncrease >= 5) {
+                next.tempoPercent = Math.max(40, next.tempoPercent - 10);
+                next.protectedAfterIncrease = false;
+                next.failedSinceIncrease = 0;
+                message = `5 fails reached — slowed down to ${next.tempoPercent}% BPM to practice`;
+            } else {
+                message = `Speed held at ${next.tempoPercent}% (${next.failedSinceIncrease}/5 fails before slowing down)`;
+            }
+        } else if (next.tempoPercent > 40) {
+            next.tempoPercent = Math.max(40, next.tempoPercent - 10);
+            message = `Score under 90% — slowed down to ${next.tempoPercent}% BPM until you hit 100%`;
+        } else {
+            message = `Keep practicing at ${next.tempoPercent}% BPM — aim for 100%!`;
+        }
+    } else if (accuracyPct === 100) {
+        if (next.tempoPercent < 100) {
+            next.consecutivePerfectPasses += 1;
+            if (next.consecutivePerfectPasses >= 2) {
+                next.tempoPercent = Math.min(100, next.tempoPercent + 10);
+                next.consecutivePerfectPasses = 0;
+                next.protectedAfterIncrease = true;
+                next.failedSinceIncrease = 0;
+                message = `🔥 2× 100% in a row! Tempo increased to ${next.tempoPercent}% BPM (won't slow down until 5 fails)`;
+            } else {
+                message = `🌟 100% pass (1/2)! Pass at 100% once more to speed up +10%`;
+            }
+        } else {
+            next.consecutivePerfectPasses = 0;
+            message = `🏆 Perfect 100% at full speed (100% BPM)!`;
+        }
+    } else {
+        next.consecutivePerfectPasses = 0;
+        message = next.tempoPercent < 100
+            ? `Passed at ${accuracyPct}% — hit 100% twice in a row to speed up`
+            : `Great run (${accuracyPct}%) at 100% BPM!`;
+    }
+
+    return { next, message };
+}
+
+// --- Per-Song Disabled Notes (Simplify Song) ---
+function loadAllDisabledNotes() {
+    try {
+        const raw = localStorage.getItem(DISABLED_NOTES_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveAllDisabledNotes(map) {
+    try {
+        localStorage.setItem(DISABLED_NOTES_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+}
+
+let disabledNotesMap = loadAllDisabledNotes();
+let disabledNotes = new Set();
+let songMelodyNotes = [];
+
+function getSongUniqueNotes(song) {
+    if (!song || !Array.isArray(song.notes)) return [];
+    return Array.from(new Set(song.notes.map((n) => n.note)))
+        .sort((a, b) => (KEY_MAP[a]?.midi || 0) - (KEY_MAP[b]?.midi || 0));
+}
+
+function syncDisabledNotesForSong(song) {
+    songMelodyNotes = getSongUniqueNotes(song);
+    const saved = Array.isArray(disabledNotesMap[song?.id]) ? disabledNotesMap[song.id] : [];
+    const valid = saved.filter((n) => songMelodyNotes.includes(n));
+    disabledNotes = valid.length >= songMelodyNotes.length ? new Set() : new Set(valid);
+}
+
+function persistDisabledNotesForSong(songId, noteSet) {
+    disabledNotesMap = { ...disabledNotesMap, [songId]: Array.from(noteSet) };
+    saveAllDisabledNotes(disabledNotesMap);
+}
 
 function loadSongProgress() {
     try {
@@ -107,8 +242,9 @@ let currentIndex = 0;
 
 let mode = 'tempo';
 let isPlaying = false;
+let waitingForFirstNote = true;
 let includeLeftHand = false;
-let tempoPercent = 75;
+let tempoPercent = 100;
 let beatClickEnabled = true;
 let octaveFlex = true;
 let showFingers = true;
@@ -127,14 +263,24 @@ let waitPulseTimer = null;
 let waitPulseBeat = 0;
 let particles = [];
 
+// Cached canvas dimensions (prevents 60fps getBoundingClientRect layout thrashing)
+let canvasCssWidth = 800;
+let canvasCssHeight = 240;
+
 // Timing margin-of-error presets around the blue vertical playhead line (in beats)
 const TIMING_MARGINS = {
     tight:   { early: 0.22, late: 0.28 },
     normal:  { early: 0.35, late: 0.40 },
     relaxed: { early: 0.50, late: 0.55 }
 };
-let timingMarginKey = 'normal';
+let timingMarginKey = 'tight';
 let lastTooEarlyToastTime = 0;
+let lastFilterStatusTime = 0;
+
+// Offline PWA state
+let swRegistration = null;
+let isSwCachedReady = false;
+let isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
 function getTimingMargin() {
     return TIMING_MARGINS[timingMarginKey] || TIMING_MARGINS.normal;
@@ -160,6 +306,7 @@ function updateBeatDotsVisibility() {
 
 // Mic & Wake Lock state
 let micActive = false;
+let autoMicPendingGesture = false;
 let wakeLockSentinel = null;
 let lastMatchedTime = 0;
 let lastMatchedPitchClass = null;
@@ -192,10 +339,23 @@ const leftHandToggleBtn = document.getElementById('leftHandToggleBtn');
 const beatToggleBtn = document.getElementById('beatToggleBtn');
 const beatDotEls = Array.from(document.querySelectorAll('.beat-dot'));
 const lhCalloutGroup = document.getElementById('lhCalloutGroup');
+const rhCalloutLabel = document.getElementById('rhCalloutLabel');
 const calloutLhNote = document.getElementById('calloutLhNote');
 const calloutLhHint = document.getElementById('calloutLhHint');
 const demoBtn = document.getElementById('demoBtn');
 const restartBtn = document.getElementById('restartBtn');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsModal = document.getElementById('settingsModal');
+const settingsCloseBtn = document.getElementById('settingsCloseBtn');
+const adaptiveTempoStatus = document.getElementById('adaptiveTempoStatus');
+const resetAdaptiveBtn = document.getElementById('resetAdaptiveBtn');
+const disableNotesGrid = document.getElementById('disableNotesGrid');
+const disabledNotesSummary = document.getElementById('disabledNotesSummary');
+const enableAllNotesBtn = document.getElementById('enableAllNotesBtn');
+const audioModeSelect = document.getElementById('audioModeSelect');
+const calibrateNoiseBtn = document.getElementById('calibrateNoiseBtn');
+const pwaOfflineStatus = document.getElementById('pwaOfflineStatus');
+const pwaUpdateBtn = document.getElementById('pwaUpdateBtn');
 const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
 const micStatusText = document.getElementById('micStatusText');
@@ -247,6 +407,7 @@ const modalStars = document.getElementById('modalStars');
 const modalTitle = document.getElementById('modalTitle');
 const modalSummary = document.getElementById('modalSummary');
 const modalPassNote = document.getElementById('modalPassNote');
+const modalTempoNote = document.getElementById('modalTempoNote');
 const modalReplayBtn = document.getElementById('modalReplayBtn');
 const modalNextSongBtn = document.getElementById('modalNextSongBtn');
 const modalCloseBtn = document.getElementById('modalCloseBtn');
@@ -490,9 +651,203 @@ async function refreshSongLibrary(selectSongId = null) {
     loadSong(found, false);
 }
 
+function updateAdaptiveTempoStatusUI() {
+    if (!adaptiveTempoStatus) return;
+    const entry = getAdaptiveEntry(activeSong?.id);
+    const parts = [`Current target: ${entry.tempoPercent}% BPM`];
+    if (entry.tempoPercent < 100) {
+        parts.push(`100% streak: ${entry.consecutivePerfectPasses}/2`);
+    }
+    if (entry.protectedAfterIncrease) {
+        parts.push(`Fail shield: ${entry.failedSinceIncrease}/5 fails`);
+    }
+    adaptiveTempoStatus.textContent = `${parts.join(' • ')} — Default 100%; slows -10% on <90%, speeds +10% after 2× 100%`;
+}
+
+function applyTempoPercent(pct, persist = true) {
+    tempoPercent = Math.max(40, Math.min(115, Number(pct) || 100));
+    if (tempoSlider) tempoSlider.value = String(tempoPercent);
+    if (tempoVal) tempoVal.textContent = String(tempoPercent);
+    if (tempoBpmVal) tempoBpmVal.textContent = String(getEffectiveBpm());
+    if (persist && activeSong?.id) {
+        const cur = getAdaptiveEntry(activeSong.id);
+        setAdaptiveEntry(activeSong.id, { ...cur, tempoPercent });
+        updateAdaptiveTempoStatusUI();
+    }
+    syncWaitPulse();
+}
+
+function updatePwaStatusUI() {
+    if (!pwaOfflineStatus) return;
+    if (!isOnline) {
+        pwaOfflineStatus.textContent = 'Offline mode active — running from local cache';
+    } else if (isSwCachedReady) {
+        pwaOfflineStatus.textContent = 'Ready offline • Cached on this device • Share → Add to Home Screen on iPad';
+    } else {
+        pwaOfflineStatus.textContent = 'Preparing offline app cache... • Share → Add to Home Screen on iPad';
+    }
+}
+
+async function registerPianoTeacherSW() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+        const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
+        swRegistration = reg;
+        isSwCachedReady = Boolean(navigator.serviceWorker.controller || reg.active);
+        if (reg.installing) {
+            reg.installing.addEventListener('statechange', () => {
+                if (reg.installing?.state === 'activated') {
+                    isSwCachedReady = true;
+                    updatePwaStatusUI();
+                }
+            });
+        }
+        reg.addEventListener('updatefound', () => {
+            const next = reg.installing;
+            if (!next) return;
+            next.addEventListener('statechange', () => {
+                if (next.state === 'activated') {
+                    isSwCachedReady = true;
+                    updatePwaStatusUI();
+                }
+            });
+        });
+        updatePwaStatusUI();
+    } catch (e) {
+        // Ignore on unsupported local dev origins
+    }
+}
+
+function formatNoteDisplayLabel(noteName) {
+    const info = KEY_MAP[noteName];
+    const octave = noteName.replace(/[^0-9-]/g, '');
+    return info ? `${info.label}${octave}` : noteName;
+}
+
+function buildNoteStaffSvg(noteName, isDisabled) {
+    const info = KEY_MAP[noteName];
+    const staffPos = info ? (info.staffPos ?? 0) : 0;
+    const cy = Math.max(8, Math.min(48, 42 - staffPos * 3.5));
+    const cx = 39;
+    const stemUp = staffPos < 4;
+    const noteColor = isDisabled ? '#64748b' : (info ? info.color : '#38bdf8');
+    const stemX = stemUp ? cx + 5.2 : cx - 5.2;
+    const stemY2 = stemUp ? Math.max(4, cy - 20) : Math.min(52, cy + 20);
+
+    const ledgerSvg = staffPos <= -2
+        ? `<line x1="${cx - 9}" y1="${cy}" x2="${cx + 9}" y2="${cy}" stroke="rgba(226,232,240,0.65)" stroke-width="1.4" />`
+        : '';
+    const accidentalSvg = noteName.includes('#')
+        ? `<text x="26" y="${cy + 4}" font-size="14" font-weight="800" fill="${isDisabled ? '#64748b' : '#eab308'}" font-family="system-ui, sans-serif">♯</text>`
+        : '';
+    const slashSvg = isDisabled
+        ? `<line x1="25" y1="${cy + 10}" x2="53" y2="${cy - 10}" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" />`
+        : '';
+
+    return `<svg class="note-toggle-svg" viewBox="0 0 64 56" aria-hidden="true">
+        <line x1="4" y1="14" x2="60" y2="14" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="21" x2="60" y2="21" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="28" x2="60" y2="28" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="35" x2="60" y2="35" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <line x1="4" y1="42" x2="60" y2="42" stroke="rgba(148,163,184,0.48)" stroke-width="1" />
+        <text x="5" y="34" font-size="26" fill="rgba(226,232,240,0.55)" font-family="Georgia, serif">𝄞</text>
+        ${ledgerSvg}
+        ${accidentalSvg}
+        <line x1="${stemX}" y1="${cy}" x2="${stemX}" y2="${stemY2}" stroke="${noteColor}" stroke-width="2" stroke-linecap="round" />
+        <ellipse cx="${cx}" cy="${cy}" rx="6.2" ry="4.4" transform="rotate(-18 ${cx} ${cy})" fill="${noteColor}" />
+        ${slashSvg}
+    </svg>`;
+}
+
+function updateDisabledNotesSummary() {
+    if (disabledNotesSummary) {
+        if (disabledNotes.size === 0) {
+            disabledNotesSummary.textContent = 'Tap a note to remove hard-to-reach keys while keeping song timing';
+        } else {
+            const labels = songMelodyNotes.filter((n) => disabledNotes.has(n)).map(formatNoteDisplayLabel);
+            const rawCount = activeSong?.notes?.length || 0;
+            const skippedCount = (activeSong?.notes || []).filter((n) => disabledNotes.has(n.note)).length;
+            disabledNotesSummary.textContent = `Skipping: ${labels.join(', ')} • ${skippedCount} hidden (${rawCount - skippedCount} left)`;
+        }
+    }
+    if (enableAllNotesBtn) {
+        enableAllNotesBtn.classList.toggle('hidden', disabledNotes.size === 0);
+    }
+}
+
+function renderDisableNotesUI() {
+    if (disableNotesGrid) {
+        disableNotesGrid.innerHTML = '';
+        songMelodyNotes.forEach((noteName) => {
+            const isDisabled = disabledNotes.has(noteName);
+            const displayLabel = formatNoteDisplayLabel(noteName);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `note-toggle-btn${isDisabled ? ' disabled' : ''}`;
+            btn.setAttribute('aria-pressed', String(isDisabled));
+            btn.title = `${isDisabled ? 'Tap to re-enable' : 'Tap to disable'} ${displayLabel} (${noteName})`;
+            btn.innerHTML = `${buildNoteStaffSvg(noteName, isDisabled)}<span class="note-toggle-name">${displayLabel}</span><span class="note-toggle-state">${isDisabled ? '✕ Off' : 'Active'}</span>`;
+            btn.addEventListener('click', () => toggleDisabledNote(noteName));
+            disableNotesGrid.appendChild(btn);
+        });
+    }
+    updateDisabledNotesSummary();
+}
+
+function toggleDisabledNote(noteName) {
+    if (!activeSong) return;
+    if (!disabledNotes.has(noteName)) {
+        const remaining = (activeSong.notes || []).filter(
+            (n) => n.note !== noteName && !disabledNotes.has(n.note)
+        ).length;
+        if (disabledNotes.size >= songMelodyNotes.length - 1 || remaining === 0) {
+            showToast('Keep at least 1 note enabled!', 'try');
+            return;
+        }
+        disabledNotes.add(noteName);
+    } else {
+        disabledNotes.delete(noteName);
+    }
+    persistDisabledNotesForSong(activeSong.id, disabledNotes);
+    renderDisableNotesUI();
+    buildKeyboard();
+    loadSong(activeSong, false);
+    const label = formatNoteDisplayLabel(noteName);
+    showToast(
+        disabledNotes.has(noteName)
+            ? `Disabled ${label} (removed from song)`
+            : `Re-enabled ${label}`,
+        'good'
+    );
+}
+
+function isAnyOverlayOpen() {
+    return (
+        (uploadModal && !uploadModal.classList.contains('hidden')) ||
+        (settingsModal && !settingsModal.classList.contains('hidden')) ||
+        (pathModal && !pathModal.classList.contains('hidden'))
+    );
+}
+
+function beginFromFirstNoteIfWaiting(target, viaMic) {
+    if (mode !== 'tempo' || !waitingForFirstNote || currentIndex !== 0 || !target) {
+        return false;
+    }
+    waitingForFirstNote = false;
+    playheadBeat = target.startBeat;
+    lastClickedBeatInt = Math.floor(playheadBeat);
+    highlightBeatDot(0);
+    lastMatchedTime = performance.now();
+    lastMatchedPitchClass = target.note.replace(/[0-9]/g, '');
+    silentFramesSinceHit = 0;
+    setPlayingState(true);
+    advanceNote(viaMic);
+    return true;
+}
+
 function prepareTimelineNotes(rawNotes, pickupBeats = 0) {
     let cursorBeat = -(pickupBeats || 0);
-    return rawNotes.map((item) => {
+    const positioned = rawNotes.map((item) => {
         const entry = {
             ...item,
             startBeat: cursorBeat,
@@ -502,6 +857,12 @@ function prepareTimelineNotes(rawNotes, pickupBeats = 0) {
         cursorBeat += item.beats;
         return entry;
     });
+    if (disabledNotes.size === 0) return positioned;
+    const filtered = positioned.filter((entry) => !disabledNotes.has(entry.note));
+    return filtered.map((entry, idx) => ({
+        ...entry,
+        lhAttack: idx === 0 || entry.chord !== filtered[idx - 1].chord || entry.phrase !== filtered[idx - 1].phrase
+    }));
 }
 
 function loadSong(song, autoPlay = false) {
@@ -509,6 +870,14 @@ function loadSong(song, autoPlay = false) {
     celebrationModal.classList.add('hidden');
     activeSong = song;
     songSelect.value = song.id;
+
+    syncDisabledNotesForSong(song);
+    const entry = getAdaptiveEntry(song.id);
+    tempoPercent = entry.tempoPercent;
+    if (tempoSlider) tempoSlider.value = String(tempoPercent);
+    if (tempoVal) tempoVal.textContent = String(tempoPercent);
+    updateAdaptiveTempoStatusUI();
+    renderDisableNotesUI();
 
     updateBeatDotsVisibility();
     const bpmCount = getBeatsPerMeasure();
@@ -520,7 +889,7 @@ function loadSong(song, autoPlay = false) {
     const focusPart = song.skillFocus ? ` • ${song.skillFocus}` : '';
     songMetaSubtitle.textContent = `${stepLabel} • ${song.key || 'C Major'} • ${bpmCount}/4 • ${song.notes.length} notes${focusPart}${song.isBuiltIn ? '' : ' • 🔒 Local Browser Cache'}`;
     editSongBtn.classList.toggle('hidden', !!song.isBuiltIn);
-    tempoBpmVal.textContent = String(getEffectiveBpm());
+    if (tempoBpmVal) tempoBpmVal.textContent = String(getEffectiveBpm());
 
     notes = prepareTimelineNotes(song.notes, song.pickupBeats || 0);
     currentIndex = 0;
@@ -529,13 +898,15 @@ function loadSong(song, autoPlay = false) {
     bestStreak = 0;
 
     const firstBeat = notes[0]?.startBeat ?? 0;
+    waitingForFirstNote = mode === 'tempo';
     playheadBeat = mode === 'tempo'
-        ? Math.floor((firstBeat - 3) / bpmCount) * bpmCount
+        ? firstBeat
         : firstBeat - 1.5;
     lastClickedBeatInt = Math.floor(playheadBeat) - 1;
     lastFrameTime = performance.now();
 
-    setPlayingState(autoPlay);
+    buildKeyboard();
+    setPlayingState(mode === 'tempo' ? false : autoPlay);
     updateKeyboardHighlight();
     updateHud();
 }
@@ -606,7 +977,7 @@ function buildKeyboard() {
 
     whiteKeys.forEach((k) => {
         const btn = document.createElement('button');
-        btn.className = 'white-key';
+        btn.className = `white-key${disabledNotes.has(k.note) ? ' disabled-key' : ''}`;
         btn.dataset.note = k.note;
         btn.style.setProperty('--key-color', k.color);
         btn.innerHTML = `
@@ -629,7 +1000,7 @@ function buildKeyboard() {
         if (leftWhiteIdx === undefined) return;
         const leftPercent = ((leftWhiteIdx + 1) / whiteCount) * 100 - blackOffsetPct;
         const btn = document.createElement('button');
-        btn.className = 'black-key';
+        btn.className = `black-key${disabledNotes.has(k.note) ? ' disabled-key' : ''}`;
         btn.dataset.note = k.note;
         btn.style.left = `${leftPercent}%`;
         btn.style.setProperty('--key-color', k.color);
@@ -685,10 +1056,17 @@ function updateKeyboardHighlight() {
         lhCalloutGroup.classList.add('hidden');
     }
 
+    if (rhCalloutLabel) {
+        rhCalloutLabel.classList.toggle('hidden', !includeLeftHand);
+    }
+
     calloutNote.textContent = keyInfo ? keyInfo.label : target.note;
     calloutNote.style.background = keyInfo ? keyInfo.color : '#38bdf8';
     calloutLyric.textContent = target.lyric ? `"${target.lyric}"` : target.note;
-    calloutHint.textContent = FINGER_NAMES[target.finger] || target.note;
+    if (calloutHint) {
+        calloutHint.textContent = '';
+        calloutHint.classList.add('hidden');
+    }
 }
 
 function updateHud() {
@@ -747,10 +1125,9 @@ function advanceNote(viaMic = false) {
     streak++;
     if (streak > bestStreak) bestStreak = streak;
 
-    const rect = canvas.getBoundingClientRect();
     const keyInfo = KEY_MAP[target.note];
-    const playheadX = Math.min(185, Math.max(115, rect.width * 0.23));
-    const staffY = staffPosToY(keyInfo ? keyInfo.staffPos : 0, rect.height);
+    const playheadX = Math.min(185, Math.max(115, canvasCssWidth * 0.23));
+    const staffY = staffPosToY(keyInfo ? keyInfo.staffPos : 0, canvasCssHeight);
     spawnSparkles(playheadX, staffY, keyInfo ? keyInfo.color : '#22c55e');
     flashKey(target.note, 'heard-right');
 
@@ -783,7 +1160,6 @@ function handleManualKeyPress(keyInfo) {
     stopDemo();
     audio.ensureAudioContext();
     audio.playNote(keyInfo.freq, 0.55);
-    if (!isPlaying) setPlayingState(true);
     const target = notes[currentIndex];
     if (!target) return;
 
@@ -791,6 +1167,19 @@ function handleManualKeyPress(keyInfo) {
         if (keyInfo.note === target.lhNote) flashKey(keyInfo.note, 'heard-right');
         return;
     }
+
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (pitchMatchesTarget(keyInfo.note, target.note)) {
+            beginFromFirstNoteIfWaiting(target, false);
+        } else {
+            flashKey(keyInfo.note, 'heard-wrong');
+            const tgtInfo = KEY_MAP[target.note];
+            showToast(`Play ${tgtInfo ? tgtInfo.label : target.note} to start!`, 'try');
+        }
+        return;
+    }
+
+    if (!isPlaying) setPlayingState(true);
 
     const timing = getNoteTimingState(target);
     if (timing.status === 'early') {
@@ -825,17 +1214,93 @@ function findMatchingDetectedNote(targetNote, noteInfo, spectralNoteInfo, active
     return null;
 }
 
-function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack }) {
+function handleMidiStatus(status) {
+    if (!status) return;
+    if (status.devices && status.devices.length > 0) {
+        micStatusText.textContent = `🎹 MIDI ready: ${status.devices[0]}`;
+        micDot.classList.remove('warn');
+        micDot.classList.add('live');
+    } else if (audio.inputMode === 'line_in' && !micActive) {
+        micStatusText.textContent = status.supported
+            ? 'Line-In / MIDI ready — plug cable & turn on input'
+            : 'Line-In ready (iPad Safari uses audio cable; Web MIDI needs wrapper app)';
+    }
+}
+
+function handleMidiNoteOn(noteInfo) {
+    if (!noteInfo) return;
+    micStatusText.textContent = `🎹 MIDI: ${noteInfo.note} (${noteInfo.freq} Hz)`;
+    if (isDemoPlaying || isAnyOverlayOpen() || currentIndex >= notes.length) return;
+
+    const target = notes[currentIndex];
+    const matched = pitchMatchesTarget(noteInfo.note, target.note);
+
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (matched) {
+            beginFromFirstNoteIfWaiting(target, true);
+        } else if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
+            lastWrongNote = noteInfo.note;
+            flashKey(noteInfo.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+        return;
+    }
+
+    if (!isPlaying) {
+        if (matched) setPlayingState(true);
+        return;
+    }
+
+    const timing = getNoteTimingState(target);
+    if (timing.status !== 'in_zone') {
+        if (matched && timing.status === 'early') {
+            const nowEarly = performance.now();
+            if (nowEarly - lastTooEarlyToastTime > 700) {
+                lastTooEarlyToastTime = nowEarly;
+                showToast('Wait for the blue line!', 'try');
+            }
+        }
+        return;
+    }
+
+    if (matched) {
+        lastMatchedTime = performance.now();
+        lastMatchedPitchClass = noteInfo.pitchClass;
+        silentFramesSinceHit = 0;
+        advanceNote(true);
+    } else if (keyElements[noteInfo.note] && noteInfo.note !== lastWrongNote) {
+        lastWrongNote = noteInfo.note;
+        flashKey(noteInfo.note, 'heard-wrong');
+        if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+        wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+    }
+}
+
+function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, confidence, isAttack, rejectedReason }) {
     micMeterFill.style.width = `${Math.min(100, Math.round(rms * 1100))}%`;
 
     const primaryHeard = noteInfo || spectralNoteInfo || (activeSpectralNotes && activeSpectralNotes[0]) || null;
     if (!primaryHeard || confidence < 0.55) {
         silentFramesSinceHit++;
-        if (silentFramesSinceHit > 6) micStatusText.textContent = 'Listening... play your piano!';
+        const nowTs = performance.now();
+        if (rejectedReason === 'drum_noise') {
+            lastFilterStatusTime = nowTs;
+            micStatusText.textContent = '🥁 Filtered drum/noise';
+        } else if (rejectedReason === 'voice_glide') {
+            lastFilterStatusTime = nowTs;
+            micStatusText.textContent = '🗣️ Filtered voice/glide';
+        } else if (rejectedReason === 'room_gate') {
+            if (nowTs - lastFilterStatusTime > 600) {
+                micStatusText.textContent = 'Listening... (gated)';
+            }
+        } else if (silentFramesSinceHit > 6 && nowTs - lastFilterStatusTime > 550) {
+            micStatusText.textContent = 'Listening... play your piano!';
+        }
         return;
     }
 
-    if (isDemoPlaying || !uploadModal.classList.contains('hidden') || currentIndex >= notes.length) {
+    if (isDemoPlaying || isAnyOverlayOpen() || currentIndex >= notes.length) {
         micStatusText.textContent = `Hearing: ${primaryHeard.note} (${primaryHeard.freq} Hz)`;
         return;
     }
@@ -844,6 +1309,18 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     const matchedInfo = findMatchingDetectedNote(target.note, noteInfo, spectralNoteInfo, activeSpectralNotes);
     const displayInfo = matchedInfo || primaryHeard;
     micStatusText.textContent = `Hearing: ${displayInfo.note} (${displayInfo.freq} Hz)`;
+
+    if (mode === 'tempo' && waitingForFirstNote && currentIndex === 0) {
+        if (matchedInfo) {
+            beginFromFirstNoteIfWaiting(target, true);
+        } else if (keyElements[primaryHeard.note] && primaryHeard.note !== lastWrongNote) {
+            lastWrongNote = primaryHeard.note;
+            flashKey(primaryHeard.note, 'heard-wrong');
+            if (wrongFlashTimer) clearTimeout(wrongFlashTimer);
+            wrongFlashTimer = setTimeout(() => { lastWrongNote = null; }, 350);
+        }
+        return;
+    }
 
     if (!isPlaying) {
         if (matchedInfo) {
@@ -893,14 +1370,14 @@ function handleMicPitch({ noteInfo, spectralNoteInfo, activeSpectralNotes, rms, 
     }
 }
 
-// --- Demo Play ---
+// --- Demonstrate Song Playback (with 1-second rolling start) ---
 function stopDemo() {
     isDemoPlaying = false;
     if (demoTimeout) {
         clearTimeout(demoTimeout);
         demoTimeout = null;
     }
-    demoBtn.textContent = '🔊 Demo';
+    demoBtn.textContent = '🔊 Demonstrate Song';
     syncWaitPulse();
 }
 
@@ -911,16 +1388,19 @@ function startDemo() {
     }
     stopWaitPulse();
     audio.ensureAudioContext();
+    waitingForFirstNote = false;
     isDemoPlaying = true;
-    demoBtn.textContent = '⏹ Stop';
+    demoBtn.textContent = '⏹ Stop Demo';
 
     if (currentIndex >= notes.length) {
         currentIndex = 0;
-        playheadBeat = -1.0;
-    } else {
-        playheadBeat = notes[currentIndex].startBeat;
     }
+    const beatsPerSec = getEffectiveBpm() / 60;
+    // 1.0-second rolling start so notes visibly approach the blue vertical line before Note 0 plays
+    playheadBeat = (notes[currentIndex]?.startBeat ?? 0) - beatsPerSec * 1.0;
     lastClickedBeatInt = Math.floor(playheadBeat) - 1;
+    lastFrameTime = performance.now();
+    updateKeyboardHighlight();
 
     const playStep = () => {
         if (!isDemoPlaying || currentIndex >= notes.length) {
@@ -959,14 +1439,29 @@ function startDemo() {
             }
         }, durMs);
     };
-    playStep();
+
+    demoTimeout = setTimeout(() => {
+        if (!isDemoPlaying) return;
+        playheadBeat = notes[currentIndex]?.startBeat ?? 0;
+        playStep();
+    }, 1000);
 }
 
 function showCelebration() {
     stopDemo();
     stopWaitPulse();
+    isPlaying = false;
+    playPauseBtn.textContent = '▶ Play';
     const pct = notes.length > 0 ? Math.round((hits / notes.length) * 100) : 100;
     const { earnedStars, passed, newlyPassed } = recordSongCompletion(activeSong.id, pct);
+
+    // Evaluate per-song Adaptive BPM rule
+    const curAdaptive = getAdaptiveEntry(activeSong.id);
+    const { next: nextAdaptive, message: tempoMessage } = evaluateAdaptiveTempoState(curAdaptive, pct);
+    setAdaptiveEntry(activeSong.id, nextAdaptive);
+    applyTempoPercent(nextAdaptive.tempoPercent, false);
+    updateAdaptiveTempoStatusUI();
+
     populateSongSelect();
 
     modalStars.textContent = earnedStars >= 3 ? '⭐⭐⭐' : earnedStars === 2 ? '⭐⭐' : '⭐';
@@ -986,6 +1481,11 @@ function showCelebration() {
             modalPassNote.textContent = 'Hit 80%+ to pass and check this song off in your Difficulty Path!';
         }
         modalPassNote.classList.remove('hidden');
+    }
+
+    if (modalTempoNote) {
+        modalTempoNote.textContent = tempoMessage;
+        modalTempoNote.classList.toggle('hidden', !tempoMessage);
     }
 
     pendingNextSong = getNextSongInOrder(activeSong);
@@ -1027,8 +1527,10 @@ function bassPosToY(bassPos, canvasHeight) {
 function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    canvasCssWidth = Math.max(1, rect.width);
+    canvasCssHeight = Math.max(1, rect.height);
+    canvas.width = Math.max(1, Math.floor(canvasCssWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(canvasCssHeight * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
@@ -1067,9 +1569,8 @@ function renderStaff(now) {
         }
     }
 
-    const rect = canvas.getBoundingClientRect();
-    const w = rect.width;
-    const h = rect.height;
+    const w = canvasCssWidth;
+    const h = canvasCssHeight;
     ctx.clearRect(0, 0, w, h);
 
     const { lineSpacing } = getStaffMetrics(h);
@@ -1202,11 +1703,18 @@ function renderStaff(now) {
     ctx.stroke();
 
     const firstBeat = notes[0]?.startBeat ?? 0;
-    if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
+    if (mode === 'tempo' && waitingForFirstNote && !isDemoPlaying && currentIndex === 0 && targetNote) {
+        const firstInfo = KEY_MAP[targetNote.note];
+        const firstLabel = firstInfo ? firstInfo.label : targetNote.note;
+        ctx.fillStyle = '#4ade80';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🎹 Play ${firstLabel} to start!`, Math.min(w - 160, playheadX + 190), staffPosToY(4, h));
+    } else if (mode === 'tempo' && !isPlaying && !isDemoPlaying && currentIndex === 0) {
         ctx.fillStyle = '#38bdf8';
         ctx.font = '800 20px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Tap ▶ Play (or play first key) to start scrolling!', playheadX + 225, staffPosToY(4, h));
+        ctx.fillText('Tap ▶ Play (or play first key) to start scrolling!', Math.min(w - 200, playheadX + 225), staffPosToY(4, h));
     } else if (mode === 'tempo' && isPlaying && playheadBeat < firstBeat) {
         const countNum = Math.min(bpmCount, Math.max(1, bpmCount + 1 + Math.floor(playheadBeat - firstBeat)));
         ctx.fillStyle = '#fbbf24';
@@ -1322,13 +1830,24 @@ function renderStaff(now) {
         ctx.textAlign = 'center';
         ctx.fillText(keyInfo.label, x, y + 1);
 
+        const lyricY = includeLeftHand
+            ? (staffPosToY(-2.4, h) + bassPosToY(9.2, h)) / 2
+            : staffPosToY(-3.3, h);
         if (item.lyric) {
-            const lyricY = includeLeftHand
-                ? (staffPosToY(-2.4, h) + bassPosToY(9.2, h)) / 2
-                : staffPosToY(-3.3, h);
             ctx.fillStyle = isCurrent ? '#ffffff' : isPast ? 'rgba(148,163,184,0.4)' : '#cbd5e1';
             ctx.font = `${isCurrent ? '800 15px' : '600 13px'} system-ui, sans-serif`;
             ctx.fillText(item.lyric, x, lyricY);
+        }
+
+        if (showFingers && item.finger) {
+            ctx.fillStyle = isCurrent ? '#fde047' : 'rgba(148,163,184,0.65)';
+            ctx.font = 'bold 11px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            if (includeLeftHand) {
+                ctx.fillText(String(item.finger), x, y - radiusY - 9);
+            } else {
+                ctx.fillText(`(${item.finger})`, x, lyricY + (item.lyric ? 17 : 2));
+            }
         }
 
         if (includeLeftHand && item.lhAttack && item.lhNote) {
@@ -1361,6 +1880,12 @@ function renderStaff(now) {
             ctx.font = 'bold 11px system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(lhInfo ? lhInfo.label : item.lhNote, x, by + 1);
+
+            if (showFingers && item.lhFinger) {
+                ctx.fillStyle = '#a5b4fc';
+                ctx.font = 'bold 10px system-ui, sans-serif';
+                ctx.fillText(`L${item.lhFinger}`, x, by + lineSpacing * 1.15);
+            }
         }
     }
 
@@ -1631,7 +2156,14 @@ deleteSongBtn.addEventListener('click', async () => {
 // Local Cache Backup / Restore JSON
 backupLibBtn.addEventListener('click', async () => {
     const localSongs = await getAllLocalUserSongs();
-    const blob = new Blob([JSON.stringify({ version: 2, songs: localSongs, progress: songProgress }, null, 2)], { type: 'application/json' });
+    const payload = {
+        version: 3,
+        songs: localSongs,
+        progress: songProgress,
+        adaptiveTempo: adaptiveTempoMap,
+        disabledNotes: disabledNotesMap
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1646,9 +2178,19 @@ restoreLibInput.addEventListener('change', async (e) => {
     try {
         const parsed = JSON.parse(await file.text());
         const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
-        if (parsed && !Array.isArray(parsed) && parsed.progress && typeof parsed.progress === 'object') {
-            songProgress = { ...songProgress, ...parsed.progress };
-            saveSongProgress(songProgress);
+        if (parsed && !Array.isArray(parsed)) {
+            if (parsed.progress && typeof parsed.progress === 'object') {
+                songProgress = { ...songProgress, ...parsed.progress };
+                saveSongProgress(songProgress);
+            }
+            if (parsed.adaptiveTempo && typeof parsed.adaptiveTempo === 'object') {
+                adaptiveTempoMap = { ...adaptiveTempoMap, ...parsed.adaptiveTempo };
+                saveAllAdaptiveTempo(adaptiveTempoMap);
+            }
+            if (parsed.disabledNotes && typeof parsed.disabledNotes === 'object') {
+                disabledNotesMap = { ...disabledNotesMap, ...parsed.disabledNotes };
+                saveAllDisabledNotes(disabledNotesMap);
+            }
         }
         let lastId = null;
         for (const s of list) {
@@ -1663,6 +2205,110 @@ restoreLibInput.addEventListener('change', async (e) => {
         alert('Invalid backup JSON file: ' + err.message);
     }
 });
+
+// Settings Modal Wiring
+if (settingsBtn && settingsModal) {
+    settingsBtn.addEventListener('click', () => {
+        updateAdaptiveTempoStatusUI();
+        renderDisableNotesUI();
+        updatePwaStatusUI();
+        settingsModal.classList.remove('hidden');
+    });
+}
+if (settingsCloseBtn && settingsModal) {
+    settingsCloseBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+}
+if (settingsModal) {
+    settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) settingsModal.classList.add('hidden');
+    });
+}
+if (enableAllNotesBtn) {
+    enableAllNotesBtn.addEventListener('click', () => {
+        if (!activeSong) return;
+        disabledNotes.clear();
+        persistDisabledNotesForSong(activeSong.id, disabledNotes);
+        renderDisableNotesUI();
+        buildKeyboard();
+        loadSong(activeSong, false);
+        showToast('All notes re-enabled!', 'good');
+    });
+}
+if (resetAdaptiveBtn) {
+    resetAdaptiveBtn.addEventListener('click', () => {
+        if (!activeSong) return;
+        setAdaptiveEntry(activeSong.id, defaultAdaptiveEntry());
+        applyTempoPercent(100, false);
+        updateAdaptiveTempoStatusUI();
+        showToast('Adaptive BPM reset to 100%', 'good');
+    });
+}
+if (audioModeSelect) {
+    audioModeSelect.addEventListener('change', async (e) => {
+        const modeVal = e.target.value;
+        await audio.setInputMode(modeVal);
+        if (micGainSelect && INPUT_MODES[modeVal]) {
+            const matchOpt = Array.from(micGainSelect.options).find(
+                (o) => Math.abs(Number(o.value) - INPUT_MODES[modeVal].defaultGain) < 0.2
+            );
+            if (matchOpt) micGainSelect.value = matchOpt.value;
+        }
+        showToast(`Filter: ${INPUT_MODES[modeVal]?.label || modeVal}`, 'good');
+    });
+}
+if (calibrateNoiseBtn) {
+    calibrateNoiseBtn.addEventListener('click', async () => {
+        if (!micActive) {
+            showToast('Turn on microphone first!', 'try');
+            return;
+        }
+        calibrateNoiseBtn.disabled = true;
+        const origLabel = calibrateNoiseBtn.textContent;
+        try {
+            await audio.calibrateRoomNoise(2500, (p) => {
+                calibrateNoiseBtn.textContent = `Listening ${Math.round(p * 100)}%`;
+            });
+            showToast('Room noise calibrated!', 'good');
+        } catch (err) {
+            showToast(err.message || 'Calibration failed', 'try');
+        } finally {
+            calibrateNoiseBtn.textContent = origLabel;
+            calibrateNoiseBtn.disabled = false;
+        }
+    });
+}
+if (pwaUpdateBtn) {
+    pwaUpdateBtn.addEventListener('click', async () => {
+        if (!isOnline) {
+            showToast('Offline — connect to Wi-Fi to update.', 'try');
+            return;
+        }
+        if (!swRegistration) {
+            showToast('Offline cache initializes on live build.', 'good');
+            return;
+        }
+        try {
+            const prevActive = swRegistration.active;
+            await swRegistration.update();
+            const pending = swRegistration.waiting || swRegistration.installing;
+            if (pending) {
+                if (pending === swRegistration.waiting) {
+                    pending.postMessage({ type: 'SKIP_WAITING' });
+                }
+                showToast('Updating offline cache…', 'good');
+                pending.addEventListener('statechange', () => {
+                    if (pending.state === 'activated' && prevActive !== pending) {
+                        window.location.reload();
+                    }
+                });
+            } else {
+                showToast('PianoTeacher is up to date!', 'good');
+            }
+        } catch (e) {
+            showToast('Could not check for update right now.', 'try');
+        }
+    });
+}
 
 // --- Main Controls Event Listeners ---
 if (learningPathBtn) {
@@ -1685,13 +2331,25 @@ songSelect.addEventListener('change', (e) => {
     if (found) loadSong(found, false);
 });
 
+async function autoEnableMicOnLoad() {
+    try {
+        await audio.startMicrophone(handleMicPitch, handleMicStateChange);
+        autoMicPendingGesture = false;
+    } catch (err) {
+        autoMicPendingGesture = true;
+        micStatusText.textContent = 'Tap anywhere to activate mic (auto-on)';
+    }
+}
+
 micBtn.addEventListener('click', async () => {
     const health = audio.getHealthStatus();
     if (micActive && health.state === 'listening') {
+        autoMicPendingGesture = false;
         audio.stopMicrophone();
         return;
     }
     try {
+        autoMicPendingGesture = false;
         micStatusText.textContent = 'Requesting iPad microphone permission...';
         await audio.startMicrophone(handleMicPitch, handleMicStateChange);
     } catch (err) {
@@ -1711,8 +2369,16 @@ window.addEventListener('pageshow', () => {
     if (micActive) audio.ensureMicrophoneAlive();
 });
 
+window.addEventListener('online', () => { isOnline = true; updatePwaStatusUI(); });
+window.addEventListener('offline', () => { isOnline = false; updatePwaStatusUI(); });
+
 document.addEventListener('pointerdown', (e) => {
     if (e.target && e.target.closest && e.target.closest('#micBtn')) return;
+    if (autoMicPendingGesture && !micActive) {
+        autoMicPendingGesture = false;
+        audio.startMicrophone(handleMicPitch, handleMicStateChange).catch(() => {});
+        return;
+    }
     if (micActive) audio.ensureMicrophoneAlive();
 }, { passive: true });
 
@@ -1770,10 +2436,7 @@ modeTempoBtn.addEventListener('click', () => {
 });
 
 tempoSlider.addEventListener('input', (e) => {
-    tempoPercent = Number(e.target.value);
-    tempoVal.textContent = String(tempoPercent);
-    tempoBpmVal.textContent = String(getEffectiveBpm());
-    syncWaitPulse();
+    applyTempoPercent(Number(e.target.value), true);
 });
 
 if (micGainSelect) {
@@ -1784,9 +2447,9 @@ if (micGainSelect) {
 }
 
 if (timingMarginSelect) {
-    timingMarginKey = timingMarginSelect.value || 'normal';
+    timingMarginKey = timingMarginSelect.value || 'tight';
     timingMarginSelect.addEventListener('change', (e) => {
-        timingMarginKey = e.target.value || 'normal';
+        timingMarginKey = e.target.value || 'tight';
     });
 }
 
@@ -1810,10 +2473,18 @@ if (modalNextSongBtn) {
 modalCloseBtn.addEventListener('click', () => celebrationModal.classList.add('hidden'));
 window.addEventListener('resize', resizeCanvas);
 
+// Observe staff container resizes so canvas size is always cached without 60fps layout reads
+const staffWrapEl = document.querySelector('.staff-wrap');
+if (staffWrapEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => resizeCanvas()).observe(staffWrapEl);
+}
+
 // --- Init ---
 populateKeySigDropdown();
 beatToggleBtn.classList.add('beat-on');
-buildKeyboard();
 resizeCanvas();
 refreshSongLibrary();
+registerPianoTeacherSW();
+audio.connectMidi(handleMidiNoteOn, handleMidiStatus);
+autoEnableMicOnLoad();
 requestAnimationFrame(renderStaff);

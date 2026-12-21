@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PianoTeacher" />
+    <meta name="theme-color" content="#0b1120" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <title>PianoTeacher • Local Sheet Music Trainer</title>
     <link rel="stylesheet" href="./style.css" />
 
@@ -43,58 +49,29 @@
                 <button id="editSongBtn" class="pill-btn secondary hidden" title="Edit or delete this locally cached song">✏️ Edit</button>
 
                 <div class="mode-toggle" role="group" aria-label="Practice Mode">
-                    <button id="modeTempoBtn" class="mode-btn active" title="Scrolls continuously in time with the beat">⏱️ Tempo</button>
+                    <button id="modeTempoBtn" class="mode-btn active" title="Waits on the first note, then scrolls continuously in time with the beat">⏱️ Tempo</button>
                     <button id="modeWaitBtn" class="mode-btn" title="Scrolls at tempo and pauses at the line until you play each note">🎯 Wait</button>
                 </div>
 
-                <button id="playPauseBtn" class="pill-btn primary">▶ Play</button>
-
-                <div id="tempoWrap" class="tempo-wrap">
-                    <label for="tempoSlider"><span id="tempoBpmVal">75</span> BPM (<span id="tempoVal">75</span>%)</label>
-                    <input id="tempoSlider" type="range" min="45" max="115" value="75" step="5" />
-                </div>
-
-                <button id="leftHandToggleBtn" class="pill-btn secondary">🎹 Left Hand: OFF</button>
-                <button id="beatToggleBtn" class="pill-btn secondary">🥁 Beat: ON</button>
-                <button id="demoBtn" class="pill-btn secondary">🔊 Demo</button>
+                <button id="playPauseBtn" class="pill-btn primary" title="Start or pause scrolling at tempo">▶ Play</button>
+                <button id="beatToggleBtn" class="pill-btn secondary" title="Play steady metronome beat click">🥁 Beat: ON</button>
+                <button id="demoBtn" class="pill-btn secondary" title="Watch and listen with a 1-second rolling start">🔊 Demonstrate Song</button>
                 <button id="restartBtn" class="pill-btn secondary">↺ Restart</button>
+                <button id="settingsBtn" class="pill-btn secondary" title="Audio filter, gain, margin, left hand, disable notes, adaptive tempo, backup, and offline PWA settings">⚙️ Settings</button>
                 <button id="micBtn" class="pill-btn mic-btn pulse">🎤 Turn On Mic</button>
             </div>
         </header>
 
-        <!-- HUD Strip -->
+        <!-- Clean Live Status, Progress & Mic Meter Strip -->
         <section class="hud-bar">
             <div class="hud-left">
-                <div class="mic-status-pill">
+                <div class="mic-status-pill" id="micStatusPill">
                     <span class="mic-dot" id="micDot"></span>
-                    <span id="micStatusText">Mic off — tap "Turn On Mic" or tap keys below</span>
+                    <span id="micStatusText">Starting microphone automatically...</span>
                 </div>
                 <div class="meter-track" title="Microphone input level">
                     <div class="meter-fill" id="micMeterFill"></div>
                 </div>
-                <select id="micGainSelect" class="pill-select compact-select" title="Microphone sensitivity boost for quieter pianos or distant iPad placement" aria-label="Mic Sensitivity">
-                    <option value="1.3">🎙️ Gain: Normal</option>
-                    <option value="2.4" selected>🎙️ Gain: High</option>
-                    <option value="4.5">🎙️ Gain: Max Boost</option>
-                </select>
-                <select id="timingMarginSelect" class="pill-select compact-select" title="How close to the blue vertical line a note must be played to count" aria-label="Timing Margin">
-                    <option value="tight">🎯 Margin: Tight (±0.22b)</option>
-                    <option value="normal" selected>🎯 Margin: Normal (±0.35b)</option>
-                    <option value="relaxed">🎯 Margin: Relaxed (±0.50b)</option>
-                </select>
-                <label class="checkbox-pill">
-                    <input type="checkbox" id="octaveFlexCheck" checked />
-                    <span>Any Octave</span>
-                </label>
-                <label class="checkbox-pill">
-                    <input type="checkbox" id="showFingersCheck" checked />
-                    <span>Fingers</span>
-                </label>
-                <button id="backupLibBtn" class="tiny-link-btn" title="Download backup JSON of your local songs">⬇ Backup Cache</button>
-                <label class="tiny-link-btn" title="Restore local songs from backup JSON">
-                    ⬆ Restore
-                    <input type="file" id="restoreLibInput" accept="application/json" style="display:none;" />
-                </label>
             </div>
 
             <div class="hud-right">
@@ -116,17 +93,17 @@
 
         <!-- SimplyPiano-Style Scrolling Staff -->
         <main class="stage">
-            <div class="target-callout">
+            <div class="target-callout" id="targetCallout">
                 <div id="lhCalloutGroup" class="lh-callout-group hidden">
                     <span class="callout-label">LEFT HAND</span>
                     <span class="callout-note lh-badge" id="calloutLhNote">C</span>
                     <span class="callout-hint" id="calloutLhHint">LH 5</span>
                     <span class="callout-divider">+</span>
                 </div>
-                <span class="callout-label">RIGHT HAND</span>
+                <span class="callout-label hidden" id="rhCalloutLabel">RIGHT HAND</span>
                 <span class="callout-note" id="calloutNote">E</span>
                 <span class="callout-lyric" id="calloutLyric">"Joy-"</span>
-                <span class="callout-hint" id="calloutHint">Finger 3</span>
+                <span class="callout-hint hidden" id="calloutHint"></span>
             </div>
 
             <div class="staff-wrap">
@@ -250,6 +227,146 @@
         </div>
     </div>
 
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div class="modal-card settings-card">
+            <div class="settings-header">
+                <h2 id="settingsModalTitle">⚙️ Practice &amp; Audio Settings</h2>
+                <button id="settingsCloseBtn" class="pill-btn primary compact-btn" type="button">✓ Done</button>
+            </div>
+
+            <div class="settings-grid">
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Left Hand Accompaniment</strong>
+                        <span>Show Bass Clef Grand Staff &amp; 2-octave keyboard</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="leftHandToggleBtn" class="pill-btn secondary compact-btn" type="button" title="Toggle Left Hand bass accompaniment (Grand Staff + 2-octave keyboard)">🎹 Left Hand: OFF</button>
+                    </div>
+                </div>
+
+                <div class="settings-row disable-notes-row">
+                    <div class="disable-notes-header">
+                        <div class="settings-row-label">
+                            <strong>🚫 Disable Notes (Simplify)</strong>
+                            <span id="disabledNotesSummary">Tap a note to remove hard-to-reach keys while keeping song timing</span>
+                        </div>
+                        <button id="enableAllNotesBtn" class="pill-btn secondary compact-btn hidden" type="button">↺ Enable All</button>
+                    </div>
+                    <div id="disableNotesGrid" class="disable-notes-grid" role="group" aria-label="Toggle individual notes to simplify the active song"></div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Mic Sensitivity Gain</strong>
+                        <span>Boost for quieter pianos or distant iPad placement</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="micGainSelect" class="pill-select compact-select" aria-label="Mic Sensitivity">
+                            <option value="1.3">🎙️ Gain: Normal</option>
+                            <option value="2.4" selected>🎙️ Gain: High</option>
+                            <option value="4.5">🎙️ Gain: Max Boost</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Blue-Line Timing Margin</strong>
+                        <span>How close to the blue vertical line a note must be played</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="timingMarginSelect" class="pill-select compact-select" aria-label="Timing Margin">
+                            <option value="tight" selected>🎯 Margin: Tight (±0.22b)</option>
+                            <option value="normal">🎯 Margin: Normal (±0.35b)</option>
+                            <option value="relaxed">🎯 Margin: Relaxed (±0.50b)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Voice / Drum Filter &amp; Input</strong>
+                        <span>Filter voices/drums or plug in Line-In / MIDI cable</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <select id="audioModeSelect" class="pill-select compact-select" aria-label="Audio Filter Mode">
+                            <option value="piano_filter" selected>🛡️ Filter: Piano Only</option>
+                            <option value="church_noisy">🔊 Filter: Noisy Room</option>
+                            <option value="line_in">🔌 Input: Line-In / MIDI</option>
+                        </select>
+                        <button id="calibrateNoiseBtn" class="pill-btn secondary compact-btn" type="button" title="Measure ambient room noise for 2.5s so voices stay below the piano gate">🎛️ Calibrate</button>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Matching &amp; Display</strong>
+                        <span>Allow any octave or show finger numbers on keys</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <label class="checkbox-pill" title="Matches the right note letter even if played an octave higher or lower">
+                            <input type="checkbox" id="octaveFlexCheck" checked />
+                            <span>Any Octave</span>
+                        </label>
+                        <label class="checkbox-pill" title="Show suggested right-hand finger numbers (1=Thumb, 5=Pinky)">
+                            <input type="checkbox" id="showFingersCheck" checked />
+                            <span>Fingers</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>Tempo Speed (BPM)</strong>
+                        <span>Manually override playback &amp; scroll speed</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <div id="tempoWrap" class="tempo-wrap">
+                            <label for="tempoSlider"><span id="tempoBpmVal">88</span> BPM (<span id="tempoVal">100</span>%)</label>
+                            <input id="tempoSlider" type="range" min="40" max="115" value="100" step="5" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-row adaptive-row">
+                    <div class="settings-row-label">
+                        <strong>Adaptive BPM</strong>
+                        <span id="adaptiveTempoStatus">Default 100% BPM • Slows -10% on &lt;90%; speeds +10% after 2× 100% passes (5-fail shield after increase)</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="resetAdaptiveBtn" class="pill-btn secondary compact-btn" type="button" title="Reset adaptive tempo progress for this song back to 100%">↺ Reset to 100%</button>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>📚 Local Library Backup</strong>
+                        <span>Export or restore uploaded songs, star progress, adaptive BPM &amp; disabled notes</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="backupLibBtn" class="pill-btn secondary compact-btn" type="button" title="Download backup JSON of your local songs and progress">⬇ Backup JSON</button>
+                        <label class="pill-btn secondary compact-btn file-pick-btn" title="Restore local songs and progress from backup JSON">
+                            ⬆ Restore JSON
+                            <input type="file" id="restoreLibInput" accept="application/json" hidden />
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row-label">
+                        <strong>📲 Offline App (PWA)</strong>
+                        <span id="pwaOfflineStatus">Checking offline cache... • Share → Add to Home Screen on iPad</span>
+                    </div>
+                    <div class="settings-row-controls">
+                        <button id="pwaUpdateBtn" class="pill-btn secondary compact-btn" type="button" title="Refresh cached offline app files while online">🔄 Update App</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Celebration Modal -->
     <div id="celebrationModal" class="modal-overlay hidden">
         <div class="modal-card">
@@ -257,6 +374,7 @@
             <h2 id="modalTitle">Awesome Job!</h2>
             <p id="modalSummary">You completed the song!</p>
             <p id="modalPassNote" class="modal-pass-note hidden"></p>
+            <p id="modalTempoNote" class="modal-tempo-note hidden"></p>
             <div class="modal-actions">
                 <button id="modalReplayBtn" class="pill-btn secondary">↺ Play Again</button>
                 <button id="modalNextSongBtn" class="pill-btn primary hidden">Next Song →</button>
