@@ -6,4 +6,5 @@ frontend/dist
 dev/dist
 taorpg/dist
 woodsman/dist
+typing/dist
 .DS_Store

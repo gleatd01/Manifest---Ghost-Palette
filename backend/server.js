@@ -167,6 +167,25 @@ app.use('/pianoteacher', (req, res, next) => {
     }
 }));
 
+// Typing Quest Studio: /typing/ (public kid-friendly learn-to-type game with stories, comics & client-side OCR)
+app.use('/typing', (req, res, next) => {
+    if (req.originalUrl === '/typing') {
+        return res.redirect(302, '/typing/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../typing/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/typing/assets/*', (req, res) => res.status(404).end());
+app.get(['/typing', '/typing/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../typing/dist', 'index.html'));
+});
+
 // Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)
 const TAORPG_PUBLIC_PWA_PATHS = new Set([
     '/manifest.json',

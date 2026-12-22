@@ -47,6 +47,22 @@
                 '1-Hand & 2-Hand Grand Staff with Tempo, Wait, and Demo modes',
                 'Client-side MusicXML, MIDI, PDF & photo sheet-music importer'
             ]
+        },
+        {
+            id: 'typing',
+            title: 'Typing Quest Studio',
+            subtitle: 'Kid-Friendly Learn-to-Type Game with Short Stories & Comic OCR',
+            href: '/typing/',
+            ctaLabel: '⌨️ Play Typing Quest',
+            description:
+                'Built for ages 7–8! Configure your keyboard and find the F/J bumps, then type through 16 public-domain short stories, 6 colorful comics, or snap any age-appropriate comic with built-in browser OCR while letters turn green right inside speech bubbles.',
+            badges: ['Ages 7–8 Friendly', '16 Short Stories', 'Comic OCR Studio', 'Virtual Keyboard + Tips'],
+            highlights: [
+                '3-step Key Setup Wizard (US/UK QWERTY, Dvorak, Colemak + F/J bumps)',
+                'Color-coded Virtual Keyboard, opposite-hand Shift & glowing hands coach',
+                '6 illustrated comics + Tesseract.js client-side Comic OCR with word highlights',
+                'All 10 typing tips, key mastery heatmap, read-aloud & smart weak-key drills'
+            ]
         }
     ];
 </script>
@@ -62,7 +78,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -84,6 +100,20 @@
                                 <line x1="27" y1="62" x2="54" y2="22" stroke="#a86832" stroke-width="4.5" stroke-linecap="round" />
                                 <path d="M44 21C53 19 60 27 56 37C50 33 45 29 41 26Z" fill="#e2e8f0" stroke="#120f0b" stroke-width="2" />
                                 <rect x="12" y="58" width="56" height="4" rx="2" fill="#d99416" opacity="0.7" />
+                            </svg>
+                        {:else if game.id === 'typing'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#fffbeb" stroke="#7c3aed" stroke-width="2.5" />
+                                <rect x="13" y="13" width="44" height="24" rx="9" fill="#fef08a" stroke="#1e293b" stroke-width="2.2" />
+                                <text x="20" y="30" font-size="13" font-weight="900" fill="#16a34a" font-family="monospace">Ab</text>
+                                <text x="37" y="30" font-size="13" font-weight="900" fill="#7c3aed" font-family="monospace">c!</text>
+                                <rect x="12" y="44" width="56" height="22" rx="5" fill="#e2e8f0" stroke="#1e293b" stroke-width="2.2" />
+                                <rect x="17" y="49" width="8" height="6" rx="1.5" fill="#f43f5e" />
+                                <rect x="27" y="49" width="8" height="6" rx="1.5" fill="#f97316" />
+                                <rect x="37" y="49" width="8" height="6" rx="1.5" fill="#22c55e" />
+                                <rect x="47" y="49" width="8" height="6" rx="1.5" fill="#06b6d4" />
+                                <rect x="57" y="49" width="6" height="6" rx="1.5" fill="#a855f7" />
+                                <rect x="24" y="57" width="32" height="5" rx="2" fill="#f59e0b" />
                             </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
@@ -107,10 +137,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -120,12 +150,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -255,6 +285,34 @@
     .play-btn.woodsman-btn {
         background: linear-gradient(135deg, #b45309, #15803d);
         border-color: rgba(251, 191, 36, 0.45);
+    }
+
+    .game-card.featured-typing {
+        border-color: rgba(139, 92, 246, 0.5);
+        background:
+            radial-gradient(circle at top right, rgba(251, 191, 36, 0.12), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(139, 92, 246, 0.12), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .typing-tagline {
+        color: #a78bfa;
+    }
+
+    .typing-badge {
+        background: rgba(139, 92, 246, 0.15);
+        border-color: rgba(167, 139, 250, 0.4);
+        color: #c4b5fd;
+    }
+
+    .violet-dot {
+        color: #a78bfa;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.typing-btn {
+        background: linear-gradient(135deg, #7c3aed, #d97706);
+        border-color: rgba(253, 224, 71, 0.45);
     }
 
     .card-top {
