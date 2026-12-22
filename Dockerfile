@@ -11,7 +11,8 @@ COPY package*.json ./
 COPY taorpg/package*.json ./taorpg/
 COPY woodsman/package*.json ./woodsman/
 COPY typing/package*.json ./typing/
-RUN npm install && npm --prefix taorpg install && npm --prefix woodsman install && npm --prefix typing install
+COPY python/package*.json ./python/
+RUN npm install && npm --prefix taorpg install && npm --prefix woodsman install && npm --prefix typing install && npm --prefix python install
 COPY . .
 
 # 3. Compile the frontend with the variables baked in
@@ -30,6 +31,7 @@ COPY --from=build /app/dev/dist ./dev/dist
 COPY --from=build /app/taorpg/dist ./taorpg/dist
 COPY --from=build /app/woodsman/dist ./woodsman/dist
 COPY --from=build /app/typing/dist ./typing/dist
+COPY --from=build /app/python/dist ./python/dist
 
 EXPOSE 3000
 CMD ["node", "backend/server.js"]

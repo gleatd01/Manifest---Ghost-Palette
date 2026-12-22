@@ -63,6 +63,22 @@
                 '20 illustrated superhero & classic comics + Tesseract.js Comic OCR studio',
                 'All 10 typing tips, key mastery heatmap, read-aloud & smart weak-key drills'
             ]
+        },
+        {
+            id: 'python',
+            title: 'Python.io: Endless Scale Arena',
+            subtitle: 'Real-Time Multiplayer Snake Arena with Scale-Based Visibility',
+            href: '/python/',
+            ctaLabel: '🐍 Play Python.io',
+            description:
+                'Slither through a neon multiplayer arena eating glowing orbs to grow endlessly bigger and thicker. As your python zooms out into a Titan or World Serpent, the smallest snakes and NPCs fade out of sight—and can no longer take you down!',
+            badges: ['Real-Time Multiplayer', 'Endless Growth', 'Scale Visibility', 'NPC & PvP Arena'],
+            highlights: [
+                'Server-authoritative Socket.IO arena with 24 smart multi-scale NPCs',
+                'Uncapped continuous mass/radius growth with dynamic camera zoom-out',
+                'Smooth opacity fade-out & scale-fair collision for outgrown micro-snakes',
+                '10 vibrant skins, live Top-10 leaderboard, radar & mobile touch joystick'
+            ]
         }
     ];
 </script>
@@ -78,7 +94,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -115,6 +131,19 @@
                                 <rect x="57" y="49" width="6" height="6" rx="1.5" fill="#a855f7" />
                                 <rect x="24" y="57" width="32" height="5" rx="2" fill="#f59e0b" />
                             </svg>
+                        {:else if game.id === 'python'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#071520" stroke="#10b981" stroke-width="2.5" />
+                                <circle cx="56" cy="22" r="6" fill="#facc15" opacity="0.35" />
+                                <circle cx="56" cy="22" r="3.5" fill="#fde047" />
+                                <circle cx="22" cy="54" r="3" fill="#38bdf8" />
+                                <path d="M18 52C18 39 30 35 40 38C50 41 58 34 54 25C51 18 38 18 34 25" stroke="#10b981" stroke-width="9" stroke-linecap="round" fill="none" />
+                                <path d="M18 52C18 39 30 35 40 38C50 41 58 34 54 25" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 6" fill="none" />
+                                <circle cx="33" cy="25" r="7" fill="#10b981" stroke="#064e3b" stroke-width="2" />
+                                <circle cx="31" cy="23" r="1.8" fill="#fef08a" />
+                                <circle cx="35" cy="23" r="1.8" fill="#fef08a" />
+                                <path d="M27 28L21 31M27 28L23 33" stroke="#fb7185" stroke-width="1.8" stroke-linecap="round" />
+                            </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
                                 <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
@@ -137,10 +166,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -150,12 +179,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -313,6 +342,34 @@
     .play-btn.typing-btn {
         background: linear-gradient(135deg, #7c3aed, #d97706);
         border-color: rgba(253, 224, 71, 0.45);
+    }
+
+    .game-card.featured-python {
+        border-color: rgba(16, 185, 129, 0.55);
+        background:
+            radial-gradient(circle at top right, rgba(6, 182, 212, 0.14), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.14), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .python-tagline {
+        color: #34d399;
+    }
+
+    .python-badge {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(52, 211, 153, 0.4);
+        color: #6ee7b7;
+    }
+
+    .neon-dot {
+        color: #34d399;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.python-btn {
+        background: linear-gradient(135deg, #059669, #0284c7);
+        border-color: rgba(110, 231, 183, 0.48);
     }
 
     .card-top {

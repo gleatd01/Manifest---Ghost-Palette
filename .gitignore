@@ -7,4 +7,5 @@ dev/dist
 taorpg/dist
 woodsman/dist
 typing/dist
+python/dist
 .DS_Store

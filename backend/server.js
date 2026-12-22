@@ -23,6 +23,7 @@ import taorpgRoutes from './routes/taorpg.js';
 import woodsmanRoutes from './routes/woodsman.js';
 import { publicPianoTeacherRouter, adminPianoTeacherRouter } from './routes/pianoteacher.js';
 import { initWoodsmanSocket } from './services/woodsmanSocket.js';
+import { initPythonGame, getPythonArenaInfo } from './services/pythonGame.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +50,7 @@ app.use(passport.initialize());
 app.use(passport.session());
 
 initWoodsmanSocket(io, sessionMiddleware, passport, pool);
+initPythonGame(io, sessionMiddleware, passport);
 initDB();
 
 app.use('/auth', authRoutes);
@@ -60,6 +62,18 @@ app.use('/api', integrationsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/taorpg', taorpgRoutes);
 app.use('/api/woodsman', woodsmanRoutes);
+app.get('/api/python/info', (req, res) => {
+    res.json({
+        ...getPythonArenaInfo(),
+        user: req.user
+            ? {
+                  id: req.user.id,
+                  username: req.user.username || (req.user.email ? req.user.email.split('@')[0] : null)
+              }
+            : null
+    });
+});
+
 app.use('/api/pianoteacher', publicPianoTeacherRouter);
 app.use('/api/admin/pianoteacher', adminPianoTeacherRouter);
 
@@ -184,6 +198,25 @@ app.get('/typing/assets/*', (req, res) => res.status(404).end());
 app.get(['/typing', '/typing/*'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.sendFile(path.join(__dirname, '../typing/dist', 'index.html'));
+});
+
+// Python.io: /python/ (real-time multiplayer snake.io arena with endless growth & scale visibility culling)
+app.use('/python', (req, res, next) => {
+    if (req.originalUrl === '/python') {
+        return res.redirect(302, '/python/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../python/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/python/assets/*', (req, res) => res.status(404).end());
+app.get(['/python', '/python/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../python/dist', 'index.html'));
 });
 
 // Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)
