@@ -129,7 +129,8 @@ router.post('/checkout', ensureAuthenticatedOrApiKey, async (req, res) => {
             customerId = customer.id;
             await pool.query('UPDATE users SET stripe_customer_id = $1 WHERE id = $2', [customerId, req.user.id]);
         }
-        const session = await stripe.checkout.sessions.create({ customer: customerId, payment_method_types: ['card'], line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }], mode: 'subscription', success_url: `${req.headers.origin}/?billing=success`, cancel_url: `${req.headers.origin}/?billing=cancel` });
+        const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+        const session = await stripe.checkout.sessions.create({ customer: customerId, payment_method_types: ['card'], line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }], mode: 'subscription', success_url: `${origin}/?billing=success`, cancel_url: `${origin}/?billing=cancel` });
         res.json({ url: session.url });
     } catch (err) { res.status(500).json({ error: 'Failed' }); }
 });

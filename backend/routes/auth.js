@@ -15,10 +15,56 @@ passport.deserializeUser(async (id, done) => {
     } catch (err) { done(err); }
 });
 
+const DEFAULT_ALLOWED_AUTH_HOSTS = [
+    'buzzedtop.com',
+    'www.buzzedtop.com',
+    'ghost.s1.buzzedtop.com',
+    'localhost',
+    '127.0.0.1'
+];
+
+function getAllowedAuthHosts() {
+    const hosts = new Set(DEFAULT_ALLOWED_AUTH_HOSTS);
+    const extra = process.env.ALLOWED_AUTH_HOSTS || '';
+    for (const entry of extra.split(',')) {
+        const cleaned = entry.trim().toLowerCase().replace(/:\d+$/, '');
+        if (cleaned) hosts.add(cleaned);
+    }
+    const configuredCallback = process.env.GOOGLE_CALLBACK_URL || '';
+    if (configuredCallback && /^https?:\/\//i.test(configuredCallback)) {
+        try {
+            hosts.add(new URL(configuredCallback).hostname.toLowerCase());
+        } catch {
+            // Ignore malformed URL env value
+        }
+    }
+    return hosts;
+}
+
+export function resolveGoogleCallbackUrl(req) {
+    const rawHostHeader = req.get('x-forwarded-host') || req.get('host') || '';
+    const rawHost = rawHostHeader.split(',')[0].trim().toLowerCase();
+    const hostname = rawHost.replace(/:\d+$/, '');
+    const allowedHosts = getAllowedAuthHosts();
+
+    if (!rawHost || !hostname || !allowedHosts.has(hostname)) {
+        return process.env.GOOGLE_CALLBACK_URL || '/auth/google/callback';
+    }
+
+    const rawProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+    const protocol = isLocal
+        ? (rawProto === 'https' || req.secure ? 'https' : 'http')
+        : 'https';
+
+    return `${protocol}://${rawHost}/auth/google/callback`;
+}
+
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID || 'mock',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'mock',
-    callbackURL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback"
+    callbackURL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",
+    proxy: true
   },
   async (accessToken, refreshToken, profile, done) => {
       try {
@@ -59,6 +105,7 @@ router.get('/google', (req, res, next) => {
         req.session.returnTo = returnTo;
     }
     passport.authenticate('google', {
+        callbackURL: resolveGoogleCallbackUrl(req),
         scope: ['profile', 'email', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.readonly'],
         accessType: 'offline',
         prompt: 'consent',
@@ -66,12 +113,19 @@ router.get('/google', (req, res, next) => {
     })(req, res, next);
 });
 
-router.get('/google/callback', passport.authenticate('google', { failureRedirect: '/' }), (req, res) => {
-    const stateTarget = resolveSafeReturnTo(req.query.state);
-    const sessionTarget = resolveSafeReturnTo(req.session && req.session.returnTo);
-    if (req.session) delete req.session.returnTo;
-    res.redirect(stateTarget || sessionTarget || '/');
-});
+router.get(
+    '/google/callback',
+    (req, res, next) => passport.authenticate('google', {
+        callbackURL: resolveGoogleCallbackUrl(req),
+        failureRedirect: '/'
+    })(req, res, next),
+    (req, res) => {
+        const stateTarget = resolveSafeReturnTo(req.query.state);
+        const sessionTarget = resolveSafeReturnTo(req.session && req.session.returnTo);
+        if (req.session) delete req.session.returnTo;
+        res.redirect(stateTarget || sessionTarget || '/');
+    }
+);
 
 router.get('/logout', (req, res, next) => {
     const referer = req.get('Referer') || '';

@@ -15,12 +15,19 @@ export const swaggerOptions = {
         },
         servers: [
             {
-                url: process.env.BASE_URL || `http://localhost:${PORT}`,
-                description: 'Configured server'
+                url: '/',
+                description: 'Current host'
+            },
+            ...(process.env.BASE_URL
+                ? [{ url: process.env.BASE_URL, description: 'Configured server' }]
+                : []),
+            {
+                url: 'https://buzzedtop.com',
+                description: 'Primary production server'
             },
             {
                 url: 'https://ghost.s1.buzzedtop.com',
-                description: 'Production server'
+                description: 'Legacy subdomain server'
             }
         ],
         components: {
