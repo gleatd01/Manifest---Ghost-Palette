@@ -23,8 +23,18 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h2 className="text-lg font-black text-slate-900 sm:text-xl">{comic.title}</h2>
-          <p className="text-xs font-semibold text-slate-600">{comic.source} • Panel {activePanelIdx + 1} of {comic.panels.length}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md border-2 border-slate-900 bg-yellow-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950 shadow-[2px_2px_0_#0f172a]">
+              {comic.series} • Issue #{comic.issueNumber}
+            </span>
+            <span className="text-[11px] font-bold text-slate-500">
+              {comic.panels.length} Panels • Panel {activePanelIdx + 1} of {comic.panels.length}
+            </span>
+          </div>
+          <h2 className="mt-1 text-lg font-black text-slate-900 sm:text-xl">
+            {comic.heroEmoji} {comic.title}
+          </h2>
+          <p className="text-xs font-semibold text-slate-600">{comic.source}</p>
         </div>
         <span
           className="rounded-full border-2 border-slate-800 px-3 py-0.5 text-xs font-black text-slate-900"
@@ -34,7 +44,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className={`grid grid-cols-1 gap-3 ${comic.panels.length >= 6 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {comic.panels.map((panel, pIdx) => {
           const isDone = pIdx < activePanelIdx;
           const isActive = pIdx === activePanelIdx;
@@ -55,7 +65,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
               {/* Speech bubble header area with live color-changing letters */}
               <div className="relative z-10 px-2.5 pt-2.5">
                 {panel.caption && (
-                  <div className="mb-1 inline-block rounded border border-slate-800 bg-amber-200 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-900">
+                  <div className="mb-1 inline-block rounded border-2 border-slate-900 bg-yellow-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950 shadow-[2px_2px_0_#0f172a]">
                     {panel.caption}
                   </div>
                 )}

@@ -55,12 +55,12 @@
             href: '/typing/',
             ctaLabel: '⌨️ Play Typing Quest',
             description:
-                'Built for ages 7–8! Configure your keyboard and find the F/J bumps, then type through 16 public-domain short stories, 6 colorful comics, or snap any age-appropriate comic with built-in browser OCR while letters turn green right inside speech bubbles.',
-            badges: ['Ages 7–8 Friendly', '16 Short Stories', 'Comic OCR Studio', 'Virtual Keyboard + Tips'],
+                'Built for ages 7–8! Configure your keyboard and find the F/J bumps, then type through 16 public-domain short stories, 20 illustrated comics & superhero issues, or snap any age-appropriate comic with built-in browser OCR while letters turn green right inside speech bubbles.',
+            badges: ['Ages 7–8 Friendly', '16 Short Stories', '20 Comic Issues + OCR', 'Virtual Keyboard + Tips'],
             highlights: [
                 '3-step Key Setup Wizard (US/UK QWERTY, Dvorak, Colemak + F/J bumps)',
                 'Color-coded Virtual Keyboard, opposite-hand Shift & glowing hands coach',
-                '6 illustrated comics + Tesseract.js client-side Comic OCR with word highlights',
+                '20 illustrated superhero & classic comics + Tesseract.js Comic OCR studio',
                 'All 10 typing tips, key mastery heatmap, read-aloud & smart weak-key drills'
             ]
         }

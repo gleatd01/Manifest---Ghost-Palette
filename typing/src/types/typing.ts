@@ -97,6 +97,8 @@ export interface ComicPanelDef {
   bgTo: string;
 }
 
+export type ComicSeriesCategory = 'superhero' | 'cosmic' | 'classic';
+
 export interface ComicStripDef {
   id: string;
   title: string;
@@ -106,6 +108,10 @@ export interface ComicStripDef {
   targetWpm: number;
   panels: ComicPanelDef[];
   accentColor: string;
+  series: string;
+  issueNumber: number;
+  category: ComicSeriesCategory;
+  heroEmoji: string;
 }
 
 export interface OcrWordBox {

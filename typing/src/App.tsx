@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BigramDrill,
+  ComicSeriesCategory,
   ComicStripDef,
   OcrComicItem,
   StoryDef,
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
   const [progress, setProgress] = useState<TypingProgress>(() => loadProgress());
   const [savedOcr, setSavedOcr] = useState<OcrComicItem[]>([]);
   const [tab, setTab] = useState<TabId>('stories');
+  const [comicFilter, setComicFilter] = useState<'all' | ComicSeriesCategory>('all');
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [showSetup, setShowSetup] = useState<boolean>(() => !loadProgress().config.configured);
   const [showTips, setShowTips] = useState(false);
@@ -730,17 +732,40 @@ export const App: React.FC = () => {
 
             {tab === 'comics' && (
               <div className="space-y-3">
-                <div className="comic-card-soft rounded-2xl bg-sky-50 px-4 py-3">
-                  <h2 className="text-base font-black text-slate-900">
-                    6 Illustrated Comic Adventures (Ages 7–8)
-                  </h2>
-                  <p className="text-xs font-semibold text-slate-700">
-                    Type straight through each speech bubble—watch letters turn emerald green right inside the comic panels!
-                  </p>
+                <div className="comic-card-soft flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sky-50 px-4 py-3">
+                  <div>
+                    <h2 className="text-base font-black text-slate-900">
+                      {COMIC_STRIPS.length} Illustrated Comic Issues (Ages 7–8)
+                    </h2>
+                    <p className="text-xs font-semibold text-slate-700">
+                      Epic superhero arcs, cosmic rescues, and classic tales—watch speech bubbles turn green as you type!
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {([
+                      { id: 'all' as const, label: `All (${COMIC_STRIPS.length})` },
+                      { id: 'superhero' as const, label: '⚡ Superhero Squad' },
+                      { id: 'cosmic' as const, label: '🚀 Cosmic & Tech' },
+                      { id: 'classic' as const, label: '📖 Classic Tales' }
+                    ]).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setComicFilter(f.id)}
+                        className={`rounded-full border-2 border-slate-800 px-3 py-1 text-[11px] font-black transition ${
+                          comicFilter === f.id
+                            ? 'bg-amber-300 text-slate-950 shadow-sm'
+                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {COMIC_STRIPS.map((c) => {
+                  {COMIC_STRIPS.filter((c) => comicFilter === 'all' || c.category === comicFilter).map((c) => {
                     const res = progress.results[c.id];
                     return (
                       <button
@@ -753,20 +778,33 @@ export const App: React.FC = () => {
                           className="border-b-2 border-slate-800 px-4 py-3"
                           style={{ backgroundColor: c.accentColor }}
                         >
-                          <div className="text-[10px] font-black uppercase tracking-wider text-slate-900/80">
-                            Stage {c.stage} • 4 Panels
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded border-2 border-slate-900 bg-yellow-300 px-1.5 py-0.5 text-[9.5px] font-black uppercase tracking-wide text-slate-950 shadow-[1px_1px_0_#0f172a]">
+                              Issue #{c.issueNumber} • {c.panels.length} Panels
+                            </span>
+                            <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-black text-slate-900">
+                              Stage {c.stage}
+                            </span>
                           </div>
-                          <h3 className="text-lg font-black leading-tight text-slate-950">{c.title}</h3>
-                          <div className="text-xs font-bold text-slate-900/85">{c.subtitle}</div>
+                          <div className="mt-2 flex items-center gap-2">
+                            <span className="text-2xl">{c.heroEmoji}</span>
+                            <div>
+                              <div className="text-[10px] font-black uppercase tracking-wider text-slate-900/75">
+                                {c.series}
+                              </div>
+                              <h3 className="text-base font-black leading-tight text-slate-950">{c.title}</h3>
+                            </div>
+                          </div>
+                          <div className="mt-1 text-xs font-bold text-slate-900/85">{c.subtitle}</div>
                         </div>
-                        <div className="p-3.5 space-y-2">
+                        <div className="space-y-2 p-3.5">
                           <div className="text-[11px] font-semibold text-slate-600">{c.source}</div>
                           <div className="flex items-center justify-between text-xs font-black">
                             <span className="text-amber-500">
                               {'★'.repeat(res?.stars || 0)}{'☆'.repeat(3 - (res?.stars || 0))}
                             </span>
                             <span className="text-sky-700">
-                              {res ? `Best ${res.bestWpm} WPM • Read ->` : 'Type Comic ->'}
+                              {res ? `Best ${res.bestWpm} WPM • Read →` : 'Type Issue →'}
                             </span>
                           </div>
                         </div>
