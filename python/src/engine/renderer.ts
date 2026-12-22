@@ -28,7 +28,7 @@ export class PythonRenderer {
 
   public resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
     this.cssW = Math.max(320, rect.width || window.innerWidth);
     this.cssH = Math.max(240, rect.height || window.innerHeight);
     this.canvas.width = Math.floor(this.cssW * dpr);
@@ -64,10 +64,11 @@ export class PythonRenderer {
     // Smooth camera interpolation (adjust zoom slightly on compact phones so view stays fair)
     const screenScale = Math.min(1, Math.min(w, h) / 720);
     const targetZoom = Math.max(0.05, self.zoom * (screenScale < 0.8 ? 0.78 + screenScale * 0.22 : 1));
-    const lerp = Math.min(1, dt * 8);
-    this.camX += (self.x - this.camX) * lerp;
-    this.camY += (self.y - this.camY) * lerp;
-    this.camZoom += (targetZoom - this.camZoom) * Math.min(1, dt * 5);
+    const camAlpha = 1 - Math.exp(-10 * dt);
+    const zoomAlpha = 1 - Math.exp(-6 * dt);
+    this.camX += (self.x - this.camX) * camAlpha;
+    this.camY += (self.y - this.camY) * camAlpha;
+    this.camZoom += (targetZoom - this.camZoom) * zoomAlpha;
 
     this.drawHexGrid(ctx, w, h, this.camX, this.camY, this.camZoom);
 
@@ -118,9 +119,10 @@ export class PythonRenderer {
     // Sort snakes smallest->largest so titans visibly slither across the scale plane
     const ordered = [...snapshot.snakes].sort((a, b) => a.radius - b.radius);
 
+    const ptsAlpha = 1 - Math.exp(-18 * dt);
     for (const sn of ordered) {
       activeIds.add(sn.id);
-      const pts = this.interpolatePoints(sn.id, sn.pts, Math.min(1, dt * 16));
+      const pts = this.interpolatePoints(sn.id, sn.pts, ptsAlpha);
       if (pts.length === 0) continue;
 
       // Smooth fade-out as smaller snakes approach your visibility threshold!
@@ -165,10 +167,22 @@ export class PythonRenderer {
 
   private interpolatePoints(id: string, target: [number, number][], alpha: number): [number, number][] {
     const prev = this.smoothSnakes.get(id);
-    if (!prev || prev.length !== target.length) {
+    if (!prev || prev.length === 0 || target.length === 0) {
       const copy = target.map((p) => [p[0], p[1]] as [number, number]);
       this.smoothSnakes.set(id, copy);
       return copy;
+    }
+    if (prev.length !== target.length) {
+      const tMax = Math.max(1, target.length - 1);
+      const pMax = prev.length - 1;
+      const resampled: [number, number][] = target.map((pt, i) => {
+        const prevIdx = Math.min(pMax, Math.round((i / tMax) * pMax));
+        const px = prev[prevIdx][0];
+        const py = prev[prevIdx][1];
+        return [px + (pt[0] - px) * alpha, py + (pt[1] - py) * alpha];
+      });
+      this.smoothSnakes.set(id, resampled);
+      return resampled;
     }
     for (let i = 0; i < target.length; i++) {
       prev[i][0] += (target[i][0] - prev[i][0]) * alpha;

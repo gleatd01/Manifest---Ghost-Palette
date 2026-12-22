@@ -63,6 +63,8 @@ export interface SelfSnapshot {
   totalSnakes: number;
   hiddenMicroCount: number;
   minVisibleRadius: number;
+  ate?: number;
+  ateMega?: boolean;
 }
 
 export interface PythonStateSnapshot {

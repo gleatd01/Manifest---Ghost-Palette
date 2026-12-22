@@ -30,7 +30,12 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+    pingInterval: 15000,
+    pingTimeout: 30000,
+    perMessageDeflate: false,
+    maxHttpBufferSize: 1e6
+});
 const PORT = process.env.PORT || 3000;
 
 app.set('io', io); // make io available in routes via req.app.get('io')

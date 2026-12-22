@@ -6,11 +6,13 @@ import {
   EyeOff,
   Gamepad2,
   Play,
+  RefreshCw,
   RotateCcw,
   Trophy,
   Users,
   Volume2,
   VolumeX,
+  WifiOff,
   Zap
 } from 'lucide-react';
 import { ArenaInfo, DeathSummary, PythonStateSnapshot } from './types/game';
@@ -22,6 +24,22 @@ import { TouchPad } from './components/TouchPad';
 const BEST_MASS_KEY = 'python_io_best_mass_v1';
 const NAME_KEY = 'python_io_name_v1';
 const SKIN_KEY = 'python_io_skin_v1';
+const CLIENT_TOKEN_KEY = 'python_io_client_token_v1';
+
+function getOrCreateClientToken(): string {
+  try {
+    const existing = sessionStorage.getItem(CLIENT_TOKEN_KEY);
+    if (existing && existing.length >= 6) return existing;
+    const token =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().replace(/-/g, '')
+        : `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    sessionStorage.setItem(CLIENT_TOKEN_KEY, token);
+    return token;
+  } catch {
+    return `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
 
 function fmtMass(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
@@ -48,8 +66,25 @@ export const App: React.FC = () => {
   const [hud, setHud] = useState<PythonStateSnapshot | null>(null);
   const [death, setDeath] = useState<DeathSummary | null>(null);
   const [connStatus, setConnStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [stalled, setStalled] = useState(false);
   const [sfxOn, setSfxOn] = useState(true);
   const [touchMode, setTouchMode] = useState<'auto' | 'on' | 'off'>('auto');
+
+  const bestMassRef = useRef<number>(bestMass);
+  const modeRef = useRef<'lobby' | 'playing' | 'dead'>(mode);
+  const nameRef = useRef<string>(name);
+  const skinIdRef = useRef<string>(skinId);
+  const clientTokenRef = useRef<string>(getOrCreateClientToken());
+  const lastHudAtRef = useRef<number>(0);
+  const lastPacketAtRef = useRef<number>(Date.now());
+  const lastAliveRef = useRef<boolean>(false);
+  const stalledRef = useRef<boolean>(false);
+
+  useEffect(() => { bestMassRef.current = bestMass; }, [bestMass]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
+  useEffect(() => { nameRef.current = name; }, [name]);
+  useEffect(() => { skinIdRef.current = skinId; }, [skinId]);
+  useEffect(() => { stalledRef.current = stalled; }, [stalled]);
 
   const isCoarse =
     typeof window !== 'undefined' &&
@@ -110,36 +145,80 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Connect Socket.IO /python namespace
+  // Connect Socket.IO /python namespace ONCE on mount (never tear down on mass/HUD updates!)
   useEffect(() => {
     const socket = io('/python', {
       withCredentials: true,
-      transports: ['websocket', 'polling']
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 4000,
+      timeout: 15000
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => setConnStatus('online'));
+    socket.on('connect', () => {
+      setConnStatus('online');
+      lastPacketAtRef.current = Date.now();
+      if (stalledRef.current) {
+        stalledRef.current = false;
+        setStalled(false);
+      }
+      if (modeRef.current === 'playing') {
+        socket.emit('python:resume', {
+          clientToken: clientTokenRef.current,
+          name: nameRef.current,
+          skinId: skinIdRef.current
+        });
+      }
+    });
     socket.on('connect_error', () => setConnStatus('offline'));
     socket.on('disconnect', () => setConnStatus('offline'));
 
-    socket.on('python:joined', () => {
+    socket.on('python:joined', (info?: { resumed?: boolean }) => {
+      modeRef.current = 'playing';
+      lastPacketAtRef.current = Date.now();
+      lastHudAtRef.current = 0;
+      if (stalledRef.current) {
+        stalledRef.current = false;
+        setStalled(false);
+      }
       setMode('playing');
       setDeath(null);
-      lastTierRef.current = 'Hatchling';
-      prevHiddenRef.current = 0;
+      if (info?.resumed) {
+        rendererRef.current?.pushBanner('RECONNECTED!', '#34d399');
+      } else {
+        lastTierRef.current = 'Hatchling';
+        prevHiddenRef.current = 0;
+      }
     });
 
     socket.on('python:state', (snap: PythonStateSnapshot) => {
+      const now = Date.now();
       snapRef.current = snap;
-      setHud(snap);
+      lastPacketAtRef.current = now;
+      if (stalledRef.current) {
+        stalledRef.current = false;
+        setStalled(false);
+      }
+
+      if (snap.self.ate && snap.self.ate > 0) {
+        sfx.eat(Boolean(snap.self.ateMega));
+      }
+
+      let tierOrAliveChanged = snap.self.alive !== lastAliveRef.current;
+      lastAliveRef.current = snap.self.alive;
 
       if (snap.self.alive) {
-        if (snap.self.mass > bestMass) {
+        if (snap.self.mass > bestMassRef.current) {
+          bestMassRef.current = snap.self.mass;
           setBestMass(snap.self.mass);
           try { localStorage.setItem(BEST_MASS_KEY, String(snap.self.mass)); } catch {}
         }
         if (snap.self.tier !== lastTierRef.current) {
           lastTierRef.current = snap.self.tier;
+          tierOrAliveChanged = true;
           sfx.tierUp();
           rendererRef.current?.pushBanner(`NEW TIER: ${snap.self.tier.toUpperCase()}!`, '#fde047');
         }
@@ -148,10 +227,12 @@ export const App: React.FC = () => {
         }
         prevHiddenRef.current = snap.self.hiddenMicroCount;
       }
-    });
 
-    socket.on('python:eat', (d: { mega?: boolean }) => {
-      sfx.eat(Boolean(d?.mega));
+      // Throttle React HUD re-renders to ~6Hz while keeping canvas at 60fps via snapRef
+      if (lastHudAtRef.current === 0 || tierOrAliveChanged || now - lastHudAtRef.current >= 160) {
+        lastHudAtRef.current = now;
+        setHud(snap);
+      }
     });
 
     socket.on('python:kill', (d: { victimName: string; victimMass: number }) => {
@@ -162,6 +243,11 @@ export const App: React.FC = () => {
     socket.on('python:dead', (summary: DeathSummary) => {
       sfx.die();
       boostRef.current = false;
+      modeRef.current = 'dead';
+      if (stalledRef.current) {
+        stalledRef.current = false;
+        setStalled(false);
+      }
       setDeath(summary);
       setMode('dead');
     });
@@ -170,17 +256,45 @@ export const App: React.FC = () => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [bestMass]);
+  }, []);
 
-  // Stream player input at 20Hz while playing
+  // Auto-recovery watchdog: detect stalled packet stream and auto-resume or reset transport
+  useEffect(() => {
+    if (mode !== 'playing') return;
+    lastPacketAtRef.current = Date.now();
+    const watch = window.setInterval(() => {
+      const sock = socketRef.current;
+      const silenceMs = Date.now() - lastPacketAtRef.current;
+      if (silenceMs > 3000 && !stalledRef.current) {
+        stalledRef.current = true;
+        setStalled(true);
+      }
+      if (!sock) return;
+      if (silenceMs > 4500 && silenceMs <= 7500 && sock.connected) {
+        sock.emit('python:resume', {
+          clientToken: clientTokenRef.current,
+          name: nameRef.current,
+          skinId: skinIdRef.current
+        });
+      } else if (silenceMs > 7500) {
+        lastPacketAtRef.current = Date.now() - 2500;
+        sock.disconnect();
+        sock.connect();
+      }
+    }, 1000);
+    return () => window.clearInterval(watch);
+  }, [mode]);
+
+  // Stream player input at 15Hz while playing
   useEffect(() => {
     if (mode !== 'playing') return;
     const t = window.setInterval(() => {
-      socketRef.current?.emit('python:input', {
+      if (!socketRef.current?.connected) return;
+      socketRef.current.emit('python:input', {
         angle: angleRef.current,
         boost: boostRef.current
       });
-    }, 50);
+    }, 66);
     return () => window.clearInterval(t);
   }, [mode]);
 
@@ -241,15 +355,39 @@ export const App: React.FC = () => {
   const handleJoin = useCallback(() => {
     const cleanName = name.trim() || `Python${Math.floor(100 + Math.random() * 899)}`;
     setName(cleanName);
+    nameRef.current = cleanName;
+    skinIdRef.current = skinId;
     try {
       localStorage.setItem(NAME_KEY, cleanName);
       localStorage.setItem(SKIN_KEY, skinId);
     } catch {}
-    socketRef.current?.emit(mode === 'dead' ? 'python:respawn' : 'python:join', {
+    const sock = socketRef.current;
+    if (!sock) return;
+    if (!sock.connected) {
+      sock.connect();
+    }
+    sock.emit(mode === 'dead' ? 'python:respawn' : 'python:join', {
       name: cleanName,
-      skinId
+      skinId,
+      clientToken: clientTokenRef.current
     });
   }, [name, skinId, mode]);
+
+  const handleForceReconnect = useCallback(() => {
+    const sock = socketRef.current;
+    if (!sock) return;
+    lastPacketAtRef.current = Date.now();
+    if (!sock.connected) {
+      setConnStatus('connecting');
+      sock.connect();
+    } else {
+      sock.emit('python:resume', {
+        clientToken: clientTokenRef.current,
+        name: nameRef.current,
+        skinId: skinIdRef.current
+      });
+    }
+  }, []);
 
   const handleTouchAngle = useCallback((angle: number) => {
     angleRef.current = angle;
@@ -266,6 +404,23 @@ export const App: React.FC = () => {
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#071019]">
       {/* Live 60FPS Arena Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+
+      {/* Non-blocking Reconnecting Banner during active gameplay */}
+      {mode === 'playing' && (connStatus !== 'online' || stalled) && (
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 safe-top">
+          <div className="pointer-events-auto glass-panel flex items-center gap-2.5 rounded-full border-amber-400/70 bg-slate-950/85 px-3.5 py-2 text-xs font-bold text-amber-200 shadow-lg">
+            <WifiOff size={14} className="shrink-0 text-amber-400" />
+            <span>Connection lost — reconnecting...</span>
+            <button
+              type="button"
+              onClick={handleForceReconnect}
+              className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950 hover:bg-amber-300"
+            >
+              <RefreshCw size={11} /> Reconnect Now
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Top HUD during gameplay */}
       {mode === 'playing' && hud && (

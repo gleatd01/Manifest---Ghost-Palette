@@ -5,7 +5,8 @@
 export const WORLD_RADIUS = 5200;
 export const HIDE_RATIO = 0.22;        // Snakes smaller than 22% of your radius vanish completely
 export const FADE_START_RATIO = 0.34;  // Snakes fade smoothly from 34% down to 22%
-const TICK_MS = 50;                    // 20Hz authoritative simulation & broadcast
+const TICK_MS = 66;                    // 15Hz authoritative simulation & broadcast
+const RECONNECT_GRACE_MS = 8000;       // Keep disconnected player snake alive briefly for seamless reconnect
 const TARGET_NPC_COUNT = 24;
 const TARGET_AMBIENT_ORBS = 460;
 const MAX_TOTAL_ORBS = 760;
@@ -73,7 +74,13 @@ function pickRandom(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function createSnakeEntity({ id, name, skinId, isBot, mass, x, y, socketId = null }) {
+function sanitizeToken(raw) {
+    if (typeof raw !== 'string') return null;
+    const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    return cleaned.length >= 6 ? cleaned : null;
+}
+
+function createSnakeEntity({ id, name, skinId, isBot, mass, x, y, socketId = null, clientToken = null }) {
     const safeMass = Math.max(15, mass);
     const radius = calcRadius(safeMass);
     const spacing = calcSegmentSpacing(radius);
@@ -89,6 +96,10 @@ function createSnakeEntity({ id, name, skinId, isBot, mass, x, y, socketId = nul
     return {
         id,
         socketId,
+        clientToken,
+        disconnectedAt: null,
+        ateCount: 0,
+        ateMega: false,
         name: String(name || 'Serpent').trim().slice(0, 20) || 'Serpent',
         skinId: VALID_SKIN_IDS.has(skinId) ? skinId : 'emerald',
         isBot,
@@ -133,12 +144,24 @@ const ORB_PALETTE = [
 const snakes = new Map();       // id -> snake
 const orbs = new Map();         // id -> orb
 const humanBySocket = new Map();// socketId -> id
+const humanByToken = new Map(); // clientToken -> id
 let orbSeq = 1;
 let npcSeq = 1;
+let playerSeq = 1;
 let tickHandle = null;
 let pythonNs = null;
 let lastTickMs = Date.now();
 let lastTickTime = Date.now();
+
+function hasActiveHumans() {
+    if (humanBySocket.size > 0) return true;
+    for (const s of snakes.values()) {
+        if (!s.isBot && s.alive && s.disconnectedAt !== null) {
+            return true;
+        }
+    }
+    return false;
+}
 
 function spawnOrb(kind = 'small', forcedPos = null, forcedValue = null, forcedColor = null) {
     if (orbs.size >= MAX_TOTAL_ORBS && kind !== 'loot') return null;
@@ -270,6 +293,11 @@ function eliminateSnake(victim, killer) {
             killedBy: killer ? killer.name : 'Arena Boundary',
             hiddenMicroCount: victim.lastHiddenCount || 0
         });
+    } else if (!victim.isBot && !victim.socketId && victim.disconnectedAt !== null) {
+        if (victim.clientToken && humanByToken.get(victim.clientToken) === victim.id) {
+            humanByToken.delete(victim.clientToken);
+        }
+        snakes.delete(victim.id);
     } else if (victim.isBot) {
         snakes.delete(victim.id);
     }
@@ -296,6 +324,10 @@ function updateNpcSteering(npc, dt) {
         if (!other.alive || other.id === npc.id) continue;
         // Respect same scale rule: NPC also doesn't dodge micro-snakes it cannot see
         if (other.radius < npc.radius * HIDE_RATIO) continue;
+        const otherHead = other.segments[0];
+        if (!otherHead) continue;
+        const maxReach = other.segments.length * calcSegmentSpacing(other.radius) + lookDist + npc.radius * 3.5 + other.radius * 2.2;
+        if (Math.abs(otherHead.x - head.x) > maxReach || Math.abs(otherHead.y - head.y) > maxReach) continue;
         for (let i = 0; i < other.segments.length; i += 4) {
             const seg = other.segments[i];
             const d = Math.hypot(lookX - seg.x, lookY - seg.y);
@@ -406,9 +438,8 @@ function advanceSnake(snake, dt) {
             snake.mass += o.value;
             if (snake.mass > snake.peakMass) snake.peakMass = snake.mass;
             orbs.delete(o.id);
-            if (!snake.isBot && snake.socketId && pythonNs) {
-                pythonNs.to(snake.socketId).emit('python:eat', { value: o.value, mega: o.mega });
-            }
+            snake.ateCount = (snake.ateCount || 0) + 1;
+            if (o.mega) snake.ateMega = true;
         }
     }
     snake.radius = calcRadius(snake.mass);
@@ -433,8 +464,12 @@ function resolveCollisions() {
             if (b.radius < a.radius * HIDE_RATIO) {
                 continue; // Too tiny to see -> cannot kill giant `a`!
             }
+            const bHead = b.segments[0];
+            if (!bHead) continue;
             const startIdx = 2; // Skip very tip of opponent head for fair dodging
             const hitDist = a.radius * 0.7 + b.radius * 0.84;
+            const maxReach = b.segments.length * calcSegmentSpacing(b.radius) + hitDist;
+            if (Math.abs(head.x - bHead.x) > maxReach || Math.abs(head.y - bHead.y) > maxReach) continue;
             const hitSq = hitDist * hitDist;
             let hit = false;
             const stride = b.segments.length > 90 ? 2 : 1;
@@ -504,7 +539,7 @@ export function buildClientSnapshot(viewer, viewWidth = 1280, viewHeight = 720) 
                 radius: Number(s.radius.toFixed(1)),
                 angle: Number(s.angle.toFixed(3)),
                 boost: Boolean(s.boost && s.mass > 22),
-                pts: downsampleSegments(s.segments, isSelf ? 110 : 72)
+                pts: downsampleSegments(s.segments, isSelf ? 72 : 44)
             });
         }
     }
@@ -525,7 +560,7 @@ export function buildClientSnapshot(viewer, viewWidth = 1280, viewHeight = 720) 
             m: o.mega ? 1 : 0,
             l: o.loot ? 1 : 0
         });
-        if (visibleOrbs.length >= 240) break;
+        if (visibleOrbs.length >= 160) break;
     }
 
     // Mega orbs also appear on radar
@@ -573,7 +608,9 @@ export function buildClientSnapshot(viewer, viewWidth = 1280, viewHeight = 720) 
             rank: myRank || ranked.length,
             totalSnakes: ranked.length,
             hiddenMicroCount,
-            minVisibleRadius: Number(minVisibleRadius.toFixed(1))
+            minVisibleRadius: Number(minVisibleRadius.toFixed(1)),
+            ate: viewer.ateCount || 0,
+            ateMega: Boolean(viewer.ateMega)
         },
         snakes: visibleSnakes,
         orbs: visibleOrbs,
@@ -592,12 +629,25 @@ function stepSimulation() {
     ensureNpcPopulation();
 
     for (const s of snakes.values()) {
-        if (s.alive) advanceSnake(s, dt);
+        if (!s.isBot && s.disconnectedAt !== null && now - s.disconnectedAt > RECONNECT_GRACE_MS) {
+            if (s.clientToken && humanByToken.get(s.clientToken) === s.id) {
+                humanByToken.delete(s.clientToken);
+            }
+            snakes.delete(s.id);
+            continue;
+        }
+        if (s.alive) {
+            s.ateCount = 0;
+            s.ateMega = false;
+            advanceSnake(s, dt);
+        }
     }
     resolveCollisions();
 
     if (pythonNs) {
         for (const [socketId, snakeId] of humanBySocket.entries()) {
+            const sock = pythonNs.sockets.get(socketId);
+            if (!sock || !sock.connected) continue;
             const viewer = snakes.get(snakeId);
             if (!viewer) continue;
             // Spectators (dead human snakes) still get leaderboard + center view via nearest giant
@@ -609,7 +659,7 @@ function stepSimulation() {
                 snap.self.alive = false;
                 snap.self.id = viewer.id;
             }
-            pythonNs.to(socketId).emit('python:state', snap);
+            sock.volatile.emit('python:state', snap);
         }
     }
 }
@@ -620,12 +670,16 @@ function startLoopIfNeeded() {
     ensureNpcPopulation();
     lastTickMs = Date.now();
     tickHandle = setInterval(() => {
-        if (humanBySocket.size === 0) {
+        if (!hasActiveHumans()) {
             clearInterval(tickHandle);
             tickHandle = null;
             return;
         }
-        stepSimulation();
+        try {
+            stepSimulation();
+        } catch (err) {
+            console.error('[Python.io] Simulation tick error:', err);
+        }
     }, TICK_MS);
 }
 
@@ -666,14 +720,32 @@ export function initPythonGame(io, sessionMiddleware, passport) {
         const manifestUser = socket.request?.user || null;
 
         const spawnPlayer = (payload = {}) => {
+            const clientToken = sanitizeToken(payload.clientToken);
+
             const existingId = humanBySocket.get(socket.id);
-            if (existingId) snakes.delete(existingId);
+            if (existingId) {
+                const old = snakes.get(existingId);
+                if (old?.clientToken && humanByToken.get(old.clientToken) === existingId) {
+                    humanByToken.delete(old.clientToken);
+                }
+                snakes.delete(existingId);
+                humanBySocket.delete(socket.id);
+            }
+            if (clientToken) {
+                const tokenId = humanByToken.get(clientToken);
+                if (tokenId) {
+                    const old = snakes.get(tokenId);
+                    if (old?.socketId) humanBySocket.delete(old.socketId);
+                    snakes.delete(tokenId);
+                    humanByToken.delete(clientToken);
+                }
+            }
 
             const defaultName = manifestUser?.username || `Python${Math.floor(100 + Math.random() * 899)}`;
             const name = String(payload.name || defaultName).trim().slice(0, 20) || defaultName;
             const skinId = VALID_SKIN_IDS.has(payload.skinId) ? payload.skinId : 'emerald';
             const pos = randomInCircle(WORLD_RADIUS - 900);
-            const id = `p_${socket.id.slice(0, 8)}`;
+            const id = `p_${playerSeq++}_${socket.id.slice(0, 6)}`;
 
             const snake = createSnakeEntity({
                 id,
@@ -683,16 +755,19 @@ export function initPythonGame(io, sessionMiddleware, passport) {
                 mass: 24,
                 x: pos.x,
                 y: pos.y,
-                socketId: socket.id
+                socketId: socket.id,
+                clientToken
             });
             snakes.set(id, snake);
             humanBySocket.set(socket.id, id);
+            if (clientToken) humanByToken.set(clientToken, id);
             startLoopIfNeeded();
 
             socket.emit('python:joined', {
                 id,
                 name: snake.name,
                 skinId: snake.skinId,
+                resumed: false,
                 worldRadius: WORLD_RADIUS,
                 hideRatio: HIDE_RATIO,
                 fadeStartRatio: FADE_START_RATIO
@@ -700,8 +775,48 @@ export function initPythonGame(io, sessionMiddleware, passport) {
             socket.emit('python:state', buildClientSnapshot(snake, 1280, 720));
         };
 
+        const resumePlayer = (payload = {}) => {
+            const clientToken = sanitizeToken(payload.clientToken);
+            let id = humanBySocket.get(socket.id);
+            let snake = id ? snakes.get(id) : null;
+
+            if ((!snake || !snake.alive) && clientToken) {
+                id = humanByToken.get(clientToken);
+                snake = id ? snakes.get(id) : null;
+            }
+
+            if (snake && !snake.isBot && snake.alive) {
+                if (snake.socketId && snake.socketId !== socket.id) {
+                    humanBySocket.delete(snake.socketId);
+                }
+                snake.socketId = socket.id;
+                snake.disconnectedAt = null;
+                humanBySocket.set(socket.id, snake.id);
+                if (clientToken) {
+                    snake.clientToken = clientToken;
+                    humanByToken.set(clientToken, snake.id);
+                }
+                startLoopIfNeeded();
+
+                socket.emit('python:joined', {
+                    id: snake.id,
+                    name: snake.name,
+                    skinId: snake.skinId,
+                    resumed: true,
+                    worldRadius: WORLD_RADIUS,
+                    hideRatio: HIDE_RATIO,
+                    fadeStartRatio: FADE_START_RATIO
+                });
+                socket.emit('python:state', buildClientSnapshot(snake, 1280, 720));
+                return;
+            }
+
+            spawnPlayer(payload);
+        };
+
         socket.on('python:join', spawnPlayer);
         socket.on('python:respawn', spawnPlayer);
+        socket.on('python:resume', resumePlayer);
 
         socket.on('python:input', (payload = {}) => {
             const id = humanBySocket.get(socket.id);
@@ -717,17 +832,30 @@ export function initPythonGame(io, sessionMiddleware, passport) {
 
         socket.on('python:leave', () => {
             const id = humanBySocket.get(socket.id);
+            humanBySocket.delete(socket.id);
             if (id) {
+                const snake = snakes.get(id);
+                if (snake?.clientToken && humanByToken.get(snake.clientToken) === id) {
+                    humanByToken.delete(snake.clientToken);
+                }
                 snakes.delete(id);
-                humanBySocket.delete(socket.id);
             }
         });
 
         socket.on('disconnect', () => {
             const id = humanBySocket.get(socket.id);
-            if (id) {
+            humanBySocket.delete(socket.id);
+            if (!id) return;
+            const snake = snakes.get(id);
+            if (snake && snake.alive && snake.clientToken) {
+                snake.socketId = null;
+                snake.boost = false;
+                snake.disconnectedAt = Date.now();
+            } else {
+                if (snake?.clientToken && humanByToken.get(snake.clientToken) === id) {
+                    humanByToken.delete(snake.clientToken);
+                }
                 snakes.delete(id);
-                humanBySocket.delete(socket.id);
             }
         });
     });
