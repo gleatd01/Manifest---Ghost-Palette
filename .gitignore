@@ -5,4 +5,5 @@ logs.txt
 frontend/dist
 dev/dist
 taorpg/dist
+woodsman/dist
 .DS_Store

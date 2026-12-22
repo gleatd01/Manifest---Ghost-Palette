@@ -9,7 +9,7 @@ import passport from 'passport';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { initDB } from './db/index.js';
+import { initDB, pool } from './db/index.js';
 import { swaggerUi, swaggerSpecs } from './config/swagger.js';
 
 import authRoutes from './routes/auth.js';
@@ -20,7 +20,9 @@ import settingsRoutes from './routes/settings.js';
 import integrationsRoutes from './routes/integrations.js';
 import adminRoutes from './routes/admin.js';
 import taorpgRoutes from './routes/taorpg.js';
+import woodsmanRoutes from './routes/woodsman.js';
 import { publicPianoTeacherRouter, adminPianoTeacherRouter } from './routes/pianoteacher.js';
+import { initWoodsmanSocket } from './services/woodsmanSocket.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,12 +35,18 @@ app.set('io', io); // make io available in routes via req.app.get('io')
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use(session({ secret: process.env.SESSION_SECRET || 'ghost_palette_secret_key', resave: false, saveUninitialized: false }));
+const sessionMiddleware = session({
+    secret: process.env.SESSION_SECRET || 'ghost_palette_secret_key',
+    resave: false,
+    saveUninitialized: false
+});
+app.use(sessionMiddleware);
 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpecs));
 app.use(passport.initialize());
 app.use(passport.session());
 
+initWoodsmanSocket(io, sessionMiddleware, passport, pool);
 initDB();
 
 app.use('/auth', authRoutes);
@@ -49,6 +57,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api', integrationsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/taorpg', taorpgRoutes);
+app.use('/api/woodsman', woodsmanRoutes);
 app.use('/api/pianoteacher', publicPianoTeacherRouter);
 app.use('/api/admin/pianoteacher', adminPianoTeacherRouter);
 
@@ -293,6 +302,143 @@ app.get('/taorpg/assets/*', ensureTaoRpgAuth, (req, res) => res.status(404).end(
 app.get(['/taorpg', '/taorpg/*'], ensureTaoRpgAuth, (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.sendFile(path.join(__dirname, '../taorpg/dist', 'index.html'));
+});
+
+// Protected Frontier Survival 2D Platformer ARPG: /woodsman/ (requires Manifest login)
+const WOODSMAN_PUBLIC_PWA_PATHS = new Set([
+    '/manifest.json',
+    '/sw.js',
+    '/icon-180.png',
+    '/icon-192.png',
+    '/icon-512.png'
+]);
+
+function ensureWoodsmanAuth(req, res, next) {
+    if (WOODSMAN_PUBLIC_PWA_PATHS.has(req.path)) {
+        return next();
+    }
+    if (req.isAuthenticated && req.isAuthenticated()) {
+        return next();
+    }
+    const wantsJson = req.headers.accept && req.headers.accept.includes('application/json');
+    if (req.path.startsWith('/assets/') || wantsJson) {
+        return res.status(401).json({
+            error: 'Manifest login required',
+            loginUrl: '/auth/google?returnTo=/woodsman/'
+        });
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    return res.status(401).send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manifest Login Required • Woodsman: Frontier Dao</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Georgia, serif;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(217, 155, 67, 0.16), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(45, 138, 92, 0.18), transparent 50%),
+        linear-gradient(180deg, #161410 0%, #241e16 100%);
+      color: #f4ead6;
+    }
+    .camp-card {
+      width: 100%;
+      max-width: 440px;
+      background: rgba(31, 26, 19, 0.96);
+      border: 2px solid #b58940;
+      border-radius: 16px;
+      padding: 36px 28px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(245, 208, 128, 0.25);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.08);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      font-weight: 700;
+    }
+    h1 { margin: 0 0 10px 0; font-size: 1.55rem; color: #fde68a; }
+    .subtitle { margin: 0 0 24px 0; font-size: 0.92rem; line-height: 1.5; color: #d6cbb3; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    a.btn-primary {
+      display: block;
+      text-decoration: none;
+      background: linear-gradient(135deg, #d97706, #92400e);
+      color: #fffbeb;
+      font-weight: 700;
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: 1px solid #fbbf24;
+    }
+    a.btn-secondary {
+      display: block;
+      text-decoration: none;
+      color: #d6cbb3;
+      border: 1px solid rgba(214, 203, 179, 0.28);
+      background: rgba(255, 255, 255, 0.05);
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 10px 18px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <main class="camp-card">
+    <div style="margin-bottom: 12px;">
+      <svg width="72" height="72" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="72" height="72" rx="18" fill="#1e2d23" stroke="#d4a04a" stroke-width="3"/>
+        <path d="M40 16L58 46H22L40 16Z" fill="#2d6a4f" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M40 28L53 52H27L40 28Z" fill="#40916c" stroke="#111" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="36" y="52" width="8" height="12" fill="#7c4a21" stroke="#111" stroke-width="2"/>
+        <path d="M22 28L34 40M30 22L20 32" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="57" cy="22" r="5" fill="#fbbf24" stroke="#111" stroke-width="1.5"/>
+      </svg>
+    </div>
+    <div class="badge">Frontier Trailhead</div>
+    <h1>Manifest Login Required</h1>
+    <p class="subtitle"><strong>Woodsman: Frontier Dao</strong> is a live multiplayer 2D platformer ARPG bound to your Manifest account. Sign in to join your friends on the trail.</p>
+    <div class="actions">
+      <a class="btn-primary" href="/auth/google?returnTo=/woodsman/">Login with Manifest (Google)</a>
+      <a class="btn-secondary" href="/">Return to Manifest</a>
+    </div>
+  </main>
+</body>
+</html>`);
+}
+
+app.use('/woodsman', (req, res, next) => {
+    if (req.originalUrl === '/woodsman') {
+        return res.redirect(302, '/woodsman/');
+    }
+    next();
+}, ensureWoodsmanAuth, express.static(path.join(__dirname, '../woodsman/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/woodsman/assets/*', ensureWoodsmanAuth, (req, res) => res.status(404).end());
+app.get(['/woodsman', '/woodsman/*'], ensureWoodsmanAuth, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../woodsman/dist', 'index.html'));
 });
 
 // Serve development environment build at /dev

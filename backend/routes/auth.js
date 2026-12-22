@@ -40,6 +40,7 @@ function resolveSafeReturnTo(candidate) {
     if (candidate === '/') return '/';
     if (candidate.startsWith('/dev')) return '/dev/';
     if (candidate.startsWith('/taorpg')) return '/taorpg/';
+    if (candidate.startsWith('/woodsman')) return '/woodsman/';
     return null;
 }
 
@@ -47,7 +48,13 @@ router.get('/google', (req, res, next) => {
     const referer = req.get('Referer') || '';
     const returnTo =
         resolveSafeReturnTo(req.query.returnTo) ||
-        (referer.includes('/taorpg') ? '/taorpg/' : referer.includes('/dev') ? '/dev/' : '/');
+        (referer.includes('/woodsman')
+            ? '/woodsman/'
+            : referer.includes('/taorpg')
+                ? '/taorpg/'
+                : referer.includes('/dev')
+                    ? '/dev/'
+                    : '/');
     if (req.session) {
         req.session.returnTo = returnTo;
     }

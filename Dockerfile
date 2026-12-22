@@ -9,7 +9,8 @@ ENV GITHUB_REF_NAME=$GITHUB_REF_NAME
 # 2. Run your dependency setup and copies
 COPY package*.json ./
 COPY taorpg/package*.json ./taorpg/
-RUN npm install && npm --prefix taorpg install
+COPY woodsman/package*.json ./woodsman/
+RUN npm install && npm --prefix taorpg install && npm --prefix woodsman install
 COPY . .
 
 # 3. Compile the frontend with the variables baked in
@@ -26,6 +27,7 @@ COPY pianoteacher ./pianoteacher
 COPY --from=build /app/frontend/dist ./frontend/dist
 COPY --from=build /app/dev/dist ./dev/dist
 COPY --from=build /app/taorpg/dist ./taorpg/dist
+COPY --from=build /app/woodsman/dist ./woodsman/dist
 
 EXPOSE 3000
 CMD ["node", "backend/server.js"]

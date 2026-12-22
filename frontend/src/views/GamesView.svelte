@@ -17,6 +17,22 @@
             ]
         },
         {
+            id: 'woodsman',
+            title: 'Woodsman: Frontier Dao',
+            subtitle: '2D Backcountry Platformer, Loot ARPG & Real-Time Multiplayer',
+            href: '/woodsman/',
+            ctaLabel: '🪓 Play Woodsman',
+            description:
+                'Climb misty Appalachian ridges, smash supply crates, open treasure chests, and forge Legendary gear across 11 American survival zones. Play as Woodsman, Hunter, Hiker, or Off-Grid with real-time Manifest multiplayer, co-op world bosses, and +100 EP player duels.',
+            badges: ['Manifest Login Protected', 'Real-Time Multiplayer', '2D Platformer', 'Loot & Dao RPG'],
+            highlights: [
+                '4 outdoor survival classes with 24 unique Dao techniques',
+                '12-slot gear, sockets, set bonuses & Chance-on-Hit relics',
+                '11 platformer zones with co-op bosses, harvesting & campfire crafting',
+                'Live Socket.IO players, chat, gear inspect & +100 EP duels'
+            ]
+        },
+        {
             id: 'pianoteacher',
             title: 'PianoTeacher Studio',
             subtitle: '35-Song Progressive Piano Trainer & Local Sheet Music Studio',
@@ -46,7 +62,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -57,6 +73,17 @@
                                 <circle cx="40" cy="29" r="3.2" fill="#f4f1ea" />
                                 <circle cx="40" cy="51" r="3.2" fill="#1f7a5c" />
                                 <path d="M18 57C26 51 32 54 40 49C48 44 55 48 62 42" stroke="#b53a2d" stroke-width="1.3" stroke-linecap="round" opacity="0.55" />
+                            </svg>
+                        {:else if game.id === 'woodsman'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#1f1912" stroke="#d99416" stroke-width="2" />
+                                <circle cx="52" cy="25" r="8" fill="#fbbf24" opacity="0.9" />
+                                <path d="M12 56L29 31L42 48L53 35L68 56Z" fill="#2d4a36" stroke="#120f0b" stroke-width="1.8" stroke-linejoin="round" />
+                                <path d="M18 58L25 42L32 58Z" fill="#1f7a5c" />
+                                <path d="M48 58L55 39L62 58Z" fill="#155943" />
+                                <line x1="27" y1="62" x2="54" y2="22" stroke="#a86832" stroke-width="4.5" stroke-linecap="round" />
+                                <path d="M44 21C53 19 60 27 56 37C50 33 45 29 41 26Z" fill="#e2e8f0" stroke="#120f0b" stroke-width="2" />
+                                <rect x="12" y="58" width="56" height="4" rx="2" fill="#d99416" opacity="0.7" />
                             </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
@@ -80,10 +107,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -93,12 +120,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -200,6 +227,34 @@
     .play-btn.piano-btn {
         background: linear-gradient(135deg, #0284c7, #4f46e5);
         border-color: rgba(125, 211, 252, 0.4);
+    }
+
+    .game-card.featured-woodsman {
+        border-color: rgba(217, 148, 22, 0.52);
+        background:
+            radial-gradient(circle at top right, rgba(251, 191, 36, 0.11), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.1), transparent 46%),
+            var(--modal-bg);
+    }
+
+    .woodsman-tagline {
+        color: #f59e0b;
+    }
+
+    .woodsman-badge {
+        background: rgba(217, 148, 22, 0.14);
+        border-color: rgba(245, 158, 11, 0.38);
+        color: #fcd34d;
+    }
+
+    .amber-dot {
+        color: #f59e0b;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.woodsman-btn {
+        background: linear-gradient(135deg, #b45309, #15803d);
+        border-color: rgba(251, 191, 36, 0.45);
     }
 
     .card-top {

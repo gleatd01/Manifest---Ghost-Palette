@@ -37,7 +37,10 @@ const inMemoryDb = {
     taorpg_arena_battles: [],
     taorpg_world_bosses: [],
     taorpg_world_boss_hits: [],
-    pianoteacher_songs: []
+    pianoteacher_songs: [],
+    woodsman_characters: new Map(),
+    woodsman_duels: [],
+    woodsman_chat: []
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -233,6 +236,97 @@ pool.query = async (text, params) => {
             const rows = inMemoryDb.taorpg_arena_battles
                 .filter((b) => String(b.attacker_user_id) === userId || String(b.defender_user_id) === userId)
                 .slice(0, 15);
+            return { rows };
+        }
+        if (queryText.includes('update woodsman_characters set enhancement_points')) {
+            const uid = String(params?.[4]);
+            const row = inMemoryDb.woodsman_characters.get(uid);
+            if (row) {
+                row.enhancement_points = Number(params?.[0]) || 0;
+                row.pvp_wins = Number(params?.[1]) || 0;
+                row.pvp_losses = Number(params?.[2]) || 0;
+                row.pvp_rating = Number(params?.[3]) || 1000;
+                row.updated_at = new Date().toISOString();
+            }
+            return { rows: row ? [row] : [] };
+        }
+        if (queryText.includes('from woodsman_characters')) {
+            if (queryText.includes('where user_id = $1')) {
+                const row = inMemoryDb.woodsman_characters.get(String(params?.[0]));
+                return { rows: row ? [{ ...row }] : [] };
+            }
+            const rows = Array.from(inMemoryDb.woodsman_characters.values())
+                .sort((a, b) => (b.combat_power - a.combat_power) || (b.level - a.level))
+                .slice(0, 50)
+                .map(r => ({ ...r }));
+            return { rows };
+        }
+        if (queryText.includes('insert into woodsman_characters')) {
+            const uid = String(params?.[0]);
+            const prev = inMemoryDb.woodsman_characters.get(uid);
+            const nowIso = new Date().toISOString();
+            const parsedSave = typeof params?.[8] === 'string' ? JSON.parse(params[8]) : params?.[8];
+            const row = {
+                user_id: params?.[0],
+                char_name: params?.[1] || 'Trailblazer',
+                class_id: params?.[2] || 'woodsman',
+                level: Number(params?.[3]) || 1,
+                realm_index: Number(params?.[4]) || 0,
+                combat_power: Number(params?.[5]) || 100,
+                zone_id: params?.[6] || 'homestead_outpost',
+                enhancement_points: Number(params?.[7]) || 0,
+                pvp_wins: prev ? prev.pvp_wins : 0,
+                pvp_losses: prev ? prev.pvp_losses : 0,
+                pvp_rating: prev ? prev.pvp_rating : 1000,
+                save_json: parsedSave,
+                updated_at: nowIso
+            };
+            inMemoryDb.woodsman_characters.set(uid, row);
+            return { rows: [{ updated_at: nowIso }] };
+        }
+        if (queryText.includes('insert into woodsman_duels')) {
+            const duel = {
+                id: inMemoryDb.woodsman_duels.length + 1,
+                challenger_user_id: params?.[0],
+                challenger_name: params?.[1],
+                opponent_user_id: params?.[2] ?? null,
+                opponent_name: params?.[3],
+                challenger_power: Number(params?.[4]) || 0,
+                opponent_power: Number(params?.[5]) || 0,
+                challenger_won: Boolean(params?.[6]),
+                enhancement_reward: Number(params?.[7]) || 0,
+                rating_delta: Number(params?.[8]) || 0,
+                created_at: new Date().toISOString()
+            };
+            inMemoryDb.woodsman_duels.unshift(duel);
+            return { rows: [duel] };
+        }
+        if (queryText.includes('from woodsman_duels')) {
+            const uid = String(params?.[0]);
+            const rows = inMemoryDb.woodsman_duels
+                .filter(d => String(d.challenger_user_id) === uid || String(d.opponent_user_id) === uid)
+                .slice(0, 15);
+            return { rows };
+        }
+        if (queryText.includes('insert into woodsman_chat')) {
+            const msg = {
+                id: inMemoryDb.woodsman_chat.length + 1,
+                zone_id: params?.[0] || 'world',
+                user_id: params?.[1] ?? null,
+                char_name: params?.[2] || 'Player',
+                message: params?.[3] || '',
+                msg_type: queryText.includes("'loot'") ? 'loot' : 'chat',
+                created_at: new Date().toISOString()
+            };
+            inMemoryDb.woodsman_chat.push(msg);
+            return { rows: [msg] };
+        }
+        if (queryText.includes('from woodsman_chat')) {
+            const zoneId = String(params?.[0] || 'world');
+            const rows = inMemoryDb.woodsman_chat
+                .filter(m => m.zone_id === zoneId || m.zone_id === 'world')
+                .slice(-30)
+                .reverse();
             return { rows };
         }
         if (queryText.includes('delete from pianoteacher_songs')) {
@@ -476,6 +570,52 @@ export async function initDB() {
         } catch (seedErr) {
             console.warn('PianoTeacher seed warning:', seedErr.message);
         }
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS woodsman_characters (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                char_name VARCHAR(80) NOT NULL,
+                class_id VARCHAR(32) NOT NULL DEFAULT 'woodsman',
+                level INTEGER NOT NULL DEFAULT 1,
+                realm_index INTEGER NOT NULL DEFAULT 0,
+                combat_power INTEGER NOT NULL DEFAULT 100,
+                zone_id VARCHAR(64) NOT NULL DEFAULT 'homestead_outpost',
+                enhancement_points INTEGER NOT NULL DEFAULT 0,
+                pvp_wins INTEGER NOT NULL DEFAULT 0,
+                pvp_losses INTEGER NOT NULL DEFAULT 0,
+                pvp_rating INTEGER NOT NULL DEFAULT 1000,
+                save_json JSONB NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS woodsman_duels (
+                id SERIAL PRIMARY KEY,
+                challenger_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                challenger_name VARCHAR(80) NOT NULL,
+                opponent_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                opponent_name VARCHAR(80) NOT NULL,
+                challenger_power INTEGER NOT NULL DEFAULT 0,
+                opponent_power INTEGER NOT NULL DEFAULT 0,
+                challenger_won BOOLEAN NOT NULL,
+                enhancement_reward INTEGER NOT NULL DEFAULT 0,
+                rating_delta INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS woodsman_chat (
+                id SERIAL PRIMARY KEY,
+                zone_id VARCHAR(64) NOT NULL DEFAULT 'world',
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                char_name VARCHAR(80) NOT NULL,
+                message TEXT NOT NULL,
+                msg_type VARCHAR(24) NOT NULL DEFAULT 'chat',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
 
         console.log("Database initialized.");
     } catch (err) { console.error("DB Error:", err); }
