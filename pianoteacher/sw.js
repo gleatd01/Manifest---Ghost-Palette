@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pianoteacher-pwa-v1';
+const CACHE_NAME = 'pianoteacher-pwa-v2';
 const PRECACHE_URLS = [
     './',
     './index.html',
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
     './song-store.js',
     './audio-engine.js',
     './omr-engine.js',
+    './songs/catalog.json',
     './manifest.json',
     './icon-180.png',
     './icon-192.png',
@@ -61,7 +62,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (url.origin !== self.location.origin) return;
-    if (!url.pathname.startsWith('/pianoteacher/')) return;
+    if (!url.pathname.startsWith('/pianoteacher/') && !url.pathname.startsWith('/api/pianoteacher/')) return;
 
     // Network-first with short timeout so online gets fresh updates and offline/Airplane Mode boots from cache
     event.respondWith(

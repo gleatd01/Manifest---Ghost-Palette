@@ -1,6 +1,7 @@
 import pg from 'pg';
 const { Pool } = pg;
 import dotenv from 'dotenv';
+import { seedPianoTeacherSongs } from '../services/pianoteacherService.js';
 dotenv.config();
 
 export const pool = new Pool({
@@ -35,7 +36,8 @@ const inMemoryDb = {
     taorpg_saves: new Map(),
     taorpg_arena_battles: [],
     taorpg_world_bosses: [],
-    taorpg_world_boss_hits: []
+    taorpg_world_boss_hits: [],
+    pianoteacher_songs: []
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -233,6 +235,88 @@ pool.query = async (text, params) => {
                 .slice(0, 15);
             return { rows };
         }
+        if (queryText.includes('delete from pianoteacher_songs')) {
+            const id = Number(params?.[0]);
+            const idx = inMemoryDb.pianoteacher_songs.findIndex(s => Number(s.id) === id);
+            if (idx === -1) return { rows: [] };
+            const [removed] = inMemoryDb.pianoteacher_songs.splice(idx, 1);
+            return { rows: [{ id: removed.id, slug: removed.slug, title: removed.title }] };
+        }
+        if (queryText.includes('from pianoteacher_songs')) {
+            const sortSongs = (list) => list.slice().sort((a, b) =>
+                (a.difficulty_level - b.difficulty_level) ||
+                (a.difficulty_order - b.difficulty_order) ||
+                (a.difficulty_score - b.difficulty_score) ||
+                (a.id - b.id)
+            );
+            if (queryText.includes('where slug = $1')) {
+                const slug = String(params?.[0] || '');
+                const row = inMemoryDb.pianoteacher_songs.find(s => s.slug === slug);
+                return { rows: row ? [{ ...row }] : [] };
+            }
+            if (queryText.includes('where id = $1')) {
+                const id = Number(params?.[0]);
+                const row = inMemoryDb.pianoteacher_songs.find(s => Number(s.id) === id);
+                return { rows: row ? [{ ...row }] : [] };
+            }
+            const rows = sortSongs(inMemoryDb.pianoteacher_songs).map(({ musicxml, ...meta }) => meta);
+            return { rows };
+        }
+        if (queryText.includes('insert into pianoteacher_songs')) {
+            const slug = String(params?.[0] || '');
+            const existingIdx = inMemoryDb.pianoteacher_songs.findIndex(s => s.slug === slug);
+            const isDoNothing = queryText.includes('do nothing');
+            const nowIso = new Date().toISOString();
+            if (existingIdx !== -1 && isDoNothing) {
+                return { rows: [] };
+            }
+            const isSeeded = queryText.includes(',true)') || queryText.includes(',true,');
+            const uploadedBy = isSeeded ? null : (params?.[17] ?? null);
+            const record = {
+                id: existingIdx !== -1 ? inMemoryDb.pianoteacher_songs[existingIdx].id : (inMemoryDb.pianoteacher_songs.reduce((mx, s) => Math.max(mx, s.id), 0) + 1),
+                slug,
+                title: params?.[1] || slug,
+                composer: params?.[2] || '',
+                category: params?.[3] || 'Public Domain',
+                source: params?.[4] || '',
+                license: params?.[5] || 'Public Domain',
+                difficulty_level: Number(params?.[6]) || 1,
+                difficulty_order: Number(params?.[7]) || 999,
+                difficulty_score: Number(params?.[8]) || 0,
+                skill_focus: params?.[9] || '',
+                key_signature: params?.[10] || 'C Major',
+                beats_per_measure: Number(params?.[11]) || 4,
+                bpm: Number(params?.[12]) || 96,
+                note_count: Number(params?.[13]) || 0,
+                has_left_hand: Boolean(params?.[14]),
+                filename: params?.[15] || `${slug}.musicxml`,
+                musicxml: params?.[16] || '',
+                is_seeded: isSeeded,
+                uploaded_by: uploadedBy,
+                created_at: existingIdx !== -1 ? inMemoryDb.pianoteacher_songs[existingIdx].created_at : nowIso,
+                updated_at: nowIso
+            };
+            if (existingIdx !== -1) inMemoryDb.pianoteacher_songs[existingIdx] = record;
+            else inMemoryDb.pianoteacher_songs.push(record);
+            const { musicxml, ...meta } = record;
+            return { rows: [meta] };
+        }
+        if (queryText.includes('update pianoteacher_songs')) {
+            const id = Number(params?.[8]);
+            const row = inMemoryDb.pianoteacher_songs.find(s => Number(s.id) === id);
+            if (!row) return { rows: [] };
+            if (params?.[0] !== null && params?.[0] !== undefined) row.title = params[0];
+            if (params?.[1] !== null && params?.[1] !== undefined) row.composer = params[1];
+            if (params?.[2] !== null && params?.[2] !== undefined) row.category = params[2];
+            if (params?.[3] !== null && params?.[3] !== undefined) row.source = params[3];
+            if (params?.[4] !== null && params?.[4] !== undefined) row.license = params[4];
+            if (params?.[5] !== null && params?.[5] !== undefined) row.skill_focus = params[5];
+            if (params?.[6] !== null && params?.[6] !== undefined) row.difficulty_level = Number(params[6]);
+            if (params?.[7] !== null && params?.[7] !== undefined) row.difficulty_order = Number(params[7]);
+            row.updated_at = new Date().toISOString();
+            const { musicxml, ...meta } = row;
+            return { rows: [meta] };
+        }
         if (queryText.includes('from taorpg_saves')) {
             const userId = String(params?.[0]);
             const row = inMemoryDb.taorpg_saves.get(userId);
@@ -356,6 +440,42 @@ export async function initDB() {
                 UNIQUE(boss_id, user_id)
             );
         `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS pianoteacher_songs (
+                id SERIAL PRIMARY KEY,
+                slug VARCHAR(160) UNIQUE NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                composer VARCHAR(255) DEFAULT '',
+                category VARCHAR(120) DEFAULT 'Public Domain',
+                source TEXT DEFAULT '',
+                license VARCHAR(120) DEFAULT 'Public Domain',
+                difficulty_level INTEGER NOT NULL DEFAULT 1,
+                difficulty_order INTEGER NOT NULL DEFAULT 999,
+                difficulty_score INTEGER NOT NULL DEFAULT 0,
+                skill_focus VARCHAR(255) DEFAULT '',
+                key_signature VARCHAR(40) DEFAULT 'C Major',
+                beats_per_measure INTEGER NOT NULL DEFAULT 4,
+                bpm INTEGER NOT NULL DEFAULT 96,
+                note_count INTEGER NOT NULL DEFAULT 0,
+                has_left_hand BOOLEAN NOT NULL DEFAULT false,
+                filename VARCHAR(255) NOT NULL,
+                musicxml TEXT NOT NULL,
+                is_seeded BOOLEAN NOT NULL DEFAULT false,
+                uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        try {
+            const seedResult = await seedPianoTeacherSongs(pool, { overwrite: false });
+            if (seedResult.inserted > 0) {
+                console.log(`Seeded ${seedResult.inserted}/${seedResult.totalLocal} PianoTeacher MusicXML songs.`);
+            }
+        } catch (seedErr) {
+            console.warn('PianoTeacher seed warning:', seedErr.message);
+        }
 
         console.log("Database initialized.");
     } catch (err) { console.error("DB Error:", err); }

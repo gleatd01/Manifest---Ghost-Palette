@@ -2,11 +2,13 @@ import {
     KEYBOARD_KEYS,
     RH_KEYS,
     KEY_MAP,
-    STARTER_SONGS,
     DIFFICULTY_LEVELS,
     computeSongDifficulty,
     getDifficultyOrderedSongs,
     enrichSongNotes,
+    fetchBuiltInCatalog,
+    loadBuiltInSongData,
+    precacheAllBuiltInXml,
     getAllLocalUserSongs,
     saveLocalUserSong,
     deleteLocalUserSong
@@ -14,6 +16,7 @@ import {
 import {
     KEY_SIGNATURES,
     applyKeySignatureToRawNotes,
+    parseMusicXmlText,
     importSheetMusicClientSide
 } from './omr-engine.js';
 import { PianoAudioEngine, INPUT_MODES } from './audio-engine.js';
@@ -175,8 +178,9 @@ function saveSongProgress(map) {
 }
 
 let songProgress = loadSongProgress();
-let orderedBuiltInSongs = [...STARTER_SONGS];
+let orderedBuiltInSongs = [];
 let orderedLocalSongs = [];
+let loadSongReqId = 0;
 
 function recordSongCompletion(songId, accuracyPct) {
     const earnedStars = accuracyPct >= 95 ? 3 : accuracyPct >= 80 ? 2 : accuracyPct >= 50 ? 1 : 0;
@@ -204,7 +208,8 @@ function getNextRecommendedSong() {
     return (
         orderedBuiltInSongs.find((s) => !songProgress[s.id]?.passed) ||
         orderedBuiltInSongs[0] ||
-        STARTER_SONGS[0]
+        orderedLocalSongs[0] ||
+        null
     );
 }
 
@@ -235,8 +240,8 @@ function formatStars(count) {
 }
 
 // --- App State ---
-let allSongs = [...STARTER_SONGS];
-let activeSong = STARTER_SONGS[0];
+let allSongs = [];
+let activeSong = null;
 let notes = [];
 let currentIndex = 0;
 
@@ -355,6 +360,7 @@ const enableAllNotesBtn = document.getElementById('enableAllNotesBtn');
 const audioModeSelect = document.getElementById('audioModeSelect');
 const calibrateNoiseBtn = document.getElementById('calibrateNoiseBtn');
 const pwaOfflineStatus = document.getElementById('pwaOfflineStatus');
+const pwaCacheSongsBtn = document.getElementById('pwaCacheSongsBtn');
 const pwaUpdateBtn = document.getElementById('pwaUpdateBtn');
 const micBtn = document.getElementById('micBtn');
 const micDot = document.getElementById('micDot');
@@ -574,16 +580,17 @@ function renderLearningPathModal() {
 
             const meta = document.createElement('div');
             meta.className = 'path-song-meta';
-            meta.textContent = `${s.key || 'C Major'} • ${s.beatsPerMeasure || 4}/4 • ${s.bpm || 96} BPM${prog?.bestAccuracy ? ` • Best ${prog.bestAccuracy}%` : ''}`;
+            const lhTag = s.hasLeftHand ? ' • 👐 2-Hand' : '';
+            meta.textContent = `${s.key || 'C Major'} • ${s.beatsPerMeasure || 4}/4 • ${s.bpm || 96} BPM${lhTag}${prog?.bestAccuracy ? ` • Best ${prog.bestAccuracy}%` : ''}`;
 
             card.appendChild(top);
             card.appendChild(title);
             card.appendChild(meta);
 
-            if (s.skillFocus) {
+            if (s.skillFocus || s.source) {
                 const focus = document.createElement('div');
                 focus.className = 'path-song-focus';
-                focus.textContent = s.skillFocus;
+                focus.textContent = [s.skillFocus, s.source].filter(Boolean).join(' • ');
                 card.appendChild(focus);
             }
 
@@ -639,16 +646,27 @@ function renderLearningPathModal() {
 }
 
 async function refreshSongLibrary(selectSongId = null) {
-    const localSongs = await getAllLocalUserSongs();
-    const ordered = getDifficultyOrderedSongs(localSongs);
+    const [catalog, localSongs] = await Promise.all([
+        fetchBuiltInCatalog(),
+        getAllLocalUserSongs()
+    ]);
+    const ordered = getDifficultyOrderedSongs(catalog, localSongs);
     orderedBuiltInSongs = ordered.builtInOrdered;
     orderedLocalSongs = ordered.localOrdered;
     allSongs = [...orderedBuiltInSongs, ...orderedLocalSongs];
 
-    const targetId = selectSongId || getNextRecommendedSong().id;
+    if (allSongs.length === 0) {
+        songTitleHeading.textContent = 'PianoTeacher Studio';
+        songMetaSubtitle.textContent = 'No songs available yet — upload a MusicXML file locally or sync the Manifest DB in Admin.';
+        populateSongSelect();
+        return;
+    }
+
+    const recommended = getNextRecommendedSong();
+    const targetId = selectSongId || recommended?.id || allSongs[0]?.id;
     const found = allSongs.find((s) => s.id === targetId) || allSongs[0];
     populateSongSelect();
-    loadSong(found, false);
+    await loadSong(found, false);
 }
 
 function updateAdaptiveTempoStatusUI() {
@@ -734,9 +752,18 @@ function buildNoteStaffSvg(noteName, isDisabled) {
     const stemX = stemUp ? cx + 5.2 : cx - 5.2;
     const stemY2 = stemUp ? Math.max(4, cy - 20) : Math.min(52, cy + 20);
 
-    const ledgerSvg = staffPos <= -2
-        ? `<line x1="${cx - 9}" y1="${cy}" x2="${cx + 9}" y2="${cy}" stroke="rgba(226,232,240,0.65)" stroke-width="1.4" />`
-        : '';
+    let ledgerLines = [];
+    if (staffPos <= -2) {
+        for (let p = -2; p >= staffPos; p -= 2) ledgerLines.push(p);
+    } else if (staffPos >= 10) {
+        for (let p = 10; p <= staffPos; p += 2) ledgerLines.push(p);
+    }
+    const ledgerSvg = ledgerLines
+        .map(p => {
+            const ly = Math.max(4, Math.min(52, 42 - p * 3.5));
+            return `<line x1="${cx - 9}" y1="${ly}" x2="${cx + 9}" y2="${ly}" stroke="rgba(226,232,240,0.65)" stroke-width="1.4" />`;
+        })
+        .join('');
     const accidentalSvg = noteName.includes('#')
         ? `<text x="26" y="${cy + 4}" font-size="14" font-weight="800" fill="${isDisabled ? '#64748b' : '#eab308'}" font-family="system-ui, sans-serif">♯</text>`
         : '';
@@ -848,6 +875,7 @@ function beginFromFirstNoteIfWaiting(target, viaMic) {
 function prepareTimelineNotes(rawNotes, pickupBeats = 0) {
     let cursorBeat = -(pickupBeats || 0);
     const positioned = rawNotes.map((item) => {
+        cursorBeat += item.restBefore || 0;
         const entry = {
             ...item,
             startBeat: cursorBeat,
@@ -859,20 +887,45 @@ function prepareTimelineNotes(rawNotes, pickupBeats = 0) {
     });
     if (disabledNotes.size === 0) return positioned;
     const filtered = positioned.filter((entry) => !disabledNotes.has(entry.note));
-    return filtered.map((entry, idx) => ({
+    return filtered.map((entry) => ({
         ...entry,
-        lhAttack: idx === 0 || entry.chord !== filtered[idx - 1].chord || entry.phrase !== filtered[idx - 1].phrase
+        lhAttack: Boolean(entry.lhExplicit && entry.lhAttack)
     }));
 }
 
-function loadSong(song, autoPlay = false) {
+async function loadSong(song, autoPlay = false) {
+    if (!song) return;
     stopDemo();
     celebrationModal.classList.add('hidden');
-    activeSong = song;
-    songSelect.value = song.id;
+    const reqId = ++loadSongReqId;
 
-    syncDisabledNotesForSong(song);
-    const entry = getAdaptiveEntry(song.id);
+    let resolvedSong = song;
+    if (song.isBuiltIn && (!Array.isArray(song.notes) || song.notes.length === 0)) {
+        activeSong = song;
+        songSelect.value = song.id;
+        songTitleHeading.textContent = song.title;
+        songMetaSubtitle.textContent = 'Loading verified MusicXML score...';
+        try {
+            resolvedSong = await loadBuiltInSongData(song, parseMusicXmlText);
+            if (reqId !== loadSongReqId) return;
+            const bIdx = orderedBuiltInSongs.findIndex(s => s.id === song.id);
+            if (bIdx >= 0) orderedBuiltInSongs[bIdx] = resolvedSong;
+            const aIdx = allSongs.findIndex(s => s.id === song.id);
+            if (aIdx >= 0) allSongs[aIdx] = resolvedSong;
+        } catch (err) {
+            if (reqId !== loadSongReqId) return;
+            songMetaSubtitle.textContent = `Could not load MusicXML: ${err.message}`;
+            showToast(`Failed to load "${getShortSongTitle(song.title)}"`, 'try');
+            return;
+        }
+    }
+
+    if (reqId !== loadSongReqId) return;
+    activeSong = resolvedSong;
+    songSelect.value = resolvedSong.id;
+
+    syncDisabledNotesForSong(resolvedSong);
+    const entry = getAdaptiveEntry(resolvedSong.id);
     tempoPercent = entry.tempoPercent;
     if (tempoSlider) tempoSlider.value = String(tempoPercent);
     if (tempoVal) tempoVal.textContent = String(tempoPercent);
@@ -881,17 +934,20 @@ function loadSong(song, autoPlay = false) {
 
     updateBeatDotsVisibility();
     const bpmCount = getBeatsPerMeasure();
-    songTitleHeading.textContent = song.title;
-    const diff = computeSongDifficulty(song);
-    const stepLabel = song.isBuiltIn && song.difficultyOrder
-        ? `${diff.badge} (#${song.difficultyOrder}/${orderedBuiltInSongs.length})`
+    songTitleHeading.textContent = resolvedSong.title;
+    const diff = computeSongDifficulty(resolvedSong);
+    const stepLabel = resolvedSong.isBuiltIn && resolvedSong.difficultyOrder
+        ? `${diff.badge} (#${resolvedSong.difficultyOrder}/${orderedBuiltInSongs.length})`
         : `${diff.badge}`;
-    const focusPart = song.skillFocus ? ` • ${song.skillFocus}` : '';
-    songMetaSubtitle.textContent = `${stepLabel} • ${song.key || 'C Major'} • ${bpmCount}/4 • ${song.notes.length} notes${focusPart}${song.isBuiltIn ? '' : ' • 🔒 Local Browser Cache'}`;
-    editSongBtn.classList.toggle('hidden', !!song.isBuiltIn);
+    const focusPart = resolvedSong.skillFocus ? ` • ${resolvedSong.skillFocus}` : '';
+    const sourcePart = resolvedSong.isBuiltIn && resolvedSong.source ? ` • ${resolvedSong.source}` : '';
+    const lhPart = resolvedSong.hasLeftHand ? ' • 2-Hand' : '';
+    const cacheTag = resolvedSong.isBuiltIn ? '' : ' • 🔒 Device Only';
+    songMetaSubtitle.textContent = `${stepLabel} • ${resolvedSong.key || 'C Major'} • ${bpmCount}/4 • ${resolvedSong.notes.length} notes${lhPart}${focusPart}${sourcePart}${cacheTag}`;
+    editSongBtn.classList.toggle('hidden', !!resolvedSong.isBuiltIn);
     if (tempoBpmVal) tempoBpmVal.textContent = String(getEffectiveBpm());
 
-    notes = prepareTimelineNotes(song.notes, song.pickupBeats || 0);
+    notes = prepareTimelineNotes(resolvedSong.notes, resolvedSong.pickupBeats || 0);
     currentIndex = 0;
     hits = 0;
     streak = 0;
@@ -905,6 +961,7 @@ function loadSong(song, autoPlay = false) {
     lastClickedBeatInt = Math.floor(playheadBeat) - 1;
     lastFrameTime = performance.now();
 
+    refreshLeftHandAvailability();
     buildKeyboard();
     setPlayingState(mode === 'tempo' ? false : autoPlay);
     updateKeyboardHighlight();
@@ -967,13 +1024,34 @@ let keyElements = {};
 function buildKeyboard() {
     keyboardEl.innerHTML = '';
     keyElements = {};
-    const activeKeys = includeLeftHand ? KEYBOARD_KEYS : RH_KEYS;
+    // Right-hand keyboard always starts at C4 (MIDI 60) unless the real MusicXML melody
+    // contains notes below C4, in which case expand down to the lowest real written note.
+    const songNotes = activeSong?.notes || [];
+    const rhMidis = songNotes.map((n) => KEY_MAP[n.note]?.midi).filter((m) => Number.isFinite(m));
+    const songMinRhMidi = rhMidis.length > 0 ? Math.min(...rhMidis) : 60;
+    const songMaxRhMidi = rhMidis.length > 0 ? Math.max(...rhMidis) : 67;
+    let bottomMidi = includeLeftHand ? 48 : Math.min(60, songMinRhMidi);
+    if (includeLeftHand) {
+        const lhMidis = songNotes
+            .filter((n) => n.lhExplicit && n.lhNote)
+            .map((n) => KEY_MAP[n.lhNote]?.midi)
+            .filter((m) => Number.isFinite(m));
+        if (lhMidis.length > 0) bottomMidi = Math.min(bottomMidi, ...lhMidis);
+    }
+    bottomMidi = Math.max(36, bottomMidi);
+    if (KEYBOARD_KEYS.find((k) => k.midi === bottomMidi)?.isBlack && bottomMidi > 36) bottomMidi -= 1;
+
+    let topMidi = Math.min(84, Math.max(67, songMaxRhMidi));
+    if (KEYBOARD_KEYS.find((k) => k.midi === topMidi)?.isBlack && topMidi < 84) topMidi += 1;
+
+    const activeKeys = KEYBOARD_KEYS.filter((k) => k.midi >= bottomMidi && k.midi <= topMidi);
     keyboardEl.classList.toggle('two-hand', includeLeftHand);
 
     const whiteKeys = activeKeys.filter(k => !k.isBlack);
     const blackKeys = activeKeys.filter(k => k.isBlack);
     const whiteCount = whiteKeys.length;
-    const blackOffsetPct = includeLeftHand ? 1.78 : 2.7;
+    const blackWidthPct = (100 / whiteCount) * 0.8;
+    const blackOffsetPct = blackWidthPct / 2;
 
     whiteKeys.forEach((k) => {
         const btn = document.createElement('button');
@@ -1003,6 +1081,7 @@ function buildKeyboard() {
         btn.className = `black-key${disabledNotes.has(k.note) ? ' disabled-key' : ''}`;
         btn.dataset.note = k.note;
         btn.style.left = `${leftPercent}%`;
+        btn.style.width = `${blackWidthPct}%`;
         btn.style.setProperty('--key-color', k.color);
         btn.innerHTML = `<span class="key-label">${k.label}</span>`;
         btn.addEventListener('pointerdown', (e) => {
@@ -1640,17 +1719,17 @@ function renderStaff(now) {
     ctx.fillText('𝄞', 22, staffPosToY(3.4, h));
 
     const sharps = activeSong?.sharps || 0;
-    const sharpPositions = [8, 5, 9, 6]; // F#, C#, G#, D#
-    const flatPositions = [4, 7]; // Bb, Eb
+    const sharpPositions = [8, 5, 9, 6, 3]; // F#, C#, G#, D#, A#
+    const flatPositions = [4, 7, 3, 6, 2];  // Bb, Eb, Ab, Db, Gb
     ctx.font = `bold ${Math.round(lineSpacing * 1.1)}px system-ui, sans-serif`;
     ctx.fillStyle = '#eab308';
     if (sharps > 0) {
-        for (let s = 0; s < Math.min(4, sharps); s++) {
-            ctx.fillText('♯', 62 + s * 11, staffPosToY(sharpPositions[s], h));
+        for (let s = 0; s < Math.min(5, sharps); s++) {
+            ctx.fillText('♯', 62 + s * 10, staffPosToY(sharpPositions[s], h));
         }
     } else if (sharps < 0) {
-        for (let f = 0; f < Math.min(2, -sharps); f++) {
-            ctx.fillText('♭', 62 + f * 11, staffPosToY(flatPositions[f], h));
+        for (let f = 0; f < Math.min(5, -sharps); f++) {
+            ctx.fillText('♭', 62 + f * 10, staffPosToY(flatPositions[f], h));
         }
     }
 
@@ -1735,14 +1814,20 @@ function renderStaff(now) {
         const isCurrent = i === currentIndex;
         const color = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.45)' : keyInfo.color;
 
-        // Ledger line for Middle C (C4 -> staffPos === -2)
-        if (keyInfo.staffPos === -2) {
+        // Ledger lines for notes below E4 (staffPos <= -2) or above F5 (staffPos >= 10)
+        const sp = keyInfo.staffPos ?? 0;
+        if (sp <= -2 || sp >= 10) {
             ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
             ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(x - lineSpacing * 0.8, y);
-            ctx.lineTo(x + lineSpacing * 0.8, y);
-            ctx.stroke();
+            const stepDir = sp <= -2 ? -2 : 2;
+            const startPos = sp <= -2 ? -2 : 10;
+            for (let lp = startPos; sp <= -2 ? lp >= sp : lp <= sp; lp += stepDir) {
+                const ly = staffPosToY(lp, h);
+                ctx.beginPath();
+                ctx.moveTo(x - lineSpacing * 0.8, ly);
+                ctx.lineTo(x + lineSpacing * 0.8, ly);
+                ctx.stroke();
+            }
         }
 
         if (item.chord && (i === 0 || item.chord !== notes[i - 1].chord)) {
@@ -1852,8 +1937,23 @@ function renderStaff(now) {
 
         if (includeLeftHand && item.lhAttack && item.lhNote) {
             const lhInfo = KEY_MAP[item.lhNote];
-            const by = bassPosToY(lhInfo ? lhInfo.bassPos : 4, h);
+            const bp = lhInfo ? lhInfo.bassPos : 4;
+            const by = bassPosToY(bp, h);
             const lhColor = item.hit ? '#22c55e' : isPast ? 'rgba(148,163,184,0.4)' : (lhInfo ? lhInfo.color : '#6366f1');
+
+            if (bp <= -2 || bp >= 10) {
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+                ctx.lineWidth = 1.6;
+                const stepDir = bp <= -2 ? -2 : 2;
+                const startPos = bp <= -2 ? -2 : 10;
+                for (let lp = startPos; bp <= -2 ? lp >= bp : lp <= bp; lp += stepDir) {
+                    const ly = bassPosToY(lp, h);
+                    ctx.beginPath();
+                    ctx.moveTo(x - lineSpacing * 0.8, ly);
+                    ctx.lineTo(x + lineSpacing * 0.8, ly);
+                    ctx.stroke();
+                }
+            }
 
             let holdBeats = 3;
             for (let j = i + 1; j < notes.length; j++) {
@@ -2150,7 +2250,7 @@ deleteSongBtn.addEventListener('click', async () => {
     stopDraftAudition();
     await deleteLocalUserSong(currentDraft.id);
     uploadModal.classList.add('hidden');
-    await refreshSongLibrary(getNextRecommendedSong().id);
+    await refreshSongLibrary(getNextRecommendedSong()?.id || null);
 });
 
 // Local Cache Backup / Restore JSON
@@ -2277,6 +2377,30 @@ if (calibrateNoiseBtn) {
         }
     });
 }
+if (pwaCacheSongsBtn) {
+    pwaCacheSongsBtn.addEventListener('click', async () => {
+        if (orderedBuiltInSongs.length === 0) {
+            showToast('No catalog songs loaded yet.', 'try');
+            return;
+        }
+        pwaCacheSongsBtn.disabled = true;
+        const origText = pwaCacheSongsBtn.textContent;
+        try {
+            const res = await precacheAllBuiltInXml(orderedBuiltInSongs, (done, total) => {
+                pwaCacheSongsBtn.textContent = `Caching ${done}/${total}...`;
+            });
+            showToast(`Cached ${res.cachedCount}/${res.total} songs offline!`, res.failedCount ? 'try' : 'good');
+            if (pwaOfflineStatus) {
+                pwaOfflineStatus.textContent = `Offline songs cached: ${res.cachedCount}/${res.total} MusicXML scores ready on this device`;
+            }
+        } catch (e) {
+            showToast('Could not finish caching songs offline.', 'try');
+        } finally {
+            pwaCacheSongsBtn.textContent = origText;
+            pwaCacheSongsBtn.disabled = false;
+        }
+    });
+}
 if (pwaUpdateBtn) {
     pwaUpdateBtn.addEventListener('click', async () => {
         if (!isOnline) {
@@ -2382,7 +2506,23 @@ document.addEventListener('pointerdown', (e) => {
     if (micActive) audio.ensureMicrophoneAlive();
 }, { passive: true });
 
+// Left hand is only offered when the song itself has a written bass part.
+function songHasLeftHand(song) {
+    return Boolean(song?.notes?.some((n) => n.lhExplicit));
+}
+
+function refreshLeftHandAvailability() {
+    const available = songHasLeftHand(activeSong);
+    if (!available) includeLeftHand = false;
+    leftHandToggleBtn.disabled = !available;
+    leftHandToggleBtn.textContent = !available
+        ? '🎹 Left Hand: not in this song'
+        : (includeLeftHand ? '🎹 Left Hand: ON' : '🎹 Left Hand: OFF');
+    leftHandToggleBtn.classList.toggle('lh-on', includeLeftHand);
+}
+
 leftHandToggleBtn.addEventListener('click', () => {
+    if (!songHasLeftHand(activeSong)) return;
     includeLeftHand = !includeLeftHand;
     leftHandToggleBtn.textContent = includeLeftHand ? '🎹 Left Hand: ON' : '🎹 Left Hand: OFF';
     leftHandToggleBtn.classList.toggle('lh-on', includeLeftHand);

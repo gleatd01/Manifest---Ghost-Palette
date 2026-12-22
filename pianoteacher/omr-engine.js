@@ -7,13 +7,17 @@
 import { KEYBOARD_KEYS, KEY_MAP, enrichSongNotes, chordSymbolToLh } from './song-store.js';
 
 export const KEY_SIGNATURES = [
+    { label: 'D♭ Major / B♭ minor (5♭)', sharps: -5, keyName: 'Db Major', altered: { B: 'A#', E: 'D#', A: 'G#', D: 'C#', G: 'F#' } },
+    { label: 'A♭ Major / F minor (4♭)',  sharps: -4, keyName: 'Ab Major', altered: { B: 'A#', E: 'D#', A: 'G#', D: 'C#' } },
+    { label: 'E♭ Major / C minor (3♭)',  sharps: -3, keyName: 'Eb Major', altered: { B: 'A#', E: 'D#', A: 'G#' } },
+    { label: 'B♭ Major / G minor (2♭: B♭, E♭)', sharps: -2, keyName: 'Bb Major', altered: { B: 'A#', E: 'D#' } },
+    { label: 'F Major / D minor (1♭: B♭)', sharps: -1, keyName: 'F Major', altered: { B: 'A#' } },
     { label: 'C Major / A minor (0♯/♭)', sharps: 0,  keyName: 'C Major',  altered: {} },
     { label: 'G Major / E minor (1♯: F♯)', sharps: 1, keyName: 'G Major',  altered: { F: 'F#' } },
     { label: 'D Major / B minor (2♯: F♯, C♯)', sharps: 2, keyName: 'D Major', altered: { F: 'F#', C: 'C#' } },
     { label: 'A Major / F♯ minor (3♯: F♯, C♯, G♯)', sharps: 3, keyName: 'A Major', altered: { F: 'F#', C: 'C#', G: 'G#' } },
-    { label: 'E Major (4♯)', sharps: 4, keyName: 'E Major', altered: { F: 'F#', C: 'C#', G: 'G#', D: 'D#' } },
-    { label: 'F Major / D minor (1♭: B♭)', sharps: -1, keyName: 'F Major', altered: { B: 'A#' } },
-    { label: 'B♭ Major / G minor (2♭: B♭, E♭)', sharps: -2, keyName: 'Bb Major', altered: { B: 'A#', E: 'D#' } }
+    { label: 'E Major / C♯ minor (4♯)', sharps: 4, keyName: 'E Major', altered: { F: 'F#', C: 'C#', G: 'G#', D: 'D#' } },
+    { label: 'B Major / G♯ minor (5♯)', sharps: 5, keyName: 'B Major', altered: { F: 'F#', C: 'C#', G: 'G#', D: 'D#', A: 'A#' } }
 ];
 
 // Diatonic treble steps relative to E4 = 0 (E4=0, F4=1, G4=2, A4=3, B4=4, C5=5, D5=6, E5=7, F5=8, G5=9)
@@ -68,14 +72,23 @@ function quantizeBeats(rawBeats) {
     return best;
 }
 
+function midiToExactNote(midi) {
+    let exactMidi = Math.round(Number(midi));
+    if (!Number.isFinite(exactMidi)) return 'C4';
+    while (exactMidi < 36) exactMidi += 12;
+    while (exactMidi > 84) exactMidi -= 12;
+    const match = KEYBOARD_KEYS.find(k => k.midi === exactMidi);
+    return match ? match.note : 'C4';
+}
+
 function midiToNearestPlayableNote(midi, hand = 'R') {
     const pool = KEYBOARD_KEYS.filter(k => k.hand === hand);
     let shifted = midi;
     if (hand === 'R') {
         while (shifted < 60) shifted += 12;
-        while (shifted > 79) shifted -= 12;
+        while (shifted > 84) shifted -= 12;
     } else {
-        while (shifted < 48) shifted += 12;
+        while (shifted < 36) shifted += 12;
         while (shifted > 59) shifted -= 12;
     }
     let best = pool[0];
@@ -95,44 +108,23 @@ function midiToNearestPlayableNote(midi, hand = 'R') {
 //    Supports compressed .mxl (META-INF/container.xml), 2-hand Grand Staff
 //    (<staff>1</staff> + <staff>2</staff> with <backup>/<forward>), multi-part
 //    piano scores, <harmony> chords, slash bass, and hyphenated <lyric> syllables.
+//    HARD RULE: Zero invented notes, zero octave-shifting inside C2..C6, and
+//    zero fabricated left-hand notes when the score has only one staff/part.
 // ============================================================================
-export async function parseMusicXmlFile(file) {
-    let xmlText = '';
-    const lowerName = file.name.toLowerCase();
-
-    if (lowerName.endsWith('.mxl')) {
-        if (!window.JSZip) throw new Error('JSZip library not loaded yet for .mxl archive.');
-        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
-
-        // W3C MusicXML compressed .mxl standard: inspect META-INF/container.xml first
-        let rootPath = null;
-        const containerFile = zip.file('META-INF/container.xml');
-        if (containerFile) {
-            const containerXml = await containerFile.async('string');
-            const cDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
-            rootPath = cDoc.querySelector('rootfile')?.getAttribute('full-path') || null;
-        }
-
-        const scoreEntry = (rootPath && zip.file(rootPath)) || Object.values(zip.files).find(f =>
-            !f.dir && /\.(musicxml|xml)$/i.test(f.name) && !f.name.startsWith('META-INF')
-        );
-        if (!scoreEntry) throw new Error('No MusicXML score found inside .mxl archive');
-        xmlText = await scoreEntry.async('string');
-    } else {
-        xmlText = await file.text();
-    }
-
+export function parseMusicXmlText(xmlText, fallbackTitle = 'Untitled') {
     const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
     if (doc.querySelector('parsererror')) {
         throw new Error('Invalid XML syntax in MusicXML file.');
     }
 
     const titleEl = doc.querySelector('work-title, movement-title, credit-words');
-    const title = (titleEl?.textContent?.trim()) || file.name.replace(/\.[^.]+$/, '');
+    const title = (titleEl?.textContent?.trim()) || fallbackTitle;
+    const composerEls = Array.from(doc.querySelectorAll('identification creator[type="composer"]'));
+    const composer = composerEls.map(el => el.textContent?.trim()).filter(Boolean).join(' • ');
 
     const fifthsEl = doc.querySelector('attributes key fifths');
-    const sharps = fifthsEl ? Math.max(-2, Math.min(4, parseInt(fifthsEl.textContent, 10) || 0)) : 0;
-    const keySig = KEY_SIGNATURES.find(k => k.sharps === sharps) || KEY_SIGNATURES[0];
+    const sharps = fifthsEl ? Math.max(-5, Math.min(5, parseInt(fifthsEl.textContent, 10) || 0)) : 0;
+    const keySig = KEY_SIGNATURES.find(k => k.sharps === sharps) || KEY_SIGNATURES.find(k => k.sharps === 0);
 
     const soundTempo = doc.querySelector('sound[tempo]');
     const perMinEl = doc.querySelector('metronome per-minute, per-minute');
@@ -150,6 +142,7 @@ export async function parseMusicXmlFile(file) {
         const rhEvents = [];
         const lhEvents = [];
         const chordEvents = [];
+        let firstMeasureBeats = 0;
 
         const measures = Array.from(partEl.querySelectorAll('measure'));
         measures.forEach((measure, mIdx) => {
@@ -213,6 +206,7 @@ export async function parseMusicXmlFile(file) {
                     const ev = {
                         beat: globalBeatCursor + onsetTick / divisions,
                         rawBeats: durRaw / divisions,
+                        voice: child.querySelector('voice')?.textContent?.trim() || '1',
                         midi,
                         lyric: lyricText,
                         tieStop,
@@ -228,25 +222,49 @@ export async function parseMusicXmlFile(file) {
                 }
             }
 
-            globalBeatCursor += Math.max(1, maxMeasureTick / divisions);
+            if (mIdx === 0) firstMeasureBeats = maxMeasureTick / divisions;
+            globalBeatCursor += Math.max(0.25, maxMeasureTick / divisions);
         });
 
-        return { rhEvents, lhEvents, chordEvents };
+        return { rhEvents, lhEvents, chordEvents, firstMeasureBeats };
+    }
+
+    // Multi-voice staves (e.g. SATB hymns): the melody is the voice with the highest average
+    // pitch (soprano) and the left hand is the voice with the lowest average pitch (bass).
+    // Only voices that really exist in the file are used; nothing is invented.
+    function pickVoice(events, wantHighest) {
+        const byVoice = new Map();
+        for (const e of events) {
+            if (!byVoice.has(e.voice)) byVoice.set(e.voice, []);
+            byVoice.get(e.voice).push(e);
+        }
+        if (byVoice.size <= 1) return events;
+        let best = null;
+        let bestAvg = wantHighest ? -Infinity : Infinity;
+        for (const list of byVoice.values()) {
+            const avg = list.reduce((s, n) => s + n.midi, 0) / list.length;
+            if (wantHighest ? avg > bestAvg : avg < bestAvg) {
+                bestAvg = avg;
+                best = list;
+            }
+        }
+        return best || events;
     }
 
     const firstPartData = extractPartEvents(parts[0]);
-    let rhRaw = firstPartData.rhEvents;
-    let lhRaw = firstPartData.lhEvents;
+    let rhRaw = pickVoice(firstPartData.rhEvents, true);
+    let lhRaw = pickVoice(firstPartData.lhEvents, false);
     const chordEvents = firstPartData.chordEvents;
 
     // If Part 1 only had 1 staff and there is a Part 2 (e.g. separate Left-Hand piano part), use Part 2 for LH
     if (lhRaw.length === 0 && parts.length > 1) {
         const secondPart = extractPartEvents(parts[1]);
         if (secondPart.rhEvents.length > 0) {
+            const secondVoice = pickVoice(secondPart.rhEvents, false);
             const avgP1 = rhRaw.reduce((s, n) => s + n.midi, 0) / Math.max(1, rhRaw.length);
-            const avgP2 = secondPart.rhEvents.reduce((s, n) => s + n.midi, 0) / secondPart.rhEvents.length;
+            const avgP2 = secondVoice.reduce((s, n) => s + n.midi, 0) / secondVoice.length;
             if (avgP2 < avgP1) {
-                lhRaw = secondPart.rhEvents;
+                lhRaw = secondVoice;
             }
         }
     }
@@ -265,8 +283,9 @@ export async function parseMusicXmlFile(file) {
             }
             continue;
         }
-        if (ev.tieStop && !ev.tieStart && prev && prev.midi === ev.midi) {
+        if (ev.tieStop && prev && prev.midi === ev.midi) {
             prev.rawBeats += ev.rawBeats;
+            prev.tieStart = ev.tieStart;
             continue;
         }
         monoRh.push({ ...ev });
@@ -276,47 +295,106 @@ export async function parseMusicXmlFile(file) {
         throw new Error('No playable melody notes found in MusicXML file.');
     }
 
+    const hasWrittenLeftHand = lhRaw.length > 0;
     lhRaw.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
-    let activeChord = keySig.keyName.split(' ')[0];
+    let activeChord = '';
     let lastLhBeatMatched = -999;
-    let currentLhNote = chordSymbolToLh(activeChord).note;
 
-    const extracted = monoRh.map((ev) => {
+    const extracted = monoRh.map((ev, evIdx) => {
         for (const ce of chordEvents) {
             if (ce.beat <= ev.beat + 0.1) activeChord = ce.chord;
         }
 
+        let lhNote = undefined;
         let lhAttack = false;
-        if (lhRaw.length > 0) {
+        if (hasWrittenLeftHand) {
             const nearLh = lhRaw.find(l => Math.abs(l.beat - ev.beat) < 0.35);
             if (nearLh && Math.abs(nearLh.beat - lastLhBeatMatched) > 0.2) {
-                currentLhNote = midiToNearestPlayableNote(nearLh.midi, 'L');
+                lhNote = midiToExactNote(nearLh.midi);
                 lastLhBeatMatched = nearLh.beat;
                 lhAttack = true;
-                if (!chordEvents.length) {
-                    activeChord = currentLhNote.replace(/[0-9]/g, '');
-                }
             }
         }
 
+        const prevEv = evIdx > 0 ? monoRh[evIdx - 1] : null;
+        const restGap = prevEv ? ev.beat - (prevEv.beat + prevEv.rawBeats) : 0;
+
         return {
-            note: midiToNearestPlayableNote(ev.midi, 'R'),
-            beats: quantizeBeats(ev.rawBeats),
+            note: midiToExactNote(ev.midi),
+            restBefore: restGap > 0.06 ? Math.round(restGap * 4) / 4 : 0,
+            beats: Math.max(0.25, Math.round(ev.rawBeats * 4) / 4),
             lyric: ev.lyric,
             chord: activeChord,
-            lhNote: lhRaw.length > 0 ? currentLhNote : undefined,
-            lhAttack: lhRaw.length > 0 ? lhAttack : undefined,
+            lhNote,
+            lhAttack: lhNote ? lhAttack : undefined,
             phrase: Math.floor(ev.measureIdx / 4) + 1
         };
     });
 
+    // Meter + pickup (anacrusis) taken from the file itself
+    const beatsEl = doc.querySelector('attributes time beats');
+    const beatTypeEl = doc.querySelector('attributes time beat-type');
+    const tsNum = parseInt(beatsEl?.textContent || '4', 10) || 4;
+    const tsDen = parseInt(beatTypeEl?.textContent || '4', 10) || 4;
+    const measureQuarters = (tsNum * 4) / tsDen;
+    const beatsPerMeasure = Math.max(2, Math.round(measureQuarters));
+    const firstMeasureBeats = firstPartData.firstMeasureBeats;
+    const pickupBeats = firstMeasureBeats > 0 && firstMeasureBeats < measureQuarters - 0.01
+        ? Math.round(firstMeasureBeats * 4) / 4
+        : 0;
+    const firstOnset = monoRh[0].beat;
+    const timingGaps = monoRh.reduce((n, ev, i) => {
+        if (i === 0) return n;
+        const prev = monoRh[i - 1];
+        return Math.abs(ev.beat - (prev.beat + prev.rawBeats)) > 0.06 ? n + 1 : n;
+    }, 0);
+
     return {
         title,
+        composer,
         key: keySig.keyName,
         sharps,
         bpm,
+        beatsPerMeasure,
+        pickupBeats,
+        timingGaps,
+        firstOnset,
+        hasLeftHand: hasWrittenLeftHand,
         format: 'MusicXML',
-        notes: enrichSongNotes(extracted, sharps)
+        notes: enrichSongNotes(extracted, sharps, beatsPerMeasure)
+    };
+}
+
+export async function parseMusicXmlFile(file) {
+    let xmlText = '';
+    const lowerName = file.name.toLowerCase();
+
+    if (lowerName.endsWith('.mxl')) {
+        if (!window.JSZip) throw new Error('JSZip library not loaded yet for .mxl archive.');
+        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+
+        // W3C MusicXML compressed .mxl standard: inspect META-INF/container.xml first
+        let rootPath = null;
+        const containerFile = zip.file('META-INF/container.xml');
+        if (containerFile) {
+            const containerXml = await containerFile.async('string');
+            const cDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
+            rootPath = cDoc.querySelector('rootfile')?.getAttribute('full-path') || null;
+        }
+
+        const scoreEntry = (rootPath && zip.file(rootPath)) || Object.values(zip.files).find(f =>
+            !f.dir && /\.(musicxml|xml)$/i.test(f.name) && !f.name.startsWith('META-INF')
+        );
+        if (!scoreEntry) throw new Error('No MusicXML score found inside .mxl archive');
+        xmlText = await scoreEntry.async('string');
+    } else {
+        xmlText = await file.text();
+    }
+
+    const parsed = parseMusicXmlText(xmlText, file.name.replace(/\.[^.]+$/, ''));
+    return {
+        ...parsed,
+        musicxml: xmlText
     };
 }
 
@@ -484,8 +562,8 @@ export async function parseMidiFile(file) {
         }
     }
 
-    const keySig = KEY_SIGNATURES.find(k => k.sharps === sharps) || KEY_SIGNATURES[0];
-    let currentLh = chordSymbolToLh(keySig.keyName.split(' ')[0]).note;
+    const keySig = KEY_SIGNATURES.find(k => k.sharps === sharps) || KEY_SIGNATURES.find(k => k.sharps === 0);
+    let currentLh = null;
     let lastBassTick = -99999;
 
     const notes = grouped.slice(0, 350).map((n, idx) => {
@@ -494,27 +572,28 @@ export async function parseMidiFile(file) {
             ? Math.min(4, Math.max(0.5, (next.startTick - n.startTick) / ticksPerBeat))
             : (n.durTicks / ticksPerBeat);
         const beats = quantizeBeats(rawBeatDur);
-        const rhNote = midiToNearestPlayableNote(n.pitch, 'R');
+        const rhNote = midiToExactNote(n.pitch);
 
+        let lhNote = undefined;
         let lhAttack = false;
         if (bassRaw.length > 0) {
             const nearBass = bassRaw.find(b => Math.abs(b.startTick - n.startTick) < ticksPerBeat * 0.45);
             if (nearBass && Math.abs(nearBass.startTick - lastBassTick) > ticksPerBeat * 0.25) {
-                currentLh = midiToNearestPlayableNote(nearBass.pitch, 'L');
+                currentLh = midiToExactNote(nearBass.pitch);
+                lhNote = currentLh;
                 lastBassTick = nearBass.startTick;
                 lhAttack = true;
             }
         }
-        const chordLetter = currentLh.replace(/[0-9]/g, '');
         const nearLyric = lyricEvents.find(l => Math.abs(l.tick - n.startTick) < ticksPerBeat * 0.25);
 
         return {
             note: rhNote,
             beats,
             lyric: nearLyric ? nearLyric.text : '',
-            chord: chordLetter,
-            lhNote: currentLh,
-            lhAttack: bassRaw.length > 0 ? lhAttack : undefined,
+            chord: '',
+            lhNote,
+            lhAttack: lhNote ? lhAttack : undefined,
             phrase: Math.floor((n.startTick / ticksPerBeat) / 16) + 1
         };
     });
