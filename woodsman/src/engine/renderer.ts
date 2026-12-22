@@ -143,6 +143,7 @@ export interface RenderScene {
   time: number;
   camX: number;
   camY: number;
+  viewScale?: number;
   shake: number;
   player: RenderPlayerState;
   remotes: RemotePlayer[];
@@ -228,8 +229,14 @@ export function renderWoodsmanScene(ctx: CanvasRenderingContext2D, width: number
   drawPineLine(ctx, width, height, scene.camX * 0.44, height * 0.72, zone.forestFront);
 
   // World-space transform
+  const scale = scene.viewScale || 1;
   ctx.save();
+  ctx.scale(scale, scale);
   ctx.translate(-scene.camX + shakeX, -scene.camY + shakeY);
+
+  // Fill deep underground backdrop so zoomed-out or lifted mobile views never show sky below ground
+  ctx.fillStyle = zone.groundBody;
+  ctx.fillRect(-300, zone.groundY + 10, zone.width + 600, 900);
 
   // Rustic wooden split-rail fences along the ground
   drawFences(ctx, zone);

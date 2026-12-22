@@ -105,7 +105,7 @@ export const WorldModal: React.FC<WorldModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-xs">
-      <div className="wood-panel flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl overflow-hidden">
+      <div className="wood-panel safe-bottom flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-700/60 bg-black/40 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="mr-2 text-base font-black text-amber-200 sm:text-lg">Gameplay &amp; World</h2>

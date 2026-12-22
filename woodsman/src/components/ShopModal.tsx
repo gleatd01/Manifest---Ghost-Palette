@@ -47,7 +47,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-2 sm:p-4 backdrop-blur-xs">
-      <div className="wood-panel flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl overflow-hidden">
+      <div className="wood-panel safe-bottom flex max-h-[92dvh] w-full max-w-4xl flex-col rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-700/60 bg-black/40 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-black text-amber-200 sm:text-lg">Frontier Outpost</h2>

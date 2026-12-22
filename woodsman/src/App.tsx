@@ -837,6 +837,10 @@ export const App: React.FC = () => {
     setDuelInvite(null);
   };
 
+  const handleTouchOverlayChange = useCallback((active: boolean) => {
+    engineRef.current?.setTouchOverlayActive(active);
+  }, []);
+
   if (booting) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#120f0b] text-amber-200">
@@ -851,7 +855,7 @@ export const App: React.FC = () => {
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#120f0b]">
       {/* Fullscreen 2D Platformer Canvas */}
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
       {/* Screenshot-faithful HUD */}
       {save && derived && hud && (
@@ -868,11 +872,13 @@ export const App: React.FC = () => {
           onTouchMove={(d) => engineRef.current?.setTouchMove(d)}
           onTouchClimb={(d) => engineRef.current?.setTouchClimb(d)}
           onTouchJump={() => engineRef.current?.triggerJump()}
+          onTouchAttack={(active) => engineRef.current?.setTouchAttack(active)}
+          onTouchOverlayChange={handleTouchOverlayChange}
         />
       )}
 
       {/* Toasts */}
-      <div className="pointer-events-none fixed left-1/2 top-16 z-50 flex -translate-x-1/2 flex-col items-center gap-1.5 px-2">
+      <div className="pointer-events-none fixed left-1/2 top-[max(3.5rem,env(safe-area-inset-top))] z-50 flex max-w-[92vw] -translate-x-1/2 flex-col items-center gap-1.5 px-2 text-center">
         {toasts.map((t) => (
           <div
             key={t.id}

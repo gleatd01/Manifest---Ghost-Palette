@@ -64,8 +64,10 @@ export class WoodsmanEngine {
   private respawnAccum = 0;
 
   private keys = new Set<string>();
-  private touchMove = 0; // -1, 0, 1
+  private touchMove = 0; // -1..1
   private touchClimb = 0; // -1 up, 1 down
+  private touchAttack = false;
+  private touchOverlayActive = false;
 
   // Player physics
   private px = 220;
@@ -141,7 +143,12 @@ export class WoodsmanEngine {
 
   public setModalPaused(paused: boolean) {
     this.modalPaused = paused;
-    if (paused) this.keys.clear();
+    if (paused) {
+      this.keys.clear();
+      this.touchMove = 0;
+      this.touchClimb = 0;
+      this.touchAttack = false;
+    }
   }
 
   public updateSave(nextSave: CharacterSave) {
@@ -435,8 +442,25 @@ export class WoodsmanEngine {
     this.callbacks.onSaveMutated(this.save, false);
   }
 
-  public setTouchMove(dir: number) { this.touchMove = dir; }
+  public setTouchMove(dir: number) {
+    this.touchMove = Math.abs(dir) < 0.12 ? 0 : Math.max(-1, Math.min(1, dir));
+  }
   public setTouchClimb(dir: number) { this.touchClimb = dir; }
+  public setTouchAttack(active: boolean) {
+    this.touchAttack = active;
+    if (active && !this.modalPaused) {
+      this.triggerSkillSlot(0);
+    }
+  }
+  public setTouchOverlayActive(active: boolean) {
+    this.touchOverlayActive = active;
+  }
+
+  private getViewScale(): number {
+    if (this.cssW < 640) return Math.max(0.64, Math.min(0.88, this.cssW / 540));
+    if (this.cssH < 520) return Math.max(0.7, Math.min(0.92, this.cssH / 480));
+    return 1;
+  }
 
   private addBuff(id: string, label: string, duration: number, color: string, extra: { armorPct?: number; critPct?: number; qiRegenMult?: number }) {
     const idx = this.activeBuffs.findIndex((b) => b.id === id);
@@ -1026,8 +1050,8 @@ export class WoodsmanEngine {
       }
     }
 
-    // Hold primary attack key
-    if (!this.modalPaused && (this.keys.has('KeyJ') || this.keys.has('KeyZ'))) {
+    // Hold primary attack key or mobile attack button
+    if (!this.modalPaused && (this.keys.has('KeyJ') || this.keys.has('KeyZ') || this.touchAttack)) {
       this.triggerSkillSlot(0);
     }
 
@@ -1194,9 +1218,17 @@ export class WoodsmanEngine {
     this.floatTexts = this.floatTexts.map((x) => ({ ...x, y: x.y + x.vy * dt, life: x.life - dt })).filter((x) => x.life > 0);
     this.particles = this.particles.map((x) => ({ ...x, x: x.x + x.vx * dt, y: x.y + x.vy * dt, vy: x.vy + 280 * dt, life: x.life - dt })).filter((x) => x.life > 0);
 
-    // Smooth camera follow
-    const targetCamX = Math.max(0, Math.min(Math.max(0, this.zone.width - this.cssW), this.px - this.cssW * 0.45));
-    const targetCamY = Math.max(0, Math.min(Math.max(0, this.zone.height - this.cssH), this.py - this.cssH * 0.66));
+    // Smooth camera follow (zoomed & raised on compact/touch screens to clear bottom controls)
+    const scale = this.getViewScale();
+    const viewW = this.cssW / scale;
+    const viewH = this.cssH / scale;
+    const compactOrTouch = this.touchOverlayActive || this.cssW < 768 || this.cssH < 520;
+    const extraBottom = compactOrTouch ? Math.round(145 / scale) : 0;
+    const yAnchor = compactOrTouch ? 0.52 : 0.66;
+    const maxCamX = Math.max(0, this.zone.width - viewW);
+    const maxCamY = Math.max(0, this.zone.height + extraBottom - viewH);
+    const targetCamX = Math.max(0, Math.min(maxCamX, this.px - viewW * 0.45));
+    const targetCamY = Math.max(0, Math.min(maxCamY, this.py - viewH * yAnchor));
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 7);
     this.camY += (targetCamY - this.camY) * Math.min(1, dt * 7);
 
@@ -1300,6 +1332,7 @@ export class WoodsmanEngine {
       time: this.time,
       camX: this.camX,
       camY: this.camY,
+      viewScale: this.getViewScale(),
       shake: this.shake,
       player: {
         x: this.px,

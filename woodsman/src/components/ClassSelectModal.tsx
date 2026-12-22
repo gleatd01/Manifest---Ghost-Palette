@@ -23,7 +23,7 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({ defaultName,
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
       <form
         onSubmit={handleSubmit}
-        className="wood-panel flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl"
+        className="wood-panel safe-bottom flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl"
       >
         <div className="border-b border-amber-700/60 bg-gradient-to-r from-stone-900 via-amber-950/60 to-stone-900 px-5 py-3.5 text-center">
           <h1 className="text-xl font-black tracking-wide text-amber-300 text-shadow-ink sm:text-2xl">
@@ -104,7 +104,7 @@ export const ClassSelectModal: React.FC<ClassSelectModalProps> = ({ defaultName,
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-amber-700/60 bg-black/50 px-5 py-3">
+        <div className="safe-bottom flex items-center justify-between gap-3 border-t border-amber-700/60 bg-black/50 px-5 py-3">
           {onCancel ? (
             <button
               type="button"
