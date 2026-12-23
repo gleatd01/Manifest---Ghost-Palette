@@ -1,5 +1,6 @@
 class PythonSfx {
   private ctx: AudioContext | null = null;
+  private lastEatAt = 0;
   public enabled = true;
 
   private getCtx(): AudioContext | null {
@@ -43,6 +44,9 @@ class PythonSfx {
   }
 
   eat(mega = false) {
+    const now = performance.now();
+    if (!mega && now - this.lastEatAt < 55) return;
+    this.lastEatAt = now;
     if (mega) {
       this.tone(420, 880, 0.14, 'triangle', 0.08);
       this.tone(660, 1180, 0.16, 'sine', 0.06, 0.06);

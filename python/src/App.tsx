@@ -15,11 +15,27 @@ import {
   WifiOff,
   Zap
 } from 'lucide-react';
-import { ArenaInfo, DeathSummary, PythonStateSnapshot } from './types/game';
+import {
+  ArenaInfo,
+  DeathSummary,
+  LeaderboardEntry,
+  PythonStateSnapshot,
+  RadarBlip,
+  SelfSnapshot
+} from './types/game';
 import { SKINS, getSkin } from './data/skins';
 import { sfx } from './utils/sfx';
 import { PythonRenderer } from './engine/renderer';
+import { ClientWorldState } from './engine/worldState';
+import { normalizeAngle } from './engine/physics';
 import { TouchPad } from './components/TouchPad';
+
+interface HudViewModel {
+  worldRadius: number;
+  self: SelfSnapshot;
+  leaderboard: LeaderboardEntry[];
+  radar: RadarBlip[];
+}
 
 const BEST_MASS_KEY = 'python_io_best_mass_v1';
 const NAME_KEY = 'python_io_name_v1';
@@ -51,21 +67,29 @@ export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PythonRenderer | null>(null);
   const socketRef = useRef<Socket | null>(null);
-  const snapRef = useRef<PythonStateSnapshot | null>(null);
+  const worldRef = useRef<ClientWorldState>(new ClientWorldState());
   const angleRef = useRef<number>(0);
   const boostRef = useRef<boolean>(false);
   const lastTierRef = useRef<string>('Hatchling');
   const prevHiddenRef = useRef<number>(0);
   const keysRef = useRef<Set<string>>(new Set());
+  const rttMsRef = useRef<number>(60);
+  const lastSentAngleRef = useRef<number>(0);
+  const lastSentBoostRef = useRef<boolean>(false);
+  const lastSentAtRef = useRef<number>(0);
 
   const [mode, setMode] = useState<'lobby' | 'playing' | 'dead'>('lobby');
   const [name, setName] = useState<string>(() => localStorage.getItem(NAME_KEY) || '');
   const [skinId, setSkinId] = useState<string>(() => localStorage.getItem(SKIN_KEY) || 'emerald');
   const [bestMass, setBestMass] = useState<number>(() => Number(localStorage.getItem(BEST_MASS_KEY) || 0));
   const [arenaInfo, setArenaInfo] = useState<ArenaInfo | null>(null);
-  const [hud, setHud] = useState<PythonStateSnapshot | null>(null);
+  const [hud, setHud] = useState<HudViewModel | null>(null);
   const [death, setDeath] = useState<DeathSummary | null>(null);
   const [connStatus, setConnStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [netInfo, setNetInfo] = useState<{ pingMs: number | null; transport: string }>({
+    pingMs: null,
+    transport: '--'
+  });
   const [stalled, setStalled] = useState(false);
   const [sfxOn, setSfxOn] = useState(true);
   const [touchMode, setTouchMode] = useState<'auto' | 'on' | 'off'>('auto');
@@ -109,7 +133,28 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Mount Canvas 2D renderer loop
+  const emitInput = useCallback((force = false) => {
+    const sock = socketRef.current;
+    if (!sock?.connected || modeRef.current !== 'playing') return;
+    const now = performance.now();
+    const boost = boostRef.current;
+    const angle = angleRef.current;
+    const boostChanged = boost !== lastSentBoostRef.current;
+    const angleDiff = Math.abs(normalizeAngle(angle - lastSentAngleRef.current));
+
+    if (force || boostChanged) {
+      lastSentAngleRef.current = angle;
+      lastSentBoostRef.current = boost;
+      lastSentAtRef.current = now;
+      sock.emit('python:input', { angle, boost });
+    } else if (angleDiff >= 0.035 && now - lastSentAtRef.current >= 33) {
+      lastSentAngleRef.current = angle;
+      lastSentAtRef.current = now;
+      sock.volatile.emit('python:input', { angle, boost });
+    }
+  }, []);
+
+  // Mount Canvas 2D renderer loop with 60fps local client-side prediction
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -126,14 +171,19 @@ export const App: React.FC = () => {
       lastTs = ts;
 
       // Keyboard fallback steering (A/D or ArrowLeft/ArrowRight)
+      let steered = false;
       if (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft')) {
-        angleRef.current -= 3.2 * dt;
+        angleRef.current = normalizeAngle(angleRef.current - 3.6 * dt);
+        steered = true;
       }
       if (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight')) {
-        angleRef.current += 3.2 * dt;
+        angleRef.current = normalizeAngle(angleRef.current + 3.6 * dt);
+        steered = true;
       }
+      if (steered) emitInput();
 
-      renderer.draw(snapRef.current, dt);
+      worldRef.current.step(dt, angleRef.current, boostRef.current);
+      renderer.draw(worldRef.current, dt);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -143,7 +193,7 @@ export const App: React.FC = () => {
       window.removeEventListener('resize', onResize);
       rendererRef.current = null;
     };
-  }, []);
+  }, [emitInput]);
 
   // Connect Socket.IO /python namespace ONCE on mount (never tear down on mass/HUD updates!)
   useEffect(() => {
@@ -158,8 +208,24 @@ export const App: React.FC = () => {
     });
     socketRef.current = socket;
 
+    const readTransport = () => {
+      const name = socket.io.engine?.transport?.name;
+      return name === 'websocket' ? 'WS' : name === 'polling' ? 'HTTP' : '--';
+    };
+
+    const bindTransportListener = () => {
+      const engine = socket.io.engine;
+      if (!engine) return;
+      engine.off('upgrade');
+      engine.on('upgrade', () => {
+        setNetInfo((prev) => ({ ...prev, transport: readTransport() }));
+      });
+    };
+
     socket.on('connect', () => {
       setConnStatus('online');
+      setNetInfo((prev) => ({ ...prev, transport: readTransport() }));
+      bindTransportListener();
       lastPacketAtRef.current = Date.now();
       if (stalledRef.current) {
         stalledRef.current = false;
@@ -196,7 +262,11 @@ export const App: React.FC = () => {
 
     socket.on('python:state', (snap: PythonStateSnapshot) => {
       const now = Date.now();
-      snapRef.current = snap;
+      const { isFreshSelf, initialAngle } = worldRef.current.applySnapshot(snap, rttMsRef.current);
+      if (isFreshSelf) {
+        angleRef.current = initialAngle;
+        lastSentAngleRef.current = initialAngle;
+      }
       lastPacketAtRef.current = now;
       if (stalledRef.current) {
         stalledRef.current = false;
@@ -228,10 +298,21 @@ export const App: React.FC = () => {
         prevHiddenRef.current = snap.self.hiddenMicroCount;
       }
 
-      // Throttle React HUD re-renders to ~6Hz while keeping canvas at 60fps via snapRef
-      if (lastHudAtRef.current === 0 || tierOrAliveChanged || now - lastHudAtRef.current >= 160) {
+      // Throttle React HUD re-renders to ~6Hz while keeping canvas & local prediction at 60fps
+      if (
+        lastHudAtRef.current === 0 ||
+        tierOrAliveChanged ||
+        snap.leaderboard !== undefined ||
+        now - lastHudAtRef.current >= 160
+      ) {
         lastHudAtRef.current = now;
-        setHud(snap);
+        const w = worldRef.current;
+        setHud({
+          worldRadius: w.worldRadius,
+          self: snap.self,
+          leaderboard: w.leaderboard,
+          radar: w.radar
+        });
       }
     });
 
@@ -252,7 +333,22 @@ export const App: React.FC = () => {
       setMode('dead');
     });
 
+    // Live RTT ping + transport check every 2.5s
+    const pingTimer = window.setInterval(() => {
+      if (!socket.connected) return;
+      const sent = performance.now();
+      socket.emit('python:ping', sent, (echoTs: number) => {
+        const rtt = Math.max(1, performance.now() - (typeof echoTs === 'number' ? echoTs : sent));
+        rttMsRef.current = rttMsRef.current * 0.6 + rtt * 0.4;
+        setNetInfo({
+          pingMs: Math.round(rtt),
+          transport: readTransport()
+        });
+      });
+    }, 2500);
+
     return () => {
+      window.clearInterval(pingTimer);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -285,18 +381,14 @@ export const App: React.FC = () => {
     return () => window.clearInterval(watch);
   }, [mode]);
 
-  // Stream player input at 15Hz while playing
+  // Fallback heartbeat keeps server input fresh (primary steering/boost is event-driven!)
   useEffect(() => {
     if (mode !== 'playing') return;
     const t = window.setInterval(() => {
-      if (!socketRef.current?.connected) return;
-      socketRef.current.emit('python:input', {
-        angle: angleRef.current,
-        boost: boostRef.current
-      });
-    }, 66);
+      emitInput(true);
+    }, 120);
     return () => window.clearInterval(t);
-  }, [mode]);
+  }, [mode, emitInput]);
 
   // Desktop mouse steering + Space/Click boost
   useEffect(() => {
@@ -309,6 +401,7 @@ export const App: React.FC = () => {
       const dy = e.clientY - cy;
       if (Math.hypot(dx, dy) > 12) {
         angleRef.current = Math.atan2(dy, dx);
+        emitInput();
       }
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -317,10 +410,12 @@ export const App: React.FC = () => {
       if (e.button === 0) {
         if (!boostRef.current) sfx.boostStart();
         boostRef.current = true;
+        emitInput();
       }
     };
     const onMouseUp = () => {
       boostRef.current = false;
+      emitInput();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
@@ -328,12 +423,14 @@ export const App: React.FC = () => {
         e.preventDefault();
         if (!boostRef.current) sfx.boostStart();
         boostRef.current = true;
+        emitInput();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
       if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         boostRef.current = false;
+        emitInput();
       }
     };
 
@@ -350,7 +447,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       boostRef.current = false;
     };
-  }, [mode, showTouch]);
+  }, [mode, showTouch, emitInput]);
 
   const handleJoin = useCallback(() => {
     const cleanName = name.trim() || `Python${Math.floor(100 + Math.random() * 899)}`;
@@ -391,12 +488,14 @@ export const App: React.FC = () => {
 
   const handleTouchAngle = useCallback((angle: number) => {
     angleRef.current = angle;
-  }, []);
+    emitInput();
+  }, [emitInput]);
 
   const handleTouchBoost = useCallback((active: boolean) => {
     if (active && !boostRef.current) sfx.boostStart();
     boostRef.current = active;
-  }, []);
+    emitInput();
+  }, [emitInput]);
 
   const activeSkin = getSkin(skinId);
 
@@ -439,6 +538,19 @@ export const App: React.FC = () => {
                 <span>Length: {fmtMass(hud.self.length)}</span>
                 <span>Scale: {hud.self.zoom.toFixed(2)}×</span>
                 <span>Kills: {hud.self.kills}</span>
+                {netInfo.pingMs !== null && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black border ${
+                      netInfo.transport !== 'WS' || netInfo.pingMs > 220
+                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+                        : netInfo.pingMs > 100
+                          ? 'border-amber-400/50 bg-amber-500/20 text-amber-300'
+                          : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {netInfo.pingMs}ms • {netInfo.transport}
+                  </span>
+                )}
               </div>
             </div>
 

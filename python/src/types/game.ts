@@ -6,6 +6,24 @@ export interface SkinDef {
   eyeAccent: string;
 }
 
+export const ORB_PALETTE = [
+  '#4ade80', '#38bdf8', '#facc15', '#fb7185',
+  '#c084fc', '#fb923c', '#2dd4bf', '#a3e635'
+] as const;
+
+export type OrbTuple = [number, number, number, number, number, number]; // [id, x, y, r, colorIdx, flags]
+
+export interface ClientOrb {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+  colorIdx: number;
+  mega: boolean;
+  loot: boolean;
+  eatenAt: number;
+}
+
 export interface SnakeSnapshot {
   id: string;
   name: string;
@@ -16,7 +34,7 @@ export interface SnakeSnapshot {
   radius: number;
   angle: number;
   boost: boolean;
-  pts: [number, number][];
+  pts: number[]; // Flat [x0, y0, x1, y1, ...]
 }
 
 export interface OrbSnapshot {
@@ -51,6 +69,7 @@ export interface SelfSnapshot {
   id: string;
   x: number;
   y: number;
+  angle: number;
   mass: number;
   radius: number;
   length: number;
@@ -73,9 +92,11 @@ export interface PythonStateSnapshot {
   fadeStartRatio: number;
   self: SelfSnapshot;
   snakes: SnakeSnapshot[];
-  orbs: OrbSnapshot[];
-  leaderboard: LeaderboardEntry[];
-  radar: RadarBlip[];
+  oa: OrbTuple[];
+  od: number[];
+  orbsReset?: boolean;
+  leaderboard?: LeaderboardEntry[];
+  radar?: RadarBlip[];
 }
 
 export interface DeathSummary {

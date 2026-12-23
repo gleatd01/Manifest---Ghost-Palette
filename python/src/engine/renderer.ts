@@ -1,11 +1,73 @@
-import { PythonStateSnapshot, SnakeSnapshot } from '../types/game';
+import { ORB_PALETTE } from '../types/game';
 import { getSkin } from '../data/skins';
+import { ClientWorldState, RenderSnake } from './worldState';
 
 interface BannerText {
   text: string;
   color: string;
   life: number;
   maxLife: number;
+}
+
+interface NameplateItem {
+  sx: number;
+  sy: number;
+  label: string;
+  color: string;
+  alpha: number;
+}
+
+function buildOrbSprite(color: string, glow: boolean): HTMLCanvasElement {
+  const size = glow ? 64 : 48;
+  const half = size / 2;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d')!;
+
+  if (glow) {
+    const grad = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.96);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.45, color);
+    grad.addColorStop(0.48, `${color}55`);
+    grad.addColorStop(1, `${color}00`);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(half, half, half * 0.96, 0, Math.PI * 2);
+    g.fill();
+
+    // Solid inner orb + highlight
+    const coreR = half * 0.44;
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(half, half, coreR, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.78)';
+    g.beginPath();
+    g.arc(half - coreR * 0.25, half - coreR * 0.25, coreR * 0.34, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    const coreR = half * 0.72;
+    const halo = g.createRadialGradient(half, half, coreR * 0.6, half, half, half * 0.98);
+    halo.addColorStop(0, `${color}44`);
+    halo.addColorStop(1, `${color}00`);
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(half, half, half * 0.98, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(half, half, coreR, 0, Math.PI * 2);
+    g.fill();
+
+    g.fillStyle = 'rgba(255,255,255,0.72)';
+    g.beginPath();
+    g.arc(half - coreR * 0.24, half - coreR * 0.24, coreR * 0.34, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  return c;
 }
 
 export class PythonRenderer {
@@ -16,13 +78,19 @@ export class PythonRenderer {
   private camX = 0;
   private camY = 0;
   private camZoom = 1;
-  private smoothSnakes = new Map<string, [number, number][]>();
+  private bgGradient: CanvasGradient | null = null;
+  private orbSpritesNormal: HTMLCanvasElement[] = [];
+  private orbSpritesGlow: HTMLCanvasElement[] = [];
   private banners: BannerText[] = [];
+  private nameplates: NameplateItem[] = [];
   private time = 0;
+  private hasCamInit = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
+    this.orbSpritesNormal = ORB_PALETTE.map((c) => buildOrbSprite(c, false));
+    this.orbSpritesGlow = ORB_PALETTE.map((c) => buildOrbSprite(c, true));
     this.resize();
   }
 
@@ -34,6 +102,18 @@ export class PythonRenderer {
     this.canvas.width = Math.floor(this.cssW * dpr);
     this.canvas.height = Math.floor(this.cssH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bg = this.ctx.createRadialGradient(
+      this.cssW / 2,
+      this.cssH / 2,
+      40,
+      this.cssW / 2,
+      this.cssH / 2,
+      Math.max(this.cssW, this.cssH) * 0.72
+    );
+    bg.addColorStop(0, '#0d1d2c');
+    bg.addColorStop(1, '#050b12');
+    this.bgGradient = bg;
   }
 
   public pushBanner(text: string, color = '#fde047') {
@@ -41,36 +121,43 @@ export class PythonRenderer {
     if (this.banners.length > 4) this.banners.shift();
   }
 
-  public draw(snapshot: PythonStateSnapshot | null, dt: number) {
+  public draw(world: ClientWorldState, dt: number) {
     this.time += dt;
     const ctx = this.ctx;
     const w = this.cssW;
     const h = this.cssH;
 
-    // Deep cosmic background
-    const bg = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, Math.max(w, h) * 0.72);
-    bg.addColorStop(0, '#0d1d2c');
-    bg.addColorStop(1, '#050b12');
-    ctx.fillStyle = bg;
+    // Cached deep cosmic background gradient
+    ctx.fillStyle = this.bgGradient || '#071019';
     ctx.fillRect(0, 0, w, h);
 
-    if (!snapshot) {
+    const camTarget = world.getCameraTarget();
+    const selfMeta = world.selfMeta;
+    if (!camTarget || !selfMeta) {
       this.drawHexGrid(ctx, w, h, 0, 0, 0.9);
       return;
     }
 
-    const { self, worldRadius, hideRatio, fadeStartRatio } = snapshot;
-
-    // Smooth camera interpolation (adjust zoom slightly on compact phones so view stays fair)
+    // Tight camera follow because camTarget is already locally predicted at 60fps
     const screenScale = Math.min(1, Math.min(w, h) / 720);
-    const targetZoom = Math.max(0.05, self.zoom * (screenScale < 0.8 ? 0.78 + screenScale * 0.22 : 1));
-    const camAlpha = 1 - Math.exp(-10 * dt);
-    const zoomAlpha = 1 - Math.exp(-6 * dt);
-    this.camX += (self.x - this.camX) * camAlpha;
-    this.camY += (self.y - this.camY) * camAlpha;
-    this.camZoom += (targetZoom - this.camZoom) * zoomAlpha;
+    const targetZoom = Math.max(0.05, camTarget.zoom * (screenScale < 0.8 ? 0.78 + screenScale * 0.22 : 1));
+    if (!this.hasCamInit || Math.hypot(camTarget.x - this.camX, camTarget.y - this.camY) > 1600) {
+      this.camX = camTarget.x;
+      this.camY = camTarget.y;
+      this.camZoom = targetZoom;
+      this.hasCamInit = true;
+    } else {
+      const camAlpha = 1 - Math.exp(-22 * dt);
+      const zoomAlpha = 1 - Math.exp(-6 * dt);
+      this.camX += (camTarget.x - this.camX) * camAlpha;
+      this.camY += (camTarget.y - this.camY) * camAlpha;
+      this.camZoom += (targetZoom - this.camZoom) * zoomAlpha;
+    }
 
     this.drawHexGrid(ctx, w, h, this.camX, this.camY, this.camZoom);
+
+    const viewHalfW = w / (2 * this.camZoom) + 120;
+    const viewHalfH = h / (2 * this.camZoom) + 120;
 
     ctx.save();
     ctx.translate(w / 2, h / 2);
@@ -79,7 +166,7 @@ export class PythonRenderer {
 
     // Arena circular boundary + subtle danger rim
     ctx.beginPath();
-    ctx.arc(0, 0, worldRadius, 0, Math.PI * 2);
+    ctx.arc(0, 0, world.worldRadius, 0, Math.PI * 2);
     ctx.lineWidth = Math.max(12, 10 / this.camZoom);
     ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
     ctx.stroke();
@@ -87,165 +174,162 @@ export class PythonRenderer {
     ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
     ctx.stroke();
 
-    // Draw orbs
-    for (const o of snapshot.orbs) {
-      const pulse = 1 + Math.sin(this.time * 4 + o.id) * (o.m ? 0.16 : 0.08);
-      const rad = o.r * pulse;
-      if (o.m || o.l) {
-        ctx.save();
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = o.c;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, rad * 2.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+    // Draw orbs using pre-rendered offscreen glow sprites (1 drawImage per orb!)
+    for (const o of world.orbs.values()) {
+      if (o.eatenAt > 0) continue;
+      if (
+        Math.abs(o.x - this.camX) > viewHalfW + o.r ||
+        Math.abs(o.y - this.camY) > viewHalfH + o.r
+      ) {
+        continue;
       }
-      ctx.fillStyle = o.c;
-      ctx.beginPath();
-      ctx.arc(o.x, o.y, rad, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Inner bright core
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
-      ctx.beginPath();
-      ctx.arc(o.x - rad * 0.24, o.y - rad * 0.24, rad * 0.34, 0, Math.PI * 2);
-      ctx.fill();
+      const isGlow = o.mega || o.loot;
+      const pulse = isGlow
+        ? 1 + Math.sin(this.time * 4 + o.id) * 0.14
+        : 1 + Math.sin(this.time * 3 + o.id) * 0.06;
+      const spriteIdx = o.colorIdx >= 0 && o.colorIdx < this.orbSpritesNormal.length ? o.colorIdx : 0;
+      const sprite = isGlow ? this.orbSpritesGlow[spriteIdx] : this.orbSpritesNormal[spriteIdx];
+      // Match visual core radius: normal core = 0.72*half, glow core = 0.44*half
+      const half = isGlow ? (o.r * pulse) / 0.44 : (o.r * pulse) / 0.72;
+      ctx.drawImage(sprite, o.x - half, o.y - half, half * 2, half * 2);
     }
 
-    // Track active snake IDs for smoothing cleanup
-    const activeIds = new Set<string>();
-    const leaderId = snapshot.leaderboard[0]?.id;
-
     // Sort snakes smallest->largest so titans visibly slither across the scale plane
-    const ordered = [...snapshot.snakes].sort((a, b) => a.radius - b.radius);
+    const leaderId = world.leaderboard[0]?.id;
+    const ordered = world.getRenderSnakes().sort((a, b) => a.radius - b.radius);
+    this.nameplates.length = 0;
 
-    const ptsAlpha = 1 - Math.exp(-18 * dt);
-    for (const sn of ordered) {
-      activeIds.add(sn.id);
-      const pts = this.interpolatePoints(sn.id, sn.pts, ptsAlpha);
-      if (pts.length === 0) continue;
+    for (let i = 0; i < ordered.length; i++) {
+      const sn = ordered[i];
+      if (sn.pts.length === 0) continue;
 
-      // Smooth fade-out as smaller snakes approach your visibility threshold!
       let alpha = 1;
-      if (!sn.isSelf && self.radius > 0) {
-        const ratio = sn.radius / self.radius;
-        if (ratio < hideRatio) continue;
-        if (ratio < fadeStartRatio) {
-          alpha = Math.max(0.08, (ratio - hideRatio) / (fadeStartRatio - hideRatio));
+      if (!sn.isSelf && selfMeta.radius > 0) {
+        const ratio = sn.radius / selfMeta.radius;
+        if (ratio < world.hideRatio) continue;
+        if (ratio < world.fadeStartRatio) {
+          alpha = Math.max(0.08, (ratio - world.hideRatio) / (world.fadeStartRatio - world.hideRatio));
         }
       }
 
-      this.drawSnake(ctx, sn, pts, alpha, sn.id === leaderId);
-    }
+      const isLeader = sn.id === leaderId;
+      this.drawSnake(ctx, sn, alpha, isLeader);
 
-    for (const key of this.smoothSnakes.keys()) {
-      if (!activeIds.has(key)) this.smoothSnakes.delete(key);
+      // Collect screen-space nameplate to draw in one fast fixed-font pass after restore()
+      const head = sn.pts[0];
+      const worldLabelY = head[1] - sn.radius * (isLeader ? 2.15 : 1.38);
+      this.nameplates.push({
+        sx: (head[0] - this.camX) * this.camZoom + w / 2,
+        sy: (worldLabelY - this.camY) * this.camZoom + h / 2,
+        label: `${sn.name} (${sn.mass})`,
+        color: sn.isSelf ? '#fde047' : sn.isBot ? '#cbd5e1' : '#e0f2fe',
+        alpha
+      });
     }
 
     ctx.restore();
 
-    // Floating event banners
-    for (let i = this.banners.length - 1; i >= 0; i--) {
-      const b = this.banners[i];
-      b.life -= dt;
-      if (b.life <= 0) {
-        this.banners.splice(i, 1);
-        continue;
-      }
-      const prog = 1 - b.life / b.maxLife;
+    // Screen-space fixed-font nameplate pass (avoids glyph-cache thrashing across dynamic zoom!)
+    if (this.nameplates.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.min(1, b.life / 0.5);
-      ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = '800 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#050b12';
-      ctx.fillText(b.text, w / 2 + 2, h * 0.24 - prog * 28 + 2);
-      ctx.fillStyle = b.color;
-      ctx.fillText(b.text, w / 2, h * 0.24 - prog * 28);
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < this.nameplates.length; i++) {
+        const np = this.nameplates[i];
+        if (np.sx < -120 || np.sx > w + 120 || np.sy < -40 || np.sy > h + 40) continue;
+        ctx.globalAlpha = np.alpha;
+        ctx.fillStyle = 'rgba(5, 11, 18, 0.78)';
+        ctx.fillText(np.label, np.sx + 1, np.sy + 1);
+        ctx.fillStyle = np.color;
+        ctx.fillText(np.label, np.sx, np.sy);
+      }
       ctx.restore();
     }
-  }
 
-  private interpolatePoints(id: string, target: [number, number][], alpha: number): [number, number][] {
-    const prev = this.smoothSnakes.get(id);
-    if (!prev || prev.length === 0 || target.length === 0) {
-      const copy = target.map((p) => [p[0], p[1]] as [number, number]);
-      this.smoothSnakes.set(id, copy);
-      return copy;
+    // Floating event banners
+    if (this.banners.length > 0) {
+      ctx.save();
+      ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = this.banners.length - 1; i >= 0; i--) {
+        const b = this.banners[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          this.banners.splice(i, 1);
+          continue;
+        }
+        const prog = 1 - b.life / b.maxLife;
+        ctx.globalAlpha = Math.min(1, b.life / 0.5);
+        ctx.fillStyle = '#050b12';
+        ctx.fillText(b.text, w / 2 + 2, h * 0.24 - prog * 28 + 2);
+        ctx.fillStyle = b.color;
+        ctx.fillText(b.text, w / 2, h * 0.24 - prog * 28);
+      }
+      ctx.restore();
     }
-    if (prev.length !== target.length) {
-      const tMax = Math.max(1, target.length - 1);
-      const pMax = prev.length - 1;
-      const resampled: [number, number][] = target.map((pt, i) => {
-        const prevIdx = Math.min(pMax, Math.round((i / tMax) * pMax));
-        const px = prev[prevIdx][0];
-        const py = prev[prevIdx][1];
-        return [px + (pt[0] - px) * alpha, py + (pt[1] - py) * alpha];
-      });
-      this.smoothSnakes.set(id, resampled);
-      return resampled;
-    }
-    for (let i = 0; i < target.length; i++) {
-      prev[i][0] += (target[i][0] - prev[i][0]) * alpha;
-      prev[i][1] += (target[i][1] - prev[i][1]) * alpha;
-    }
-    return prev;
   }
 
   private drawSnake(
     ctx: CanvasRenderingContext2D,
-    sn: SnakeSnapshot,
-    pts: [number, number][],
+    sn: RenderSnake,
     alpha: number,
     isLeader: boolean
   ) {
     const skin = getSkin(sn.skinId);
+    const pts = sn.pts;
+    const len = pts.length;
     const r = sn.radius;
+
     ctx.save();
     ctx.globalAlpha = alpha;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    // Boost neon aura around body
-    if (sn.boost) {
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.24;
-      ctx.fillStyle = skin.glow;
-      for (let i = pts.length - 1; i >= 0; i -= 2) {
-        const [sx, sy] = pts[i];
-        ctx.beginPath();
-        ctx.arc(sx, sy, r * 1.45, 0, Math.PI * 2);
-        ctx.fill();
+    // Trace spine once for boost aura and outer dark outline
+    const traceSpine = () => {
+      ctx.beginPath();
+      ctx.moveTo(pts[len - 1][0], pts[len - 1][1]);
+      for (let i = len - 2; i >= 0; i--) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
       }
-      ctx.restore();
+    };
+
+    if (len >= 2) {
+      traceSpine();
+      if (sn.boost) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.22;
+        ctx.strokeStyle = skin.glow;
+        ctx.lineWidth = r * 2.7;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.38)';
+      ctx.lineWidth = r * 2.16;
+      ctx.stroke();
     }
 
-    // Body circles drawn tail -> head
-    for (let i = pts.length - 1; i >= 0; i--) {
+    // Crisp body discs drawn tail -> head (no per-segment stroke or extra sheen circle)
+    const colorCount = skin.colors.length;
+    const denom = Math.max(1, len - 1);
+    for (let i = len - 1; i >= 0; i--) {
       const [sx, sy] = pts[i];
-      const t = i / Math.max(1, pts.length - 1);
-      const segR = r * (1 - t * 0.22);
-      const color = skin.colors[Math.floor(i / 2) % skin.colors.length];
-
-      ctx.fillStyle = color;
+      const segR = r * (1 - (i / denom) * 0.22);
+      ctx.fillStyle = skin.colors[Math.floor(i / 2) % colorCount];
       ctx.beginPath();
       ctx.arc(sx, sy, segR, 0, Math.PI * 2);
       ctx.fill();
-
-      // Subtle dark outline ring for crisp readability
-      if (i === 0 || i % 3 === 0) {
-        ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-        ctx.lineWidth = Math.max(1, segR * 0.08);
-        ctx.stroke();
-      }
-      // Glossy dorsal sheen
-      if (i % 2 === 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        ctx.beginPath();
-        ctx.arc(sx - segR * 0.16, sy - segR * 0.2, segR * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
 
-    // Expressive eyes on head
+    // Single glossy highlight dot on head
     const [hx, hy] = pts[0];
+    ctx.fillStyle = 'rgba(255,255,255,0.24)';
+    ctx.beginPath();
+    ctx.arc(hx - r * 0.16, hy - r * 0.2, r * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expressive eyes on head
     const cos = Math.cos(sn.angle);
     const sin = Math.sin(sn.angle);
     const perpX = -sin;
@@ -254,7 +338,8 @@ export class PythonRenderer {
     const eyeSide = r * 0.42;
     const eyeR = Math.max(3, r * 0.3);
 
-    [-1, 1].forEach((side) => {
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const side = sIdx === 0 ? -1 : 1;
       const ex = hx + cos * eyeFwd + perpX * eyeSide * side;
       const ey = hy + sin * eyeFwd + perpY * eyeSide * side;
       ctx.fillStyle = '#ffffff';
@@ -269,7 +354,7 @@ export class PythonRenderer {
       ctx.beginPath();
       ctx.arc(ex + cos * eyeR * 0.3, ey + sin * eyeR * 0.3, eyeR * 0.5, 0, Math.PI * 2);
       ctx.fill();
-    });
+    }
 
     // Leader crown above #1 snake
     if (isLeader) {
@@ -290,17 +375,6 @@ export class PythonRenderer {
       ctx.stroke();
     }
 
-    // Nameplate & mass (scaled proportionally with camera zoom so labels stay readable!)
-    const screenFont = Math.max(10, Math.min(16, r * this.camZoom * 0.58 + 8));
-    const worldFont = screenFont / Math.max(0.05, this.camZoom);
-    ctx.font = `800 ${worldFont}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
-    const labelY = hy - r * (isLeader ? 2.15 : 1.38);
-    ctx.fillStyle = 'rgba(5, 11, 18, 0.72)';
-    ctx.fillText(`${sn.name} (${sn.mass})`, hx + worldFont * 0.07, labelY + worldFont * 0.07);
-    ctx.fillStyle = sn.isSelf ? '#fde047' : sn.isBot ? '#cbd5e1' : '#e0f2fe';
-    ctx.fillText(`${sn.name} (${sn.mass})`, hx, labelY);
-
     ctx.restore();
   }
 
@@ -312,7 +386,6 @@ export class PythonRenderer {
     camY: number,
     zoom: number
   ) {
-    // Choose a world grid size that stays visually crisp across extreme zoom-outs!
     let baseStep = 140;
     while (baseStep * zoom < 48) baseStep *= 2;
     while (baseStep * zoom > 160) baseStep /= 2;
