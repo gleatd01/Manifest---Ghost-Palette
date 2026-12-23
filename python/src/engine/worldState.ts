@@ -1,18 +1,20 @@
 import {
   ClientOrb,
   LeaderboardEntry,
-  PythonStateSnapshot,
   RadarBlip,
-  SelfSnapshot,
-  SnakeSnapshot
+  SelfSnapshot
 } from '../types/game';
+import { DecodedBinaryFrame } from './binaryProtocol';
 import {
   calcCameraZoom,
+  calcRadius,
   calcSegmentCount,
   calcSegmentSpacing,
   calcSpeed,
   calcTurnRate,
-  normalizeAngle
+  getSizeTier,
+  normalizeAngle,
+  stepHeadPoint
 } from './physics';
 
 export interface RenderSnake {
@@ -28,8 +30,16 @@ export interface RenderSnake {
   pts: [number, number][];
 }
 
+interface PendingInput {
+  seq: number;
+  angle: number;
+  boost: boolean;
+  dt: number;
+  sentAt: number;
+}
+
 interface PredictedSelf {
-  id: string;
+  netId: number;
   name: string;
   skinId: string;
   mass: number;
@@ -37,27 +47,24 @@ interface PredictedSelf {
   angle: number;
   boost: boolean;
   segments: [number, number][];
-  targetHeadX: number;
-  targetHeadY: number;
-  hasAuthTarget: boolean;
+  smoothErrX: number;
+  smoothErrY: number;
 }
 
 interface RemoteSnakeState {
-  meta: SnakeSnapshot;
-  smoothPts: [number, number][];
-  targetPts: [number, number][];
+  netId: number;
+  name: string;
+  skinId: string;
+  isBot: boolean;
+  mass: number;
+  radius: number;
   angle: number;
+  boost: boolean;
   speed: number;
+  targetHeadX: number;
+  targetHeadY: number;
   extrapSec: number;
-}
-
-function unpackFlatPts(flat: number[]): [number, number][] {
-  const count = flat.length >> 1;
-  const out: [number, number][] = new Array(count);
-  for (let i = 0; i < count; i++) {
-    out[i] = [flat[i * 2], flat[i * 2 + 1]];
-  }
-  return out;
+  segments: [number, number][];
 }
 
 function resamplePts(src: [number, number][], count: number): [number, number][] {
@@ -98,6 +105,30 @@ function followChain(segments: [number, number][], spacing: number) {
   }
 }
 
+function buildInitialChain(x: number, y: number, angle: number, count: number, spacing: number): [number, number][] {
+  const segs: [number, number][] = new Array(count);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (let i = 0; i < count; i++) {
+    segs[i] = [x - cos * i * spacing, y - sin * i * spacing];
+  }
+  return segs;
+}
+
+function adjustSegmentCount(segments: [number, number][], desired: number) {
+  while (segments.length < desired) {
+    const tail = segments[segments.length - 1];
+    segments.push([tail[0], tail[1]]);
+  }
+  if (segments.length > desired) {
+    segments.length = desired;
+  }
+}
+
+function seqDiff16(a: number, b: number): number {
+  return ((a - b) << 16) >> 16;
+}
+
 export class ClientWorldState {
   public worldRadius = 5200;
   public hideRatio = 0.22;
@@ -108,150 +139,273 @@ export class ClientWorldState {
   public orbs = new Map<number, ClientOrb>();
 
   private predictedSelf: PredictedSelf | null = null;
-  private remoteSnakes = new Map<string, RemoteSnakeState>();
+  private remoteSnakes = new Map<number, RemoteSnakeState>();
+  private pendingInputs: PendingInput[] = [];
+  private lastInputSentAt = 0;
 
   public reset() {
     this.predictedSelf = null;
     this.remoteSnakes.clear();
     this.orbs.clear();
+    this.pendingInputs = [];
     this.selfMeta = null;
     this.leaderboard = [];
     this.radar = [];
   }
 
-  public applySnapshot(
-    snap: PythonStateSnapshot,
-    rttMs: number
-  ): { isFreshSelf: boolean; initialAngle: number } {
-    this.worldRadius = snap.worldRadius;
-    this.hideRatio = snap.hideRatio;
-    this.fadeStartRatio = snap.fadeStartRatio;
-    this.selfMeta = snap.self;
-
-    if (snap.leaderboard) this.leaderboard = snap.leaderboard;
-    if (snap.radar) this.radar = snap.radar;
-
-    // Apply delta orb updates
-    if (snap.orbsReset) {
-      this.orbs.clear();
+  public recordInput(seq: number, angle: number, boost: boolean, dtSec: number) {
+    const now = performance.now();
+    this.lastInputSentAt = now;
+    this.pendingInputs.push({
+      seq: seq & 0xffff,
+      angle,
+      boost,
+      dt: Math.min(0.1, Math.max(0.01, dtSec)),
+      sentAt: now
+    });
+    if (this.pendingInputs.length > 48) {
+      this.pendingInputs.splice(0, this.pendingInputs.length - 48);
     }
-    if (snap.od) {
-      for (let i = 0; i < snap.od.length; i++) {
-        this.orbs.delete(snap.od[i]);
+  }
+
+  public applyBinaryFrame(
+    frame: DecodedBinaryFrame,
+    liveAngle: number,
+    liveBoost: boolean
+  ): { isFreshSelf: boolean; initialAngle: number; byteLength: number } {
+    this.selfMeta = {
+      id: String(frame.selfNetId),
+      x: frame.selfHeadX,
+      y: frame.selfHeadY,
+      angle: frame.selfAngle,
+      mass: frame.selfMass,
+      radius: frame.selfRadius,
+      length: frame.selfLength,
+      zoom: frame.selfZoom,
+      tier: getSizeTier(frame.selfMass),
+      kills: frame.selfKills,
+      alive: frame.selfAlive,
+      boost: frame.selfBoost,
+      rank: frame.selfRank,
+      totalSnakes: frame.totalSnakes,
+      hiddenMicroCount: frame.hiddenMicroCount,
+      minVisibleRadius: frame.minVisibleRadius,
+      ate: frame.ateCount,
+      ateMega: frame.ateMega
+    };
+
+    if (frame.hasMeta) {
+      if (frame.leaderboard) {
+        this.leaderboard = frame.leaderboard.map((e) => ({
+          id: String(e.netId),
+          name: e.name,
+          mass: e.mass,
+          isBot: e.isBot,
+          isSelf: e.isSelf
+        }));
+      }
+      if (frame.radar) {
+        this.radar = frame.radar.map((b, idx) => ({
+          id: b.orb ? `o_${idx}` : b.self ? 'self' : `r_${idx}`,
+          x: b.x,
+          y: b.y,
+          r: b.r,
+          self: b.self,
+          bot: b.bot,
+          orb: b.orb
+        }));
       }
     }
-    if (snap.oa) {
-      for (let i = 0; i < snap.oa.length; i++) {
-        const [id, x, y, r, colorIdx, flags] = snap.oa[i];
-        this.orbs.set(id, {
-          id,
-          x,
-          y,
-          r,
-          colorIdx,
-          mega: (flags & 1) !== 0,
-          loot: (flags & 2) !== 0,
-          eatenAt: 0
-        });
+
+    // Apply delta orb updates
+    if (frame.orbsReset) {
+      this.orbs.clear();
+    }
+    for (let i = 0; i < frame.removedOrbs.length; i++) {
+      this.orbs.delete(frame.removedOrbs[i]);
+    }
+    for (let i = 0; i < frame.addedOrbs.length; i++) {
+      const o = frame.addedOrbs[i];
+      this.orbs.set(o.id, {
+        id: o.id,
+        x: o.x,
+        y: o.y,
+        r: o.r,
+        colorIdx: o.colorIdx,
+        mega: o.mega,
+        loot: o.loot,
+        eatenAt: 0
+      });
+    }
+
+    // Apply delta snake removals
+    if (frame.snakesReset) {
+      this.remoteSnakes.clear();
+    } else {
+      for (let i = 0; i < frame.removedSnakes.length; i++) {
+        this.remoteSnakes.delete(frame.removedSnakes[i]);
       }
     }
 
     let isFreshSelf = false;
-    let initialAngle = snap.self.angle ?? 0;
-    const seenRemoteIds = new Set<string>();
+    let initialAngle = frame.selfAngle;
+    let selfAdded = false;
 
-    for (let i = 0; i < snap.snakes.length; i++) {
-      const sn = snap.snakes[i];
-      if (sn.isSelf && snap.self.alive) {
-        const authPts = unpackFlatPts(sn.pts);
-        if (authPts.length === 0) continue;
-        const desiredSegs = calcRenderSegmentCount(sn.mass);
+    // Newly visible snakes (full metadata + initial 12-point spine)
+    for (let i = 0; i < frame.addedSnakes.length; i++) {
+      const s = frame.addedSnakes[i];
+      const desiredSegs = calcRenderSegmentCount(s.mass);
+      const spacing = ((calcSegmentCount(s.mass) - 1) * calcSegmentSpacing(s.radius)) / Math.max(1, desiredSegs - 1);
+      const segs = s.pts.length >= 2
+        ? resamplePts(s.pts, desiredSegs)
+        : buildInitialChain(s.pts[0]?.[0] ?? 0, s.pts[0]?.[1] ?? 0, s.angle, desiredSegs, spacing);
 
-        if (!this.predictedSelf || this.predictedSelf.id !== sn.id) {
+      if (s.isSelf && frame.selfAlive) {
+        selfAdded = true;
+        if (!this.predictedSelf || this.predictedSelf.netId !== s.netId) {
           this.predictedSelf = {
-            id: sn.id,
-            name: sn.name,
-            skinId: sn.skinId,
-            mass: sn.mass,
-            radius: sn.radius,
-            angle: sn.angle,
-            boost: sn.boost,
-            segments: resamplePts(authPts, desiredSegs),
-            targetHeadX: authPts[0][0],
-            targetHeadY: authPts[0][1],
-            hasAuthTarget: false
+            netId: s.netId,
+            name: s.name,
+            skinId: s.skinId,
+            mass: s.mass,
+            radius: s.radius,
+            angle: s.angle,
+            boost: s.boost,
+            segments: segs,
+            smoothErrX: 0,
+            smoothErrY: 0
           };
+          this.pendingInputs = [];
           isFreshSelf = true;
-          initialAngle = sn.angle;
-        } else {
-          const self = this.predictedSelf;
-          self.mass = sn.mass;
-          self.radius = sn.radius;
-          self.name = sn.name;
-          self.skinId = sn.skinId;
-
-          // Adjust segment count smoothly as snake grows/shrinks
-          while (self.segments.length < desiredSegs) {
-            const tail = self.segments[self.segments.length - 1];
-            self.segments.push([tail[0], tail[1]]);
-          }
-          if (self.segments.length > desiredSegs) {
-            self.segments.length = desiredSegs;
-          }
-
-          // Half-RTT forward-compensated authoritative head target
-          const oneWaySec = Math.min(0.14, Math.max(0.015, rttMs / 2000));
-          const spd = calcSpeed(sn.radius, sn.boost);
-          const estX = authPts[0][0] + Math.cos(sn.angle) * spd * oneWaySec;
-          const estY = authPts[0][1] + Math.sin(sn.angle) * spd * oneWaySec;
-          const errDist = Math.hypot(estX - self.segments[0][0], estY - self.segments[0][1]);
-
-          if (errDist > Math.max(280, sn.radius * 10)) {
-            self.segments = resamplePts(authPts, desiredSegs);
-            self.angle = sn.angle;
-            self.hasAuthTarget = false;
-          } else {
-            self.targetHeadX = estX;
-            self.targetHeadY = estY;
-            self.hasAuthTarget = true;
-          }
+          initialAngle = s.angle;
         }
-      } else if (!sn.isSelf) {
-        seenRemoteIds.add(sn.id);
-        const targetPts = unpackFlatPts(sn.pts);
-        if (targetPts.length === 0) continue;
-        const speed = calcSpeed(sn.radius, sn.boost);
-        const existing = this.remoteSnakes.get(sn.id);
-        if (!existing) {
-          this.remoteSnakes.set(sn.id, {
-            meta: sn,
-            smoothPts: targetPts.map((p) => [p[0], p[1]]),
-            targetPts,
-            angle: sn.angle,
-            speed,
-            extrapSec: 0
-          });
-        } else {
-          existing.meta = sn;
-          existing.targetPts = targetPts;
-          existing.angle = sn.angle;
-          existing.speed = speed;
-          existing.extrapSec = 0;
-        }
+      } else if (!s.isSelf) {
+        this.remoteSnakes.set(s.netId, {
+          netId: s.netId,
+          name: s.name,
+          skinId: s.skinId,
+          isBot: s.isBot,
+          mass: s.mass,
+          radius: s.radius,
+          angle: s.angle,
+          boost: s.boost,
+          speed: calcSpeed(s.radius, s.boost),
+          targetHeadX: segs[0][0],
+          targetHeadY: segs[0][1],
+          extrapSec: 0,
+          segments: segs
+        });
       }
     }
 
-    for (const id of this.remoteSnakes.keys()) {
-      if (!seenRemoteIds.has(id)) {
-        this.remoteSnakes.delete(id);
-      }
+    // 12-byte head-only remote snake updates
+    for (let i = 0; i < frame.updatedSnakes.length; i++) {
+      const u = frame.updatedSnakes[i];
+      if (frame.selfAlive && u.netId === frame.selfNetId) continue;
+      const remote = this.remoteSnakes.get(u.netId);
+      if (!remote) continue;
+      remote.targetHeadX = u.headX;
+      remote.targetHeadY = u.headY;
+      remote.angle = u.angle;
+      remote.boost = u.boost;
+      remote.mass = u.mass;
+      remote.radius = calcRadius(u.mass);
+      remote.speed = calcSpeed(remote.radius, u.boost);
+      remote.extrapSec = 0;
+      adjustSegmentCount(remote.segments, calcRenderSegmentCount(u.mass));
     }
 
-    if (!snap.self.alive) {
+    // Handle self reconciliation (CS 1.6 input-sequence replay!)
+    if (!frame.selfAlive) {
       this.predictedSelf = null;
+      this.pendingInputs = [];
+    } else if (!selfAdded) {
+      if (!this.predictedSelf || this.predictedSelf.netId !== frame.selfNetId) {
+        const desiredSegs = calcRenderSegmentCount(frame.selfMass);
+        const spacing = ((calcSegmentCount(frame.selfMass) - 1) * calcSegmentSpacing(frame.selfRadius)) / Math.max(1, desiredSegs - 1);
+        this.predictedSelf = {
+          netId: frame.selfNetId,
+          name: 'Self',
+          skinId: 'emerald',
+          mass: frame.selfMass,
+          radius: frame.selfRadius,
+          angle: frame.selfAngle,
+          boost: frame.selfBoost,
+          segments: buildInitialChain(frame.selfHeadX, frame.selfHeadY, frame.selfAngle, desiredSegs, spacing),
+          smoothErrX: 0,
+          smoothErrY: 0
+        };
+        this.pendingInputs = [];
+        isFreshSelf = true;
+        initialAngle = frame.selfAngle;
+      } else {
+        const self = this.predictedSelf;
+        self.mass = frame.selfMass;
+        self.radius = frame.selfRadius;
+        adjustSegmentCount(self.segments, calcRenderSegmentCount(frame.selfMass));
+
+        // Prune acknowledged inputs using signed 16-bit sequence wraparound math
+        while (this.pendingInputs.length > 0 && seqDiff16(this.pendingInputs[0].seq, frame.ackSeq) <= 0) {
+          this.pendingInputs.shift();
+        }
+
+        // Replay unacknowledged inputs forward from authoritative server head
+        let simX = frame.selfHeadX;
+        let simY = frame.selfHeadY;
+        let simAngle = frame.selfAngle;
+        for (let i = 0; i < this.pendingInputs.length; i++) {
+          const inp = this.pendingInputs[i];
+          const next = stepHeadPoint(
+            simX,
+            simY,
+            simAngle,
+            self.mass,
+            self.radius,
+            inp.angle,
+            inp.boost,
+            inp.dt
+          );
+          simX = next.x;
+          simY = next.y;
+          simAngle = next.angle;
+        }
+
+        // Advance any elapsed tail time since last recorded input
+        const tailDt = Math.min(0.08, Math.max(0, (performance.now() - this.lastInputSentAt) / 1000));
+        if (tailDt > 0.001) {
+          const next = stepHeadPoint(
+            simX,
+            simY,
+            simAngle,
+            self.mass,
+            self.radius,
+            liveAngle,
+            liveBoost,
+            tailDt
+          );
+          simX = next.x;
+          simY = next.y;
+        }
+
+        const errX = simX - self.segments[0][0];
+        const errY = simY - self.segments[0][1];
+        const errDist = Math.hypot(errX, errY);
+
+        if (errDist > Math.max(320, self.radius * 12)) {
+          const desiredSegs = self.segments.length;
+          const spacing = ((calcSegmentCount(self.mass) - 1) * calcSegmentSpacing(self.radius)) / Math.max(1, desiredSegs - 1);
+          self.segments = buildInitialChain(simX, simY, frame.selfAngle, desiredSegs, spacing);
+          self.angle = frame.selfAngle;
+          self.smoothErrX = 0;
+          self.smoothErrY = 0;
+        } else {
+          self.smoothErrX = errX;
+          self.smoothErrY = errY;
+        }
+      }
     }
 
-    return { isFreshSelf, initialAngle };
+    return { isFreshSelf, initialAngle, byteLength: frame.byteLength };
   }
 
   public step(dt: number, inputAngle: number, inputBoost: boolean) {
@@ -260,7 +414,7 @@ export class ClientWorldState {
     if (this.predictedSelf && this.predictedSelf.segments.length > 0) {
       const self = this.predictedSelf;
 
-      // Immediate 60fps local steering matching server turn curve
+      // Instant 60fps local steering matching server physics
       const diff = normalizeAngle(inputAngle - self.angle);
       const maxTurn = calcTurnRate(self.mass) * dt;
       if (Math.abs(diff) <= maxTurn) {
@@ -271,31 +425,19 @@ export class ClientWorldState {
 
       self.boost = inputBoost && self.mass > 22;
       const speed = calcSpeed(self.radius, self.boost);
-      const dx = Math.cos(self.angle) * speed * dt;
-      const dy = Math.sin(self.angle) * speed * dt;
-
       const head = self.segments[0];
-      head[0] += dx;
-      head[1] += dy;
+      head[0] += Math.cos(self.angle) * speed * dt;
+      head[1] += Math.sin(self.angle) * speed * dt;
 
-      // Gentle drift reconciliation toward half-RTT-compensated authoritative head
-      if (self.hasAuthTarget) {
-        self.targetHeadX += dx;
-        self.targetHeadY += dy;
-        const ex = self.targetHeadX - head[0];
-        const ey = self.targetHeadY - head[1];
-        const corrAlpha = 1 - Math.exp(-5.5 * dt);
-        let cx = ex * corrAlpha;
-        let cy = ey * corrAlpha;
-        const cLen = Math.hypot(cx, cy);
-        const maxCorr = speed * dt * 0.6;
-        if (cLen > maxCorr && cLen > 0.001) {
-          const s = maxCorr / cLen;
-          cx *= s;
-          cy *= s;
-        }
+      // Smoothly bleed out reconciliation residual without fighting turns
+      if (Math.abs(self.smoothErrX) > 0.25 || Math.abs(self.smoothErrY) > 0.25) {
+        const bleed = 1 - Math.exp(-8 * dt);
+        const cx = self.smoothErrX * bleed;
+        const cy = self.smoothErrY * bleed;
         head[0] += cx;
         head[1] += cy;
+        self.smoothErrX -= cx;
+        self.smoothErrY -= cy;
       }
 
       // Clamp head softly inside arena wall
@@ -307,13 +449,11 @@ export class ClientWorldState {
         head[1] *= s;
       }
 
-      // Maintain visual body length matching authoritative spine length
-      const serverCount = calcSegmentCount(self.mass);
-      const serverLen = (serverCount - 1) * calcSegmentSpacing(self.radius);
+      const serverLen = (calcSegmentCount(self.mass) - 1) * calcSegmentSpacing(self.radius);
       const spacing = serverLen / Math.max(1, self.segments.length - 1);
       followChain(self.segments, spacing);
 
-      // Instant local orb consumption feedback (re-appears after 500ms if server disagreed)
+      // Instant local orb hide feedback (restores after 500ms if server disagreed)
       const eatRadius = self.radius * 1.48;
       for (const o of this.orbs.values()) {
         if (o.eatenAt > 0) {
@@ -329,30 +469,22 @@ export class ClientWorldState {
       }
     }
 
-    // Smooth remote snake extrapolation & interpolation
-    const ptsAlpha = 1 - Math.exp(-16 * dt);
+    // 60fps local kinematics for remote snakes driven by 12-byte head updates
+    const pullAlpha = 1 - Math.exp(-18 * dt);
     for (const r of this.remoteSnakes.values()) {
-      if (r.targetPts.length === 0) continue;
-      if (r.extrapSec < 0.16) {
+      if (r.segments.length === 0) continue;
+      if (r.extrapSec < 0.14) {
         const step = r.speed * dt;
-        r.targetPts[0][0] += Math.cos(r.angle) * step;
-        r.targetPts[0][1] += Math.sin(r.angle) * step;
+        r.targetHeadX += Math.cos(r.angle) * step;
+        r.targetHeadY += Math.sin(r.angle) * step;
         r.extrapSec += dt;
       }
-      if (r.smoothPts.length !== r.targetPts.length) {
-        const tMax = Math.max(1, r.targetPts.length - 1);
-        const sMax = Math.max(1, r.smoothPts.length - 1);
-        r.smoothPts = r.targetPts.map((pt, i) => {
-          const prevIdx = Math.min(sMax, Math.round((i / tMax) * sMax));
-          const p = r.smoothPts[prevIdx] || pt;
-          return [p[0] + (pt[0] - p[0]) * ptsAlpha, p[1] + (pt[1] - p[1]) * ptsAlpha];
-        });
-      } else {
-        for (let i = 0; i < r.targetPts.length; i++) {
-          r.smoothPts[i][0] += (r.targetPts[i][0] - r.smoothPts[i][0]) * ptsAlpha;
-          r.smoothPts[i][1] += (r.targetPts[i][1] - r.smoothPts[i][1]) * ptsAlpha;
-        }
-      }
+      const head = r.segments[0];
+      head[0] += (r.targetHeadX - head[0]) * pullAlpha;
+      head[1] += (r.targetHeadY - head[1]) * pullAlpha;
+      const serverLen = (calcSegmentCount(r.mass) - 1) * calcSegmentSpacing(r.radius);
+      const spacing = serverLen / Math.max(1, r.segments.length - 1);
+      followChain(r.segments, spacing);
     }
   }
 
@@ -379,22 +511,22 @@ export class ClientWorldState {
     const out: RenderSnake[] = [];
     for (const r of this.remoteSnakes.values()) {
       out.push({
-        id: r.meta.id,
-        name: r.meta.name,
-        skinId: r.meta.skinId,
-        isBot: r.meta.isBot,
+        id: String(r.netId),
+        name: r.name,
+        skinId: r.skinId,
+        isBot: r.isBot,
         isSelf: false,
-        mass: r.meta.mass,
-        radius: r.meta.radius,
+        mass: r.mass,
+        radius: r.radius,
         angle: r.angle,
-        boost: r.meta.boost,
-        pts: r.smoothPts
+        boost: r.boost,
+        pts: r.segments
       });
     }
     if (this.predictedSelf && this.predictedSelf.segments.length > 0) {
       const s = this.predictedSelf;
       out.push({
-        id: s.id,
+        id: String(s.netId),
         name: s.name,
         skinId: s.skinId,
         isBot: false,

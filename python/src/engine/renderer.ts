@@ -85,18 +85,29 @@ export class PythonRenderer {
   private nameplates: NameplateItem[] = [];
   private time = 0;
   private hasCamInit = false;
+  private resScale = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+    this.ctx =
+      canvas.getContext('2d', { alpha: false, desynchronized: true }) ||
+      canvas.getContext('2d')!;
     this.orbSpritesNormal = ORB_PALETTE.map((c) => buildOrbSprite(c, false));
     this.orbSpritesGlow = ORB_PALETTE.map((c) => buildOrbSprite(c, true));
     this.resize();
   }
 
+  public setResolutionScale(scale: number) {
+    this.resScale = scale;
+    this.resize();
+  }
+
   public resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+    const dpr =
+      this.resScale < 1
+        ? this.resScale
+        : Math.min(this.resScale, window.devicePixelRatio || 1);
     this.cssW = Math.max(320, rect.width || window.innerWidth);
     this.cssH = Math.max(240, rect.height || window.innerHeight);
     this.canvas.width = Math.floor(this.cssW * dpr);
@@ -184,9 +195,11 @@ export class PythonRenderer {
         continue;
       }
       const isGlow = o.mega || o.loot;
-      const pulse = isGlow
-        ? 1 + Math.sin(this.time * 4 + o.id) * 0.14
-        : 1 + Math.sin(this.time * 3 + o.id) * 0.06;
+      const pulse = this.resScale <= 0.7
+        ? 1
+        : isGlow
+          ? 1 + Math.sin(this.time * 4 + o.id) * 0.14
+          : 1 + Math.sin(this.time * 3 + o.id) * 0.06;
       const spriteIdx = o.colorIdx >= 0 && o.colorIdx < this.orbSpritesNormal.length ? o.colorIdx : 0;
       const sprite = isGlow ? this.orbSpritesGlow[spriteIdx] : this.orbSpritesNormal[spriteIdx];
       // Match visual core radius: normal core = 0.72*half, glow core = 0.44*half
@@ -310,15 +323,22 @@ export class PythonRenderer {
       ctx.stroke();
     }
 
-    // Crisp body discs drawn tail -> head (no per-segment stroke or extra sheen circle)
+    // Crisp body discs drawn tail -> head (stride 2 in low-res mode for max FPS)
     const colorCount = skin.colors.length;
     const denom = Math.max(1, len - 1);
-    for (let i = len - 1; i >= 0; i--) {
+    const discStride = this.resScale <= 0.7 ? 2 : 1;
+    for (let i = len - 1; i >= 0; i -= discStride) {
       const [sx, sy] = pts[i];
       const segR = r * (1 - (i / denom) * 0.22);
       ctx.fillStyle = skin.colors[Math.floor(i / 2) % colorCount];
       ctx.beginPath();
       ctx.arc(sx, sy, segR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (discStride > 1 && len > 0) {
+      ctx.fillStyle = skin.colors[0];
+      ctx.beginPath();
+      ctx.arc(pts[0][0], pts[0][1], r, 0, Math.PI * 2);
       ctx.fill();
     }
 

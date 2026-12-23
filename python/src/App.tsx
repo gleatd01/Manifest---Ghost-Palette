@@ -19,7 +19,6 @@ import {
   ArenaInfo,
   DeathSummary,
   LeaderboardEntry,
-  PythonStateSnapshot,
   RadarBlip,
   SelfSnapshot
 } from './types/game';
@@ -27,6 +26,7 @@ import { SKINS, getSkin } from './data/skins';
 import { sfx } from './utils/sfx';
 import { PythonRenderer } from './engine/renderer';
 import { ClientWorldState } from './engine/worldState';
+import { decodeBinaryFrame, encodeBinaryInput } from './engine/binaryProtocol';
 import { normalizeAngle } from './engine/physics';
 import { TouchPad } from './components/TouchPad';
 
@@ -40,7 +40,30 @@ interface HudViewModel {
 const BEST_MASS_KEY = 'python_io_best_mass_v1';
 const NAME_KEY = 'python_io_name_v1';
 const SKIN_KEY = 'python_io_skin_v1';
+const RES_KEY = 'python_io_res_v1';
 const CLIENT_TOKEN_KEY = 'python_io_client_token_v1';
+
+type ResScale = 0.65 | 1 | 1.5;
+
+function loadResScale(): ResScale {
+  try {
+    const v = Number(localStorage.getItem(RES_KEY));
+    if (v === 0.65 || v === 1 || v === 1.5) return v;
+  } catch {}
+  return 1;
+}
+
+function nextResScale(cur: ResScale): ResScale {
+  if (cur === 1) return 0.65;
+  if (cur === 0.65) return 1.5;
+  return 1;
+}
+
+function resLabel(scale: ResScale): string {
+  if (scale === 0.65) return 'LOW';
+  if (scale === 1.5) return 'HI';
+  return 'MED';
+}
 
 function getOrCreateClientToken(): string {
   try {
@@ -74,21 +97,26 @@ export const App: React.FC = () => {
   const prevHiddenRef = useRef<number>(0);
   const keysRef = useRef<Set<string>>(new Set());
   const rttMsRef = useRef<number>(60);
+  const inputSeqRef = useRef<number>(0);
+  const lastInputStepAtRef = useRef<number>(performance.now());
   const lastSentAngleRef = useRef<number>(0);
   const lastSentBoostRef = useRef<boolean>(false);
   const lastSentAtRef = useRef<number>(0);
+  const bytesAccumRef = useRef<number>(0);
 
   const [mode, setMode] = useState<'lobby' | 'playing' | 'dead'>('lobby');
   const [name, setName] = useState<string>(() => localStorage.getItem(NAME_KEY) || '');
   const [skinId, setSkinId] = useState<string>(() => localStorage.getItem(SKIN_KEY) || 'emerald');
   const [bestMass, setBestMass] = useState<number>(() => Number(localStorage.getItem(BEST_MASS_KEY) || 0));
+  const [resScale, setResScale] = useState<ResScale>(loadResScale);
   const [arenaInfo, setArenaInfo] = useState<ArenaInfo | null>(null);
   const [hud, setHud] = useState<HudViewModel | null>(null);
   const [death, setDeath] = useState<DeathSummary | null>(null);
   const [connStatus, setConnStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
-  const [netInfo, setNetInfo] = useState<{ pingMs: number | null; transport: string }>({
+  const [netInfo, setNetInfo] = useState<{ pingMs: number | null; transport: string; kbps: number }>({
     pingMs: null,
-    transport: '--'
+    transport: '--',
+    kbps: 0
   });
   const [stalled, setStalled] = useState(false);
   const [sfxOn, setSfxOn] = useState(true);
@@ -119,6 +147,11 @@ export const App: React.FC = () => {
     sfx.enabled = sfxOn;
   }, [sfxOn]);
 
+  useEffect(() => {
+    rendererRef.current?.setResolutionScale(resScale);
+    try { localStorage.setItem(RES_KEY, String(resScale)); } catch {}
+  }, [resScale]);
+
   // Fetch initial arena info & Manifest username if signed in
   useEffect(() => {
     fetch('/api/python/info', { credentials: 'include' })
@@ -142,15 +175,16 @@ export const App: React.FC = () => {
     const boostChanged = boost !== lastSentBoostRef.current;
     const angleDiff = Math.abs(normalizeAngle(angle - lastSentAngleRef.current));
 
-    if (force || boostChanged) {
+    if (force || boostChanged || (angleDiff >= 0.04 && now - lastSentAtRef.current >= 25)) {
+      const dtSec = Math.min(0.1, Math.max(0.01, (now - lastInputStepAtRef.current) / 1000));
+      lastInputStepAtRef.current = now;
       lastSentAngleRef.current = angle;
       lastSentBoostRef.current = boost;
       lastSentAtRef.current = now;
-      sock.emit('python:input', { angle, boost });
-    } else if (angleDiff >= 0.035 && now - lastSentAtRef.current >= 33) {
-      lastSentAngleRef.current = angle;
-      lastSentAtRef.current = now;
-      sock.volatile.emit('python:input', { angle, boost });
+      const seq = (inputSeqRef.current % 65535) + 1;
+      inputSeqRef.current = seq;
+      worldRef.current.recordInput(seq, angle, boost, dtSec);
+      sock.emit('i', encodeBinaryInput(seq, angle, boost));
     }
   }, []);
 
@@ -159,6 +193,7 @@ export const App: React.FC = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const renderer = new PythonRenderer(canvas);
+    renderer.setResolutionScale(loadResScale());
     rendererRef.current = renderer;
 
     const onResize = () => renderer.resize();
@@ -260,12 +295,19 @@ export const App: React.FC = () => {
       }
     });
 
-    socket.on('python:state', (snap: PythonStateSnapshot) => {
+    socket.on('b', (raw: ArrayBuffer | Uint8Array) => {
       const now = Date.now();
-      const { isFreshSelf, initialAngle } = worldRef.current.applySnapshot(snap, rttMsRef.current);
+      const frame = decodeBinaryFrame(raw);
+      bytesAccumRef.current += frame.byteLength;
+      const { isFreshSelf, initialAngle } = worldRef.current.applyBinaryFrame(
+        frame,
+        angleRef.current,
+        boostRef.current
+      );
       if (isFreshSelf) {
         angleRef.current = initialAngle;
         lastSentAngleRef.current = initialAngle;
+        lastInputStepAtRef.current = performance.now();
       }
       lastPacketAtRef.current = now;
       if (stalledRef.current) {
@@ -273,43 +315,46 @@ export const App: React.FC = () => {
         setStalled(false);
       }
 
-      if (snap.self.ate && snap.self.ate > 0) {
-        sfx.eat(Boolean(snap.self.ateMega));
+      if (frame.ateCount > 0) {
+        sfx.eat(frame.ateMega);
       }
 
-      let tierOrAliveChanged = snap.self.alive !== lastAliveRef.current;
-      lastAliveRef.current = snap.self.alive;
+      const selfSnap = worldRef.current.selfMeta;
+      if (!selfSnap) return;
 
-      if (snap.self.alive) {
-        if (snap.self.mass > bestMassRef.current) {
-          bestMassRef.current = snap.self.mass;
-          setBestMass(snap.self.mass);
-          try { localStorage.setItem(BEST_MASS_KEY, String(snap.self.mass)); } catch {}
+      let tierOrAliveChanged = selfSnap.alive !== lastAliveRef.current;
+      lastAliveRef.current = selfSnap.alive;
+
+      if (selfSnap.alive) {
+        if (selfSnap.mass > bestMassRef.current) {
+          bestMassRef.current = selfSnap.mass;
+          setBestMass(selfSnap.mass);
+          try { localStorage.setItem(BEST_MASS_KEY, String(selfSnap.mass)); } catch {}
         }
-        if (snap.self.tier !== lastTierRef.current) {
-          lastTierRef.current = snap.self.tier;
+        if (selfSnap.tier !== lastTierRef.current) {
+          lastTierRef.current = selfSnap.tier;
           tierOrAliveChanged = true;
           sfx.tierUp();
-          rendererRef.current?.pushBanner(`NEW TIER: ${snap.self.tier.toUpperCase()}!`, '#fde047');
+          rendererRef.current?.pushBanner(`NEW TIER: ${selfSnap.tier.toUpperCase()}!`, '#fde047');
         }
-        if (snap.self.hiddenMicroCount > prevHiddenRef.current && snap.self.hiddenMicroCount >= 3 && prevHiddenRef.current < 3) {
+        if (selfSnap.hiddenMicroCount > prevHiddenRef.current && selfSnap.hiddenMicroCount >= 3 && prevHiddenRef.current < 3) {
           rendererRef.current?.pushBanner('You outgrew the smallest snakes!', '#34d399');
         }
-        prevHiddenRef.current = snap.self.hiddenMicroCount;
+        prevHiddenRef.current = selfSnap.hiddenMicroCount;
       }
 
       // Throttle React HUD re-renders to ~6Hz while keeping canvas & local prediction at 60fps
       if (
         lastHudAtRef.current === 0 ||
         tierOrAliveChanged ||
-        snap.leaderboard !== undefined ||
+        frame.hasMeta ||
         now - lastHudAtRef.current >= 160
       ) {
         lastHudAtRef.current = now;
         const w = worldRef.current;
         setHud({
           worldRadius: w.worldRadius,
-          self: snap.self,
+          self: selfSnap,
           leaderboard: w.leaderboard,
           radar: w.radar
         });
@@ -333,6 +378,13 @@ export const App: React.FC = () => {
       setMode('dead');
     });
 
+    // Rolling KB/s bandwidth meter every 1s
+    const bwTimer = window.setInterval(() => {
+      const kb = bytesAccumRef.current / 1024;
+      bytesAccumRef.current = 0;
+      setNetInfo((prev) => ({ ...prev, kbps: Number(kb.toFixed(1)) }));
+    }, 1000);
+
     // Live RTT ping + transport check every 2.5s
     const pingTimer = window.setInterval(() => {
       if (!socket.connected) return;
@@ -340,14 +392,16 @@ export const App: React.FC = () => {
       socket.emit('python:ping', sent, (echoTs: number) => {
         const rtt = Math.max(1, performance.now() - (typeof echoTs === 'number' ? echoTs : sent));
         rttMsRef.current = rttMsRef.current * 0.6 + rtt * 0.4;
-        setNetInfo({
+        setNetInfo((prev) => ({
+          ...prev,
           pingMs: Math.round(rtt),
           transport: readTransport()
-        });
+        }));
       });
     }, 2500);
 
     return () => {
+      window.clearInterval(bwTimer);
       window.clearInterval(pingTimer);
       socket.disconnect();
       socketRef.current = null;
@@ -381,12 +435,13 @@ export const App: React.FC = () => {
     return () => window.clearInterval(watch);
   }, [mode]);
 
-  // Fallback heartbeat keeps server input fresh (primary steering/boost is event-driven!)
+  // 15Hz heartbeat keeps input sequence replay tightly aligned with server ticks
   useEffect(() => {
     if (mode !== 'playing') return;
+    lastInputStepAtRef.current = performance.now();
     const t = window.setInterval(() => {
       emitInput(true);
-    }, 120);
+    }, 66);
     return () => window.clearInterval(t);
   }, [mode, emitInput]);
 
@@ -548,7 +603,7 @@ export const App: React.FC = () => {
                           : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
                     }`}
                   >
-                    {netInfo.pingMs}ms • {netInfo.transport}
+                    {netInfo.pingMs}ms • {netInfo.transport} • {netInfo.kbps.toFixed(1)} KB/s
                   </span>
                 )}
               </div>
@@ -629,6 +684,15 @@ export const App: React.FC = () => {
                 <Zap size={12} /> Hold Click / Space to Boost
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setResScale((r) => nextResScale(r))}
+              className="glass-panel flex h-9 items-center justify-center rounded-full px-2.5 text-[10px] font-black text-sky-300 hover:border-emerald-300"
+              title="Cycle render resolution (LOW 0.65× / MED 1× / HI 1.5×)"
+              aria-label="Cycle render resolution"
+            >
+              {resLabel(resScale)}
+            </button>
             <button
               type="button"
               onClick={() => setSfxOn((v) => !v)}
@@ -740,8 +804,15 @@ export const App: React.FC = () => {
               <Play size={18} className="fill-slate-950" /> Slither In!
             </button>
 
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
-              <span>Mouse / Touch to steer • Click / Space to boost</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-400">
+              <span>Mouse / Touch • Click / Space boost</span>
+              <button
+                type="button"
+                onClick={() => setResScale((r) => nextResScale(r))}
+                className="rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-black text-sky-300 hover:border-sky-300"
+              >
+                Res: {resLabel(resScale)}
+              </button>
               <a href="/" className="text-emerald-300 hover:underline">← Manifest</a>
             </div>
           </div>

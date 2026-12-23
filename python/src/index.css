@@ -22,10 +22,9 @@
 }
 
 .glass-panel {
-  background: rgba(9, 19, 30, 0.78);
+  background: rgba(8, 17, 27, 0.88);
   border: 1.5px solid rgba(52, 211, 153, 0.35);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
 }
 
 .touch-ctrl {

@@ -5,17 +5,18 @@
 export const WORLD_RADIUS = 5200;
 export const HIDE_RATIO = 0.22;        // Snakes smaller than 22% of your radius vanish completely
 export const FADE_START_RATIO = 0.34;  // Snakes fade smoothly from 34% down to 22%
-const TICK_MS = 50;                    // 20Hz authoritative simulation & broadcast
-const META_TICK_STRIDE = 6;            // Send leaderboard & radar every 6th tick (~3.3Hz)
+const TICK_MS = 66;                    // 15Hz authoritative simulation & compact binary broadcast (~3.5 KB/s)
+const META_TICK_STRIDE = 10;           // Send leaderboard & radar every 10th tick (~1.5Hz)
 const RECONNECT_GRACE_MS = 8000;       // Keep disconnected player snake alive briefly for seamless reconnect
 const TARGET_NPC_COUNT = 24;
 const TARGET_AMBIENT_ORBS = 460;
 const MAX_TOTAL_ORBS = 760;
 
-const VALID_SKIN_IDS = new Set([
+export const SKIN_IDS = [
     'emerald', 'coral', 'cosmic', 'gold', 'cyber',
     'candy', 'aurora', 'magma', 'rainbow', 'amethyst'
-]);
+];
+const VALID_SKIN_IDS = new Set(SKIN_IDS);
 
 const NPC_NAMES = [
     'MossViper', 'PineCoil', 'RiverFang', 'StarMamba', 'RidgeBoa',
@@ -81,12 +82,42 @@ function sanitizeToken(raw) {
     return cleaned.length >= 6 ? cleaned : null;
 }
 
+function encodeAngleByte(rad) {
+    return Math.round(((normalizeAngle(rad) + Math.PI) / (Math.PI * 2)) * 255) & 0xff;
+}
+
+function decodeAngleByte(byte) {
+    return (byte / 255) * (Math.PI * 2) - Math.PI;
+}
+
+function clampInt16(n) {
+    return Math.max(-32000, Math.min(32000, Math.round(n)));
+}
+
+function allocateNetId() {
+    for (let attempt = 0; attempt < 65535; attempt++) {
+        const candidate = netIdSeq;
+        netIdSeq = netIdSeq >= 65535 ? 1 : netIdSeq + 1;
+        let inUse = false;
+        for (const s of snakes.values()) {
+            if (s.netId === candidate) {
+                inUse = true;
+                break;
+            }
+        }
+        if (!inUse) return candidate;
+    }
+    return 1;
+}
+
 function createSnakeEntity({ id, name, skinId, isBot, mass, x, y, socketId = null, clientToken = null }) {
     const safeMass = Math.max(15, mass);
     const radius = calcRadius(safeMass);
     const spacing = calcSegmentSpacing(radius);
     const count = calcSegmentCount(safeMass);
     const angle = Math.random() * Math.PI * 2;
+    const validSkinId = VALID_SKIN_IDS.has(skinId) ? skinId : 'emerald';
+    const skinIdx = Math.max(0, SKIN_IDS.indexOf(validSkinId));
     const segments = [];
     for (let i = 0; i < count; i++) {
         segments.push({
@@ -96,13 +127,16 @@ function createSnakeEntity({ id, name, skinId, isBot, mass, x, y, socketId = nul
     }
     return {
         id,
+        netId: allocateNetId(),
         socketId,
         clientToken,
         disconnectedAt: null,
         ateCount: 0,
         ateMega: false,
+        lastInputSeq: 0,
         name: String(name || 'Serpent').trim().slice(0, 20) || 'Serpent',
-        skinId: VALID_SKIN_IDS.has(skinId) ? skinId : 'emerald',
+        skinId: validSkinId,
+        skinIdx,
         isBot,
         alive: true,
         mass: safeMass,
@@ -145,14 +179,15 @@ export const ORB_PALETTE = [
 ];
 
 // Core simulation state
-const snakes = new Map();            // id -> snake
-const orbs = new Map();              // id -> orb
-const humanBySocket = new Map();     // socketId -> id
-const humanByToken = new Map();      // clientToken -> id
-const knownOrbsBySocket = new Map(); // socketId -> Set<orbId>
+const snakes = new Map();             // id -> snake
+const orbs = new Map();               // id -> orb
+const humanBySocket = new Map();      // socketId -> id
+const humanByToken = new Map();       // clientToken -> id
+const clientNetStateBySocket = new Map(); // socketId -> { knownOrbs: Set<number>, knownSnakes: Set<number> }
 let orbSeq = 1;
 let npcSeq = 1;
 let playerSeq = 1;
+let netIdSeq = 1;
 let tickCounter = 0;
 let tickHandle = null;
 let pythonNs = null;
@@ -681,6 +716,302 @@ export function buildClientSnapshot(viewer, viewWidth = 1280, viewHeight = 720, 
     return snap;
 }
 
+export function buildBinaryClientFrame(viewer, viewWidth = 1280, viewHeight = 720, options = {}) {
+    const {
+        netState = null,
+        forceReset = false,
+        includeMeta = true,
+        precomputedRanked = null,
+        precomputedLeaderboard = null,
+        overrideSelfAlive = null,
+        overrideSelfNetId = null,
+        ackSeq = 0
+    } = options;
+
+    const knownOrbs = netState ? netState.knownOrbs : null;
+    const knownSnakes = netState ? netState.knownSnakes : null;
+    if (forceReset) {
+        if (knownOrbs) knownOrbs.clear();
+        if (knownSnakes) knownSnakes.clear();
+    }
+
+    const head = viewer.segments[0] || { x: 0, y: 0 };
+    const zoom = calcCameraZoom(viewer.radius);
+    const minVisibleRadius = viewer.radius * HIDE_RATIO;
+    const halfDiag = Math.hypot(viewWidth, viewHeight) / (2 * zoom) + 260;
+
+    const addedSnakes = [];
+    const updatedSnakes = [];
+    const seenSnakeNetIds = new Set();
+    const radar = includeMeta ? [] : null;
+    let hiddenMicroCount = 0;
+
+    for (const s of snakes.values()) {
+        if (!s.alive) continue;
+        const isSelf = s.id === viewer.id;
+        if (!isSelf && s.radius < minVisibleRadius) {
+            hiddenMicroCount += 1;
+            continue;
+        }
+
+        const sh = s.segments[0];
+        if (!sh) continue;
+
+        if (radar && (isSelf || s.mass > 0)) {
+            radar.push({
+                x: sh.x,
+                y: sh.y,
+                r: s.radius,
+                flags: (isSelf ? 1 : 0) | (s.isBot ? 2 : 0)
+            });
+        }
+
+        const margin = halfDiag + s.segments.length * calcSegmentSpacing(s.radius) * 0.55;
+        const nearHead = Math.hypot(sh.x - head.x, sh.y - head.y) <= margin;
+        const tail = s.segments[s.segments.length - 1] || sh;
+        const nearTail = Math.hypot(tail.x - head.x, tail.y - head.y) <= margin;
+
+        if (isSelf || nearHead || nearTail) {
+            const nid = s.netId || 1;
+            seenSnakeNetIds.add(nid);
+            const boost = Boolean(s.boost && s.mass > 22);
+            if (!knownSnakes || !knownSnakes.has(nid)) {
+                const nameBuf = Buffer.from(String(s.name || 'Serpent').slice(0, 20), 'utf8').subarray(0, 255);
+                const flatPts = downsampleSegments(s.segments, 12);
+                addedSnakes.push({
+                    netId: nid,
+                    skinIdx: s.skinIdx ?? 0,
+                    flags: (s.isBot ? 1 : 0) | (isSelf ? 2 : 0) | (boost ? 4 : 0),
+                    angleByte: encodeAngleByte(s.angle),
+                    mass: Math.max(0, Math.round(s.mass)),
+                    radius10: Math.min(65535, Math.round(s.radius * 10)),
+                    nameBuf,
+                    flatPts,
+                    ptCount: flatPts.length >> 1
+                });
+                if (knownSnakes) knownSnakes.add(nid);
+            } else {
+                updatedSnakes.push({
+                    netId: nid,
+                    headX: clampInt16(sh.x),
+                    headY: clampInt16(sh.y),
+                    angleByte: encodeAngleByte(s.angle),
+                    flags: boost ? 1 : 0,
+                    mass: Math.max(0, Math.round(s.mass))
+                });
+            }
+        }
+    }
+
+    const removedSnakes = [];
+    if (knownSnakes) {
+        for (const nid of knownSnakes) {
+            if (!seenSnakeNetIds.has(nid)) {
+                removedSnakes.push(nid);
+                knownSnakes.delete(nid);
+            }
+        }
+    }
+
+    viewer.lastHiddenCount = hiddenMicroCount;
+
+    // Viewport/zoom orb culling + delta tracking
+    const visibleOrbs = [];
+    for (const o of orbs.values()) {
+        if (Math.abs(o.x - head.x) > halfDiag || Math.abs(o.y - head.y) > halfDiag) continue;
+        if (!o.mega && !o.loot && o.r * zoom < 1.65) continue;
+        visibleOrbs.push(o);
+        if (visibleOrbs.length >= 160) break;
+    }
+
+    const oa = [];
+    const od = [];
+    if (knownOrbs) {
+        const seenOrbs = new Set();
+        for (let i = 0; i < visibleOrbs.length; i++) {
+            const o = visibleOrbs[i];
+            seenOrbs.add(o.id);
+            if (!knownOrbs.has(o.id)) {
+                oa.push(o);
+                knownOrbs.add(o.id);
+            }
+        }
+        for (const id of knownOrbs) {
+            if (!seenOrbs.has(id) || !orbs.has(id)) {
+                od.push(id);
+                knownOrbs.delete(id);
+            }
+        }
+    } else {
+        for (let i = 0; i < visibleOrbs.length; i++) {
+            oa.push(visibleOrbs[i]);
+        }
+    }
+
+    if (radar) {
+        for (const o of orbs.values()) {
+            if (o.mega) {
+                radar.push({ x: o.x, y: o.y, r: o.r, flags: 4 });
+            }
+        }
+    }
+
+    const ranked = precomputedRanked || Array.from(snakes.values())
+        .filter((s) => s.alive)
+        .sort((a, b) => b.mass - a.mass);
+    const myRank = ranked.findIndex((s) => s.id === viewer.id) + 1;
+
+    const lbItems = includeMeta
+        ? (precomputedLeaderboard || ranked.slice(0, 10).map((s) => ({
+            netId: s.netId || 1,
+            id: s.id,
+            name: s.name,
+            mass: Math.round(s.mass),
+            isBot: s.isBot
+        }))).slice(0, 255).map((e) => ({
+            netId: e.netId || 1,
+            mass: Math.max(0, Math.round(e.mass)),
+            flags: (e.isBot ? 1 : 0) | (e.id === viewer.id ? 2 : 0),
+            nameBuf: Buffer.from(String(e.name || 'Serpent').slice(0, 20), 'utf8').subarray(0, 255)
+        }))
+        : [];
+
+    const rmSnakes = removedSnakes.slice(0, 255);
+    const addSnakes = addedSnakes.slice(0, 255);
+    const updSnakes = updatedSnakes.slice(0, 255);
+    const radarItems = radar ? radar.slice(0, 65535) : [];
+
+    // Compute exact total buffer length
+    let totalBytes = 32; // Header
+    totalBytes += 1 + rmSnakes.length * 2;
+    totalBytes += 1;
+    for (let i = 0; i < addSnakes.length; i++) {
+        totalBytes += 12 + addSnakes[i].nameBuf.length + 1 + addSnakes[i].ptCount * 4;
+    }
+    totalBytes += 1 + updSnakes.length * 12;
+    totalBytes += 2 + od.length * 4;
+    totalBytes += 2 + oa.length * 11;
+    if (includeMeta) {
+        totalBytes += 1;
+        for (let i = 0; i < lbItems.length; i++) {
+            totalBytes += 8 + lbItems[i].nameBuf.length;
+        }
+        totalBytes += 2 + radarItems.length * 6;
+    }
+
+    const buf = Buffer.allocUnsafe(totalBytes);
+    let off = 0;
+
+    const selfAlive = overrideSelfAlive !== null ? overrideSelfAlive : viewer.alive;
+    const selfBoost = Boolean(viewer.boost && viewer.mass > 22);
+    const resetOrbsFlag = forceReset || !knownOrbs;
+    const resetSnakesFlag = forceReset || !knownSnakes;
+    const headerFlags =
+        (selfAlive ? 1 : 0) |
+        (selfBoost ? 2 : 0) |
+        (viewer.ateMega ? 4 : 0) |
+        (resetOrbsFlag ? 8 : 0) |
+        (resetSnakesFlag ? 16 : 0) |
+        (includeMeta ? 32 : 0);
+
+    // 32-byte Header
+    buf.writeUInt8(1, off); off += 1;
+    buf.writeUInt8(headerFlags, off); off += 1;
+    buf.writeUInt16LE(ackSeq & 0xffff, off); off += 2;
+    buf.writeUInt16LE((overrideSelfNetId ?? viewer.netId ?? 1) & 0xffff, off); off += 2;
+    buf.writeInt16LE(clampInt16(head.x), off); off += 2;
+    buf.writeInt16LE(clampInt16(head.y), off); off += 2;
+    buf.writeUInt8(encodeAngleByte(viewer.angle), off); off += 1;
+    buf.writeUInt8(Math.min(255, viewer.ateCount || 0), off); off += 1;
+    buf.writeUInt32LE(Math.max(0, Math.round(viewer.mass)), off); off += 4;
+    buf.writeUInt16LE(Math.min(65535, Math.round(viewer.radius * 10)), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, Math.round(zoom * 10000)), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, viewer.kills || 0), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, myRank || ranked.length), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, ranked.length), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, hiddenMicroCount), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, Math.round(viewer.segments.length * calcSegmentSpacing(viewer.radius))), off); off += 2;
+    buf.writeUInt16LE(Math.min(65535, Math.round(minVisibleRadius * 10)), off); off += 2;
+
+    // Removed snakes
+    buf.writeUInt8(rmSnakes.length, off); off += 1;
+    for (let i = 0; i < rmSnakes.length; i++) {
+        buf.writeUInt16LE(rmSnakes[i] & 0xffff, off); off += 2;
+    }
+
+    // Added snakes
+    buf.writeUInt8(addSnakes.length, off); off += 1;
+    for (let i = 0; i < addSnakes.length; i++) {
+        const s = addSnakes[i];
+        buf.writeUInt16LE(s.netId & 0xffff, off); off += 2;
+        buf.writeUInt8(s.skinIdx & 0xff, off); off += 1;
+        buf.writeUInt8(s.flags & 0xff, off); off += 1;
+        buf.writeUInt8(s.angleByte & 0xff, off); off += 1;
+        buf.writeUInt32LE(s.mass, off); off += 4;
+        buf.writeUInt16LE(s.radius10, off); off += 2;
+        buf.writeUInt8(s.nameBuf.length, off); off += 1;
+        s.nameBuf.copy(buf, off); off += s.nameBuf.length;
+        buf.writeUInt8(s.ptCount, off); off += 1;
+        for (let p = 0; p < s.ptCount; p++) {
+            buf.writeInt16LE(clampInt16(s.flatPts[p * 2]), off); off += 2;
+            buf.writeInt16LE(clampInt16(s.flatPts[p * 2 + 1]), off); off += 2;
+        }
+    }
+
+    // Updated snakes (12 bytes each: head-only!)
+    buf.writeUInt8(updSnakes.length, off); off += 1;
+    for (let i = 0; i < updSnakes.length; i++) {
+        const u = updSnakes[i];
+        buf.writeUInt16LE(u.netId & 0xffff, off); off += 2;
+        buf.writeInt16LE(u.headX, off); off += 2;
+        buf.writeInt16LE(u.headY, off); off += 2;
+        buf.writeUInt8(u.angleByte & 0xff, off); off += 1;
+        buf.writeUInt8(u.flags & 0xff, off); off += 1;
+        buf.writeUInt32LE(u.mass, off); off += 4;
+    }
+
+    // Removed orbs
+    buf.writeUInt16LE(od.length, off); off += 2;
+    for (let i = 0; i < od.length; i++) {
+        buf.writeUInt32LE(od[i] >>> 0, off); off += 4;
+    }
+
+    // Added orbs (11 bytes each)
+    buf.writeUInt16LE(oa.length, off); off += 2;
+    for (let i = 0; i < oa.length; i++) {
+        const o = oa[i];
+        buf.writeUInt32LE(o.id >>> 0, off); off += 4;
+        buf.writeInt16LE(clampInt16(o.x), off); off += 2;
+        buf.writeInt16LE(clampInt16(o.y), off); off += 2;
+        buf.writeUInt16LE(Math.min(65535, Math.round(o.r * 10)), off); off += 2;
+        buf.writeUInt8(((o.colorIdx ?? 0) & 0x0f) | (o.mega ? 16 : 0) | (o.loot ? 32 : 0), off); off += 1;
+    }
+
+    // Optional meta
+    if (includeMeta) {
+        buf.writeUInt8(lbItems.length, off); off += 1;
+        for (let i = 0; i < lbItems.length; i++) {
+            const e = lbItems[i];
+            buf.writeUInt16LE(e.netId & 0xffff, off); off += 2;
+            buf.writeUInt32LE(e.mass, off); off += 4;
+            buf.writeUInt8(e.flags & 0xff, off); off += 1;
+            buf.writeUInt8(e.nameBuf.length, off); off += 1;
+            e.nameBuf.copy(buf, off); off += e.nameBuf.length;
+        }
+
+        buf.writeUInt16LE(radarItems.length, off); off += 2;
+        for (let i = 0; i < radarItems.length; i++) {
+            const b = radarItems[i];
+            buf.writeInt16LE(clampInt16(b.x), off); off += 2;
+            buf.writeInt16LE(clampInt16(b.y), off); off += 2;
+            buf.writeUInt8(Math.min(255, Math.round(b.r / 2)), off); off += 1;
+            buf.writeUInt8(b.flags & 0xff, off); off += 1;
+        }
+    }
+
+    return buf;
+}
+
 function stepSimulation() {
     const now = Date.now();
     const dt = Math.min(0.1, Math.max(0.01, (now - lastTickMs) / 1000));
@@ -714,6 +1045,7 @@ function stepSimulation() {
             .sort((a, b) => b.mass - a.mass);
         const precomputedLeaderboard = includeMeta
             ? ranked.slice(0, 10).map((s) => ({
+                netId: s.netId || 1,
                 id: s.id,
                 name: s.name,
                 mass: Math.round(s.mass),
@@ -725,29 +1057,31 @@ function stepSimulation() {
         for (const [socketId, snakeId] of humanBySocket.entries()) {
             const sock = pythonNs.sockets.get(socketId);
             if (!sock || !sock.connected) continue;
+            // Skip tick cleanly without mutating delta tracking if transport is backpressured
+            if (sock.conn?.transport?.writable === false) continue;
             const viewer = snakes.get(snakeId);
             if (!viewer) continue;
-            let knownOrbs = knownOrbsBySocket.get(socketId);
-            let forceFullOrbs = false;
-            if (!knownOrbs) {
-                knownOrbs = new Set();
-                knownOrbsBySocket.set(socketId, knownOrbs);
-                forceFullOrbs = true;
+
+            let netState = clientNetStateBySocket.get(socketId);
+            let forceReset = false;
+            if (!netState) {
+                netState = { knownOrbs: new Set(), knownSnakes: new Set() };
+                clientNetStateBySocket.set(socketId, netState);
+                forceReset = true;
             }
-            // Spectators (dead human snakes) still get leaderboard + center view via nearest giant
+
             const target = viewer.alive ? viewer : (fallbackTarget || viewer);
-            const snap = buildClientSnapshot(target, 1280, 720, {
-                knownOrbs,
-                forceFullOrbs,
+            const frameBuf = buildBinaryClientFrame(target, 1280, 720, {
+                netState,
+                forceReset,
                 includeMeta,
                 precomputedRanked: ranked,
-                precomputedLeaderboard
+                precomputedLeaderboard,
+                overrideSelfAlive: viewer.alive ? null : false,
+                overrideSelfNetId: viewer.alive ? null : viewer.netId,
+                ackSeq: viewer.lastInputSeq || 0
             });
-            if (!viewer.alive) {
-                snap.self.alive = false;
-                snap.self.id = viewer.id;
-            }
-            sock.volatile.emit('python:state', snap);
+            sock.emit('b', frameBuf);
         }
     }
 }
@@ -851,11 +1185,12 @@ export function initPythonGame(io, sessionMiddleware, passport) {
             if (clientToken) humanByToken.set(clientToken, id);
             startLoopIfNeeded();
 
-            const knownOrbs = new Set();
-            knownOrbsBySocket.set(socket.id, knownOrbs);
+            const netState = { knownOrbs: new Set(), knownSnakes: new Set() };
+            clientNetStateBySocket.set(socket.id, netState);
 
             socket.emit('python:joined', {
                 id,
+                netId: snake.netId,
                 name: snake.name,
                 skinId: snake.skinId,
                 resumed: false,
@@ -863,10 +1198,11 @@ export function initPythonGame(io, sessionMiddleware, passport) {
                 hideRatio: HIDE_RATIO,
                 fadeStartRatio: FADE_START_RATIO
             });
-            socket.emit('python:state', buildClientSnapshot(snake, 1280, 720, {
-                knownOrbs,
-                forceFullOrbs: true,
-                includeMeta: true
+            socket.emit('b', buildBinaryClientFrame(snake, 1280, 720, {
+                netState,
+                forceReset: true,
+                includeMeta: true,
+                ackSeq: snake.lastInputSeq || 0
             }));
         };
 
@@ -883,7 +1219,7 @@ export function initPythonGame(io, sessionMiddleware, passport) {
             if (snake && !snake.isBot && snake.alive) {
                 if (snake.socketId && snake.socketId !== socket.id) {
                     humanBySocket.delete(snake.socketId);
-                    knownOrbsBySocket.delete(snake.socketId);
+                    clientNetStateBySocket.delete(snake.socketId);
                 }
                 snake.socketId = socket.id;
                 snake.disconnectedAt = null;
@@ -894,11 +1230,12 @@ export function initPythonGame(io, sessionMiddleware, passport) {
                 }
                 startLoopIfNeeded();
 
-                const knownOrbs = new Set();
-                knownOrbsBySocket.set(socket.id, knownOrbs);
+                const netState = { knownOrbs: new Set(), knownSnakes: new Set() };
+                clientNetStateBySocket.set(socket.id, netState);
 
                 socket.emit('python:joined', {
                     id: snake.id,
+                    netId: snake.netId,
                     name: snake.name,
                     skinId: snake.skinId,
                     resumed: true,
@@ -906,10 +1243,11 @@ export function initPythonGame(io, sessionMiddleware, passport) {
                     hideRatio: HIDE_RATIO,
                     fadeStartRatio: FADE_START_RATIO
                 });
-                socket.emit('python:state', buildClientSnapshot(snake, 1280, 720, {
-                    knownOrbs,
-                    forceFullOrbs: true,
-                    includeMeta: true
+                socket.emit('b', buildBinaryClientFrame(snake, 1280, 720, {
+                    netState,
+                    forceReset: true,
+                    includeMeta: true,
+                    ackSeq: snake.lastInputSeq || 0
                 }));
                 return;
             }
@@ -926,6 +1264,28 @@ export function initPythonGame(io, sessionMiddleware, passport) {
             else socket.emit('python:pong', clientTs);
         });
 
+        // 4-byte binary input: [uint16LE seq, uint8 angleByte, uint8 flags]
+        socket.on('i', (raw) => {
+            const id = humanBySocket.get(socket.id);
+            const snake = id ? snakes.get(id) : null;
+            if (!snake || !snake.alive || !raw) return;
+            const buf = Buffer.isBuffer(raw)
+                ? raw
+                : raw instanceof ArrayBuffer
+                    ? Buffer.from(raw)
+                    : ArrayBuffer.isView(raw)
+                        ? Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength)
+                        : null;
+            if (!buf || buf.length < 4) return;
+            const seq = buf.readUInt16LE(0);
+            const angle = decodeAngleByte(buf.readUInt8(2));
+            const boost = (buf.readUInt8(3) & 1) !== 0;
+            snake.targetAngle = normalizeAngle(angle);
+            snake.boost = boost;
+            snake.lastInputSeq = seq;
+        });
+
+        // Legacy JSON input fallback
         socket.on('python:input', (payload = {}) => {
             const id = humanBySocket.get(socket.id);
             const snake = id ? snakes.get(id) : null;
@@ -936,12 +1296,15 @@ export function initPythonGame(io, sessionMiddleware, passport) {
             if (typeof payload.boost === 'boolean') {
                 snake.boost = payload.boost;
             }
+            if (Number.isFinite(Number(payload.seq))) {
+                snake.lastInputSeq = Number(payload.seq) & 0xffff;
+            }
         });
 
         socket.on('python:leave', () => {
             const id = humanBySocket.get(socket.id);
             humanBySocket.delete(socket.id);
-            knownOrbsBySocket.delete(socket.id);
+            clientNetStateBySocket.delete(socket.id);
             if (id) {
                 const snake = snakes.get(id);
                 if (snake?.clientToken && humanByToken.get(snake.clientToken) === id) {
@@ -954,7 +1317,7 @@ export function initPythonGame(io, sessionMiddleware, passport) {
         socket.on('disconnect', () => {
             const id = humanBySocket.get(socket.id);
             humanBySocket.delete(socket.id);
-            knownOrbsBySocket.delete(socket.id);
+            clientNetStateBySocket.delete(socket.id);
             if (!id) return;
             const snake = snakes.get(id);
             if (snake && snake.alive && snake.clientToken) {

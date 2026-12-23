@@ -88,7 +88,7 @@ const TouchPadInner: React.FC<TouchPadProps> = ({ onAngleChange, onBoostChange }
           if (steerPtrRef.current !== e.pointerId) return;
           resetSteer();
         }}
-        className="touch-ctrl pointer-events-auto relative flex items-center justify-center rounded-full border-2 border-emerald-400/70 bg-slate-950/55 shadow-xl backdrop-blur-[2px]"
+        className="touch-ctrl pointer-events-auto relative flex items-center justify-center rounded-full border-2 border-emerald-400/70 bg-slate-950/75 shadow-xl"
         style={{ width: size, height: size }}
       >
         <div
