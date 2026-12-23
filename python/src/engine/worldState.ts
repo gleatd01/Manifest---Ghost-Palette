@@ -129,7 +129,19 @@ function seqDiff16(a: number, b: number): number {
   return ((a - b) << 16) >> 16;
 }
 
-export class ClientWorldState {
+export interface RenderWorld {
+  worldRadius: number;
+  hideRatio: number;
+  fadeStartRatio: number;
+  selfMeta: SelfSnapshot | null;
+  leaderboard: LeaderboardEntry[];
+  radar: RadarBlip[];
+  orbs: Map<number, ClientOrb>;
+  getCameraTarget(): { x: number; y: number; zoom: number } | null;
+  getRenderSnakes(): RenderSnake[];
+}
+
+export class ClientWorldState implements RenderWorld {
   public worldRadius = 5200;
   public hideRatio = 0.22;
   public fadeStartRatio = 0.34;

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import {
   ArrowLeft,
+  Bot,
+  CheckCircle2,
   Crown,
   EyeOff,
   Gamepad2,
@@ -12,6 +14,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Wifi,
   WifiOff,
   Zap
 } from 'lucide-react';
@@ -26,9 +29,12 @@ import { SKINS, getSkin } from './data/skins';
 import { sfx } from './utils/sfx';
 import { PythonRenderer } from './engine/renderer';
 import { ClientWorldState } from './engine/worldState';
+import { OfflineArena } from './engine/offlineArena';
 import { decodeBinaryFrame, encodeBinaryInput } from './engine/binaryProtocol';
 import { normalizeAngle } from './engine/physics';
 import { TouchPad } from './components/TouchPad';
+
+type PlayMode = 'online' | 'offline';
 
 interface HudViewModel {
   worldRadius: number;
@@ -41,7 +47,19 @@ const BEST_MASS_KEY = 'python_io_best_mass_v1';
 const NAME_KEY = 'python_io_name_v1';
 const SKIN_KEY = 'python_io_skin_v1';
 const RES_KEY = 'python_io_res_v1';
+const PLAY_MODE_KEY = 'python_io_play_mode_v1';
 const CLIENT_TOKEN_KEY = 'python_io_client_token_v1';
+
+function loadInitialPlayMode(): PlayMode {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'offline';
+  }
+  try {
+    const saved = localStorage.getItem(PLAY_MODE_KEY);
+    if (saved === 'offline' || saved === 'online') return saved;
+  } catch {}
+  return 'online';
+}
 
 type ResScale = 0.65 | 1 | 1.5;
 
@@ -91,6 +109,7 @@ export const App: React.FC = () => {
   const rendererRef = useRef<PythonRenderer | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const worldRef = useRef<ClientWorldState>(new ClientWorldState());
+  const offlineArenaRef = useRef<OfflineArena>(new OfflineArena());
   const angleRef = useRef<number>(0);
   const boostRef = useRef<boolean>(false);
   const lastTierRef = useRef<string>('Hatchling');
@@ -104,6 +123,7 @@ export const App: React.FC = () => {
   const lastSentAtRef = useRef<number>(0);
   const bytesAccumRef = useRef<number>(0);
 
+  const [playMode, setPlayMode] = useState<PlayMode>(loadInitialPlayMode);
   const [mode, setMode] = useState<'lobby' | 'playing' | 'dead'>('lobby');
   const [name, setName] = useState<string>(() => localStorage.getItem(NAME_KEY) || '');
   const [skinId, setSkinId] = useState<string>(() => localStorage.getItem(SKIN_KEY) || 'emerald');
@@ -113,6 +133,9 @@ export const App: React.FC = () => {
   const [hud, setHud] = useState<HudViewModel | null>(null);
   const [death, setDeath] = useState<DeathSummary | null>(null);
   const [connStatus, setConnStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [offlineReady, setOfflineReady] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller)
+  );
   const [netInfo, setNetInfo] = useState<{ pingMs: number | null; transport: string; kbps: number }>({
     pingMs: null,
     transport: '--',
@@ -122,6 +145,7 @@ export const App: React.FC = () => {
   const [sfxOn, setSfxOn] = useState(true);
   const [touchMode, setTouchMode] = useState<'auto' | 'on' | 'off'>('auto');
 
+  const playModeRef = useRef<PlayMode>(playMode);
   const bestMassRef = useRef<number>(bestMass);
   const modeRef = useRef<'lobby' | 'playing' | 'dead'>(mode);
   const nameRef = useRef<string>(name);
@@ -132,6 +156,7 @@ export const App: React.FC = () => {
   const lastAliveRef = useRef<boolean>(false);
   const stalledRef = useRef<boolean>(false);
 
+  useEffect(() => { playModeRef.current = playMode; }, [playMode]);
   useEffect(() => { bestMassRef.current = bestMass; }, [bestMass]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { nameRef.current = name; }, [name]);
@@ -152,8 +177,25 @@ export const App: React.FC = () => {
     try { localStorage.setItem(RES_KEY, String(resScale)); } catch {}
   }, [resScale]);
 
-  // Fetch initial arena info & Manifest username if signed in
+  // Track PWA offline readiness & browser online/offline transitions
   useEffect(() => {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.ready
+        .then(() => setOfflineReady(true))
+        .catch(() => {});
+    }
+    const onBrowserOffline = () => {
+      if (playModeRef.current === 'online') setConnStatus('offline');
+    };
+    window.addEventListener('offline', onBrowserOffline);
+    return () => {
+      window.removeEventListener('offline', onBrowserOffline);
+    };
+  }, []);
+
+  // Fetch initial arena info & Manifest username if signed in (only when online)
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     fetch('/api/python/info', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: ArenaInfo | null) => {
@@ -167,6 +209,7 @@ export const App: React.FC = () => {
   }, []);
 
   const emitInput = useCallback((force = false) => {
+    if (playModeRef.current !== 'online') return;
     const sock = socketRef.current;
     if (!sock?.connected || modeRef.current !== 'playing') return;
     const now = performance.now();
@@ -217,8 +260,58 @@ export const App: React.FC = () => {
       }
       if (steered) emitInput();
 
-      worldRef.current.step(dt, angleRef.current, boostRef.current);
-      renderer.draw(worldRef.current, dt);
+      if (playModeRef.current === 'offline') {
+        const ev = offlineArenaRef.current.step(dt, angleRef.current, boostRef.current);
+        const arena = offlineArenaRef.current;
+        if (modeRef.current === 'playing') {
+          if (ev.ateCount > 0) sfx.eat(ev.ateMega);
+          for (let i = 0; i < ev.kills.length; i++) {
+            const k = ev.kills[i];
+            sfx.kill();
+            renderer.pushBanner(`ELIMINATED ${k.victimName} (+${fmtMass(k.victimMass)})!`, '#fb7185');
+          }
+          if (ev.death) {
+            sfx.die();
+            boostRef.current = false;
+            modeRef.current = 'dead';
+            setDeath(ev.death);
+            setMode('dead');
+          } else if (arena.selfMeta && arena.selfMeta.alive) {
+            const selfSnap = arena.selfMeta;
+            let tierChanged = false;
+            if (selfSnap.mass > bestMassRef.current) {
+              bestMassRef.current = selfSnap.mass;
+              setBestMass(selfSnap.mass);
+              try { localStorage.setItem(BEST_MASS_KEY, String(selfSnap.mass)); } catch {}
+            }
+            if (selfSnap.tier !== lastTierRef.current) {
+              lastTierRef.current = selfSnap.tier;
+              tierChanged = true;
+              sfx.tierUp();
+              renderer.pushBanner(`NEW TIER: ${selfSnap.tier.toUpperCase()}!`, '#fde047');
+            }
+            if (selfSnap.hiddenMicroCount > prevHiddenRef.current && selfSnap.hiddenMicroCount >= 3 && prevHiddenRef.current < 3) {
+              renderer.pushBanner('You outgrew the smallest snakes!', '#34d399');
+            }
+            prevHiddenRef.current = selfSnap.hiddenMicroCount;
+
+            const nowMs = Date.now();
+            if (lastHudAtRef.current === 0 || tierChanged || nowMs - lastHudAtRef.current >= 160) {
+              lastHudAtRef.current = nowMs;
+              setHud({
+                worldRadius: arena.worldRadius,
+                self: selfSnap,
+                leaderboard: arena.leaderboard,
+                radar: arena.radar
+              });
+            }
+          }
+        }
+        renderer.draw(arena, dt);
+      } else {
+        worldRef.current.step(dt, angleRef.current, boostRef.current);
+        renderer.draw(worldRef.current, dt);
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -230,8 +323,19 @@ export const App: React.FC = () => {
     };
   }, [emitInput]);
 
-  // Connect Socket.IO /python namespace ONCE on mount (never tear down on mass/HUD updates!)
+  // Connect Socket.IO /python namespace ONLY while in Online mode (zero network/battery in Offline mode!)
   useEffect(() => {
+    if (playMode !== 'online') {
+      socketRef.current = null;
+      setConnStatus('offline');
+      if (stalledRef.current) {
+        stalledRef.current = false;
+        setStalled(false);
+      }
+      return;
+    }
+
+    setConnStatus('connecting');
     const socket = io('/python', {
       withCredentials: true,
       transports: ['websocket', 'polling'],
@@ -406,11 +510,11 @@ export const App: React.FC = () => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [playMode]);
 
-  // Auto-recovery watchdog: detect stalled packet stream and auto-resume or reset transport
+  // Auto-recovery watchdog: detect stalled packet stream in Online mode only
   useEffect(() => {
-    if (mode !== 'playing') return;
+    if (mode !== 'playing' || playMode !== 'online') return;
     lastPacketAtRef.current = Date.now();
     const watch = window.setInterval(() => {
       const sock = socketRef.current;
@@ -433,17 +537,17 @@ export const App: React.FC = () => {
       }
     }, 1000);
     return () => window.clearInterval(watch);
-  }, [mode]);
+  }, [mode, playMode]);
 
-  // 15Hz heartbeat keeps input sequence replay tightly aligned with server ticks
+  // 15Hz heartbeat keeps input sequence replay tightly aligned with server ticks (Online mode only)
   useEffect(() => {
-    if (mode !== 'playing') return;
+    if (mode !== 'playing' || playMode !== 'online') return;
     lastInputStepAtRef.current = performance.now();
     const t = window.setInterval(() => {
       emitInput(true);
     }, 66);
     return () => window.clearInterval(t);
-  }, [mode, emitInput]);
+  }, [mode, playMode, emitInput]);
 
   // Desktop mouse steering + Space/Click boost
   useEffect(() => {
@@ -504,6 +608,58 @@ export const App: React.FC = () => {
     };
   }, [mode, showTouch, emitInput]);
 
+  const handleStartOffline = useCallback((forcedName?: string, forcedSkin?: string) => {
+    const cleanName = (forcedName ?? nameRef.current).trim() || `Python${Math.floor(100 + Math.random() * 899)}`;
+    const chosenSkin = forcedSkin ?? skinIdRef.current;
+    setName(cleanName);
+    nameRef.current = cleanName;
+    skinIdRef.current = chosenSkin;
+    playModeRef.current = 'offline';
+    setPlayMode('offline');
+    try {
+      localStorage.setItem(NAME_KEY, cleanName);
+      localStorage.setItem(SKIN_KEY, chosenSkin);
+      localStorage.setItem(PLAY_MODE_KEY, 'offline');
+    } catch {}
+
+    const arena = offlineArenaRef.current;
+    const { initialAngle } = arena.startGame(cleanName, chosenSkin);
+    angleRef.current = initialAngle;
+    boostRef.current = false;
+    lastTierRef.current = 'Hatchling';
+    prevHiddenRef.current = 0;
+    lastHudAtRef.current = 0;
+    if (stalledRef.current) {
+      stalledRef.current = false;
+      setStalled(false);
+    }
+    modeRef.current = 'playing';
+    setDeath(null);
+    setMode('playing');
+    if (arena.selfMeta) {
+      setHud({
+        worldRadius: arena.worldRadius,
+        self: arena.selfMeta,
+        leaderboard: arena.leaderboard,
+        radar: arena.radar
+      });
+    }
+    rendererRef.current?.pushBanner('OFFLINE SOLO — 0ms LAG', '#34d399');
+  }, []);
+
+  const handleSwitchPlayMode = useCallback((next: PlayMode) => {
+    playModeRef.current = next;
+    setPlayMode(next);
+    try { localStorage.setItem(PLAY_MODE_KEY, next); } catch {}
+    if (stalledRef.current) {
+      stalledRef.current = false;
+      setStalled(false);
+    }
+    if (next === 'offline') {
+      offlineArenaRef.current.stopGame();
+    }
+  }, []);
+
   const handleJoin = useCallback(() => {
     const cleanName = name.trim() || `Python${Math.floor(100 + Math.random() * 899)}`;
     setName(cleanName);
@@ -513,6 +669,10 @@ export const App: React.FC = () => {
       localStorage.setItem(NAME_KEY, cleanName);
       localStorage.setItem(SKIN_KEY, skinId);
     } catch {}
+    if (playModeRef.current === 'offline') {
+      handleStartOffline(cleanName, skinId);
+      return;
+    }
     const sock = socketRef.current;
     if (!sock) return;
     if (!sock.connected) {
@@ -523,7 +683,7 @@ export const App: React.FC = () => {
       skinId,
       clientToken: clientTokenRef.current
     });
-  }, [name, skinId, mode]);
+  }, [name, skinId, mode, handleStartOffline]);
 
   const handleForceReconnect = useCallback(() => {
     const sock = socketRef.current;
@@ -559,18 +719,25 @@ export const App: React.FC = () => {
       {/* Live 60FPS Arena Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
-      {/* Non-blocking Reconnecting Banner during active gameplay */}
-      {mode === 'playing' && (connStatus !== 'online' || stalled) && (
+      {/* Non-blocking Reconnecting Banner during Online gameplay (with 1-tap Offline fallback!) */}
+      {mode === 'playing' && playMode === 'online' && (connStatus !== 'online' || stalled) && (
         <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 safe-top">
-          <div className="pointer-events-auto glass-panel flex items-center gap-2.5 rounded-full border-amber-400/70 bg-slate-950/85 px-3.5 py-2 text-xs font-bold text-amber-200 shadow-lg">
+          <div className="pointer-events-auto glass-panel flex flex-wrap items-center justify-center gap-2 rounded-full border-amber-400/70 bg-slate-950/90 px-3.5 py-2 text-xs font-bold text-amber-200 shadow-lg">
             <WifiOff size={14} className="shrink-0 text-amber-400" />
-            <span>Connection lost — reconnecting...</span>
+            <span>Connection lost</span>
             <button
               type="button"
               onClick={handleForceReconnect}
               className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950 hover:bg-amber-300"
             >
-              <RefreshCw size={11} /> Reconnect Now
+              <RefreshCw size={11} /> Reconnect
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStartOffline()}
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-300/60 bg-emerald-500/25 px-2.5 py-0.5 text-[11px] font-black text-emerald-200 hover:bg-emerald-500/40"
+            >
+              <Bot size={11} /> Play Offline
             </button>
           </div>
         </div>
@@ -593,18 +760,24 @@ export const App: React.FC = () => {
                 <span>Length: {fmtMass(hud.self.length)}</span>
                 <span>Scale: {hud.self.zoom.toFixed(2)}×</span>
                 <span>Kills: {hud.self.kills}</span>
-                {netInfo.pingMs !== null && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black border ${
-                      netInfo.transport !== 'WS' || netInfo.pingMs > 220
-                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
-                        : netInfo.pingMs > 100
-                          ? 'border-amber-400/50 bg-amber-500/20 text-amber-300'
-                          : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                    }`}
-                  >
-                    {netInfo.pingMs}ms • {netInfo.transport} • {netInfo.kbps.toFixed(1)} KB/s
+                {playMode === 'offline' ? (
+                  <span className="rounded-full border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 text-[9.5px] font-black text-emerald-300">
+                    OFFLINE • 0ms • 24 AI
                   </span>
+                ) : (
+                  netInfo.pingMs !== null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-black border ${
+                        netInfo.transport !== 'WS' || netInfo.pingMs > 220
+                          ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+                          : netInfo.pingMs > 100
+                            ? 'border-amber-400/50 bg-amber-500/20 text-amber-300'
+                            : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {netInfo.pingMs}ms • {netInfo.transport} • {netInfo.kbps.toFixed(1)} KB/s
+                    </span>
+                  )
                 )}
               </div>
             </div>
@@ -735,12 +908,20 @@ export const App: React.FC = () => {
           <div className="glass-panel w-full max-w-md rounded-3xl p-5 text-center space-y-4 sm:p-6">
             <div>
               <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-emerald-300">
-                <Users size={12} />{' '}
-                {connStatus === 'online'
-                  ? `Live Arena • ${arenaInfo?.onlineHumans || 0} Players + ${arenaInfo?.npcCount || 24} NPCs`
-                  : connStatus === 'connecting'
-                    ? 'Connecting to arena...'
-                    : 'Reconnecting...'}
+                {playMode === 'offline' ? (
+                  <>
+                    <Bot size={12} /> Offline Solo • 24 Local AI • 0ms Lag
+                  </>
+                ) : (
+                  <>
+                    <Users size={12} />{' '}
+                    {connStatus === 'online'
+                      ? `Live Arena • ${arenaInfo?.onlineHumans || 0} Players + ${arenaInfo?.npcCount || 24} NPCs`
+                      : connStatus === 'connecting'
+                        ? 'Connecting to arena...'
+                        : 'Offline / Reconnecting...'}
+                  </>
+                )}
               </div>
               <h1 className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 bg-clip-text text-3xl font-black tracking-tight text-transparent sm:text-4xl">
                 Python.io
@@ -748,6 +929,32 @@ export const App: React.FC = () => {
               <p className="mt-1 text-xs font-medium text-slate-300">
                 Eat orbs, grow endlessly—and when you turn gigantic, tiny snakes vanish right beneath your scales!
               </p>
+            </div>
+
+            {/* Online / Offline Mode Switcher */}
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-700/80 bg-slate-950/75 p-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchPlayMode('online')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
+                  playMode === 'online'
+                    ? 'bg-sky-500/25 text-sky-200 border border-sky-400/60'
+                    : 'text-slate-400 border border-transparent hover:text-slate-200'
+                }`}
+              >
+                <Wifi size={14} /> Online Arena
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchPlayMode('offline')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black transition ${
+                  playMode === 'offline'
+                    ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/60'
+                    : 'text-slate-400 border border-transparent hover:text-slate-200'
+                }`}
+              >
+                <Bot size={14} /> Offline Solo
+              </button>
             </div>
 
             {/* Name Input */}
@@ -793,19 +1000,28 @@ export const App: React.FC = () => {
 
             <button
               type="button"
-              disabled={connStatus !== 'online'}
+              disabled={playMode === 'online' && connStatus !== 'online'}
               onClick={handleJoin}
               className={`inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 py-3 text-base font-black shadow-lg transition ${
-                connStatus === 'online'
+                playMode === 'offline' || connStatus === 'online'
                   ? 'border-emerald-200 bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 hover:brightness-110'
                   : 'border-slate-700 bg-slate-800 text-slate-400 cursor-wait'
               }`}
             >
-              <Play size={18} className="fill-slate-950" /> Slither In!
+              <Play size={18} className="fill-slate-950" />{' '}
+              {playMode === 'offline' ? 'Play Offline!' : 'Slither In!'}
             </button>
 
-            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-400">
-              <span>Mouse / Touch • Click / Space boost</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-400">
+              <span>
+                {offlineReady ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <CheckCircle2 size={12} /> Offline Ready
+                  </span>
+                ) : (
+                  'Drag / Mouse • Boost'
+                )}
+              </span>
               <button
                 type="button"
                 onClick={() => setResScale((r) => nextResScale(r))}

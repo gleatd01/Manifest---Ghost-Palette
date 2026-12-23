@@ -1,6 +1,6 @@
 import { ORB_PALETTE } from '../types/game';
 import { getSkin } from '../data/skins';
-import { ClientWorldState, RenderSnake } from './worldState';
+import { RenderSnake, RenderWorld } from './worldState';
 
 interface BannerText {
   text: string;
@@ -132,7 +132,7 @@ export class PythonRenderer {
     if (this.banners.length > 4) this.banners.shift();
   }
 
-  public draw(world: ClientWorldState, dt: number) {
+  public draw(world: RenderWorld, dt: number) {
     this.time += dt;
     const ctx = this.ctx;
     const w = this.cssW;
