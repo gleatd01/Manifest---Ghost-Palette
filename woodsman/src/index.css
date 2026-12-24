@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #120f0b;
+    color: #f5ecda;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.wood-panel {
+  background: linear-gradient(180deg, rgba(36, 28, 20, 0.96) 0%, rgba(20, 15, 11, 0.97) 100%);
+  border: 2px solid #9c7230;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 224, 150, 0.28),
+    inset 0 0 0 1px rgba(15, 11, 8, 0.8);
+}
+
+.hud-frame {
+  background: linear-gradient(180deg, rgba(44, 34, 24, 0.94) 0%, rgba(22, 17, 12, 0.95) 100%);
+  border: 2px solid #a87d35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 226, 160, 0.3);
+}
+
+.dock-bar {
+  background: linear-gradient(180deg, rgba(61, 47, 32, 0.95) 0%, rgba(26, 20, 14, 0.97) 100%);
+  border-top: 2px solid #b3863b;
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 150, 0.35);
+}
+
+/* Liquid HP & Qi Orbs */
+.orb-shell {
+  position: relative;
+  border-radius: 9999px;
+  overflow: hidden;
+  border: 3px solid #c9973f;
+  background: radial-gradient(circle at 50% 35%, #2a211b, #0c0907 78%);
+  box-shadow:
+    0 0 0 2px #140f0a,
+    0 6px 20px rgba(0, 0, 0, 0.72),
+    inset 0 0 14px rgba(0, 0, 0, 0.85);
+}
+
+.orb-liquid-hp {
+  background: linear-gradient(180deg, #ff5d52 0%, #c92522 50%, #7d0f13 100%);
+  box-shadow: 0 -3px 12px rgba(255, 93, 82, 0.65);
+}
+
+.orb-liquid-qi {
+  background: linear-gradient(180deg, #7be0ff 0%, #1ea2df 50%, #0e548a 100%);
+  box-shadow: 0 -3px 12px rgba(96, 210, 255, 0.65);
+}
+
+.orb-gloss {
+  background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 28%, transparent 56%);
+}
+
+/* Rarity glows */
+.rarity-common    { border-color: #9ca3af; }
+.rarity-uncommon  { border-color: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.25); }
+.rarity-rare      { border-color: #38bdf8; box-shadow: 0 0 12px rgba(56, 189, 248, 0.35); }
+.rarity-epic      { border-color: #c084fc; box-shadow: 0 0 14px rgba(192, 132, 252, 0.45); }
+.rarity-legendary { border-color: #fbbf24; box-shadow: 0 0 18px rgba(251, 191, 36, 0.55); }
+.rarity-mythic    { border-color: #fb7185; box-shadow: 0 0 20px rgba(251, 113, 133, 0.65); }
+
+.text-shadow-ink {
+  text-shadow:
+    -1px -1px 0 #120d08,
+     1px -1px 0 #120d08,
+    -1px  1px 0 #120d08,
+     1px  1px 0 #120d08,
+     0    2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.touch-ctrl {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.safe-top {
+  padding-top: max(0.375rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+}
+
+.safe-x {
+  padding-left: max(0.375rem, env(safe-area-inset-left));
+  padding-right: max(0.375rem, env(safe-area-inset-right));
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(15, 11, 8, 0.65); }
+::-webkit-scrollbar-thumb { background: #7f5d29; border-radius: 4px; border: 1px solid #2b2015; }
+::-webkit-scrollbar-thumb:hover { background: #b3863b; }

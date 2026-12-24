@@ -4,11 +4,9 @@ node_modules
 logs.txt
 frontend/dist
 dev/dist
-taorpg/
-woodsman/
-typing/
-python/
-pianoteacher/
-piano/
-.tmp_clone_*
+taorpg/dist
+woodsman/dist
+typing/dist
+python/dist
+.tmp_assemble_*
 .DS_Store

@@ -1,0 +1,71 @@
+name: Assemble & Release Full Manifest Set
+
+on:
+  repository_dispatch:
+    types: [source-updated]
+  workflow_dispatch:
+
+concurrency:
+  group: assemble-manifest-release
+  cancel-in-progress: false
+
+jobs:
+  assemble-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Manifest release repo
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.MANIFEST_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 1
+
+      - name: Set up Node 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Pull manifest-core and all 6 private game repos
+        env:
+          MANIFEST_RELEASE_TOKEN: ${{ secrets.MANIFEST_RELEASE_TOKEN }}
+        run: node scripts/assemble-release.mjs --remote
+
+      - name: Install dependencies and verify full build before releasing to Coolify
+        run: |
+          npm install
+          npm --prefix taorpg install
+          npm --prefix woodsman install
+          npm --prefix typing install
+          npm --prefix python install
+          node --check backend/server.js
+          node --check backend/services/pythonGame.js
+          node --check backend/services/woodsmanSocket.js
+          npm run build
+
+      - name: Remove build artifacts so git only tracks clean assembled source
+        run: |
+          rm -rf node_modules frontend/dist dev/dist \
+            taorpg/node_modules taorpg/dist \
+            woodsman/node_modules woodsman/dist \
+            typing/node_modules typing/dist \
+            python/node_modules python/dist \
+            .tmp_assemble_*
+
+      - name: Commit and push assembled release for Coolify
+        run: |
+          git config user.name "Manifest Release Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to assemble — release repo is already up to date."
+            exit 0
+          fi
+          SOURCE_REPO="${{ github.event.client_payload.repo || 'manual' }}"
+          SOURCE_SHA="${{ github.event.client_payload.sha || '' }}"
+          SHORT_SHA="${SOURCE_SHA:0:7}"
+          MSG="release: assemble ${SOURCE_REPO}${SHORT_SHA:+ @ $SHORT_SHA}"
+          git commit -m "$MSG"
+          git push origin main

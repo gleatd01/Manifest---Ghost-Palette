@@ -1,101 +1,73 @@
-# AGENTS.md — Manifest (Ghost Palette) Host & Multi-Repo Ruleset
+# AGENTS.md — `Manifest---Ghost-Palette` (Assembled Release Repository for Coolify)
 
-This repository (`gleatd01/Manifest---Ghost-Palette`) is the central **Manifest** web app, OAuth/session host, PostgreSQL API server, and Socket.IO multiplayer hub.
+> **IMPORTANT FOR AI AGENTS (SAVE AI CREDITS):**
+> This repository (`gleatd01/Manifest---Ghost-Palette`) is the **assembled release repository** deployed by Coolify.
+> **Do NOT make day-to-day feature edits directly here.** Instead, open and edit the small, dedicated private source repository for the app you are changing:
 
-To minimize AI context size and credit cost during updates, **all 6 games live in their own private GitHub repositories** and are pulled into this repo automatically at deploy time via `games.config.json`, `scripts/fetch-games.mjs`, and `Dockerfile`.
-
----
-
-## 1. Split Game Repositories & Deploy Pipeline
-
-| Game | Mount Path | Private GitHub Repo | Local Sibling Folder | Build Step | Auth Gate |
-|---|---|---|---|---|---|
-| **TaoRPG** | `/taorpg/` | `gleatd01/manifest-taorpg` | `../manifest-taorpg` | Vite (`dist/`) | Manifest Login (`ensureTaoRpgAuth`) |
-| **Woodsman: Frontier Dao** | `/woodsman/` | `gleatd01/manifest-woodsman` | `../manifest-woodsman` | Vite (`dist/`) | Manifest Login (`ensureWoodsmanAuth`) |
-| **PianoTeacher Studio** | `/pianoteacher/` | `gleatd01/manifest-pianoteacher` | `../manifest-pianoteacher` | Static (none) | Public read / Admin write |
-| **Typing Quest Studio** | `/typing/` | `gleatd01/manifest-typing` | `../manifest-typing` | Vite (`dist/`) | Public |
-| **Python.io** | `/python/` | `gleatd01/manifest-python` | `../manifest-python` | Vite (`dist/`) | Public (reads Manifest username if signed in) |
-| **Piano Trainer** | `/piano/` | `gleatd01/manifest-piano` | `../manifest-piano` | Static (none) | Public |
-
-### How Deploy Pulling Works
-- **Production (Coolify / Docker):** Stage 1 of `Dockerfile` runs `DOCKER_BUILD=1 GAMES_GITHUB_TOKEN="$GAMES_GITHUB_TOKEN" node scripts/fetch-games.mjs`, cloning `main` (`--depth 1`) of every repo listed in `games.config.json`, stripping `.git` immediately so no token ever remains on disk, installing deps, building `dist/`, and copying only runtime outputs into Stage 2.
-- **Required Coolify Build Variable:** `GAMES_GITHUB_TOKEN` — GitHub Fine-Grained Personal Access Token with **Contents: Read-only** permission for the 6 `manifest-*` private repos. (Optional: pass `GAMES_CACHE_BUST` or use Force Rebuild to guarantee fresh pulls when only a game repo changed.)
-- **Local Development:** Run `npm run sync:games` in Manifest to sync from local sibling folders (`../manifest-<game>`) or GitHub. The 6 game folders are git-ignored inside Manifest so they are never committed back here.
-- **Working on a single game:** Open ONLY `../manifest-<game>` in your editor/AI assistant and follow its local `AGENTS.md`. Only open Manifest when editing backend routes/sockets, shared auth, or the Manifest core app (`frontend/`, `dev/`).
+| Component | Mount Path | Private Source Repo | Local Folder |
+|---|---|---|---|
+| **Manifest Core (Backend, Auth, Svelte UI & Dev)** | `/`, `/dev/`, `/api/*`, `/auth/*` | `gleatd01/manifest-core` | `../manifest-core` |
+| **TaoRPG** | `/taorpg/` | `gleatd01/manifest-taorpg` | `../manifest-taorpg` |
+| **Woodsman: Frontier Dao** | `/woodsman/` | `gleatd01/manifest-woodsman` | `../manifest-woodsman` |
+| **PianoTeacher Studio** | `/pianoteacher/` | `gleatd01/manifest-pianoteacher` | `../manifest-pianoteacher` |
+| **Typing Quest Studio** | `/typing/` | `gleatd01/manifest-typing` | `../manifest-typing` |
+| **Python.io** | `/python/` | `gleatd01/manifest-python` | `../manifest-python` |
+| **Piano Trainer** | `/piano/` | `gleatd01/manifest-piano` | `../manifest-piano` |
 
 ---
 
-## 2. Shared Authentication & Session Contract (`backend/routes/auth.js`, `backend/middleware/auth.js`)
-- **Supported Production Domains:** `buzzedtop.com`, `www.buzzedtop.com`, `ghost.s1.buzzedtop.com` (multi-domain dynamic OAuth callback via `resolveGoogleCallbackUrl`, plus `ALLOWED_AUTH_HOSTS` env override).
-- **Login Entry:** `/auth/google?returnTo=/<app>/` (whitelisted `returnTo`: `/`, `/dev/`, `/taorpg/`, `/woodsman/`).
-- **Session / API Auth:** Protected endpoints use `ensureAuthenticatedOrApiKey` — accepts either the Passport session cookie (`credentials: 'include'`) OR `x-api-key` header (SHA-256 matched against `user_api_keys`).
-- **PWA Bypass on Auth-Gated Apps:** Both `/taorpg/` and `/woodsman/` allow unauthenticated GET requests to `/manifest.json`, `/sw.js`, `/icon-180.png`, `/icon-192.png`, and `/icon-512.png`. All apps serve `index.html` and `sw.js` with `Cache-Control: no-store`.
+## 1. How Automated Assembly & Coolify Deployment Works
+1. You push changes to `main` in **any** of the 7 private source repos (`manifest-core` or any `manifest-<game>`).
+2. That repo's `.github/workflows/notify-release.yml` dispatches a `source-updated` event to `gleatd01/Manifest---Ghost-Palette`.
+3. This repo's `.github/workflows/assemble-release.yml` runs `node scripts/assemble-release.mjs --remote` (driven by `release.config.json`), installs dependencies, **builds and verifies the entire set** (`frontend`, `dev`, `taorpg`, `woodsman`, `typing`, `python`, plus backend syntax checks), removes temporary `node_modules`/`dist`, and pushes the complete assembled source tree to `main`.
+4. **Coolify** pulls this single self-contained repo with **zero private-repo tokens or special build variables**, runs the self-contained `Dockerfile`, and deploys immediately.
+5. **Local assembly:** Run `npm run assemble` inside `Manifest---Ghost-Palette` to assemble from local sibling folders (`../manifest-core`, `../manifest-*`), or `node scripts/assemble-release.mjs --remote` to pull from GitHub.
+
+### Required GitHub Actions Secret (Configured Once on GitHub — NOT in Coolify)
+- Secret name: `MANIFEST_RELEASE_TOKEN` (Fine-Grained PAT with **Contents: Read-only** on the 7 private `manifest-*` repos and **Contents: Read & write** on `Manifest---Ghost-Palette`).
+  - Set on `Manifest---Ghost-Palette` (for `assemble-release.yml`) and on the 7 source repos (for `notify-release.yml` to dispatch `source-updated`).
 
 ---
 
-## 3. Required API & Socket.IO Contracts by Game
+## 2. Shared Auth & API Communication Ruleset
 
-> **Contract Stability Rule:** Never rename endpoints, change response keys, alter Socket.IO event names, or modify binary byte layouts in `backend/` without updating BOTH the affected game's private repo AND its `AGENTS.md`.
+> **Contract Stability Rule:** Never break an endpoint path, JSON field, Socket.IO event name, or binary byte offset in `manifest-core` without updating the affected game's private repo AND its `AGENTS.md`.
 
-### A. TaoRPG (`/taorpg/` — `backend/routes/taorpg.js`)
-- **Auth:** Required (`ensureTaoRpgAuth` + `ensureAuthenticatedOrApiKey`).
-- **Tables:** `taorpg_saves`, `taorpg_arena_battles`, `taorpg_world_bosses`, `taorpg_world_boss_hits`.
-- **Endpoints:**
-  - `GET /api/taorpg/save` → `{ save, saveVersion, clientSavedAt, updatedAt, arena: { rating, wins, losses } }`
-  - `PUT /api/taorpg/save` body `{ save, force?, combatPower }` → validates `isValidTaoRpgSave(save)` (`cultivators[]` with `isSelf`, finite `qi`, `spiritStones`, `generation`); returns `409 { conflict: true, serverSave, serverSavedAt }` if server is >2s newer without `force`, else `{ success: true, clientSavedAt, updatedAt }`.
-  - `GET /api/taorpg/arena/overview?power=&realm=` → caller stats, matched Manifest players, 4 NPC rivals, leaderboard, recent battles.
-  - `POST /api/taorpg/arena/battle` body `{ opponentType: 'player'|'npc', targetUserId?, npcSnapshot?, attackerPower, attackerElement, attackerCritPct, attackerMethodName, attackerName?, attackerRealmQi }`.
-  - `GET /api/taorpg/world-boss` → `{ boss, topContributors[], myContribution, totalDefeated }`.
-  - `POST /api/taorpg/world-boss/attack` body `{ attackerPower, attackerElement, attackerCritPct, attackerRealmQi, energySpent: 10|25 }`.
+### Shared Auth (`backend/routes/auth.js`, `backend/middleware/auth.js`)
+- **Multi-domain OAuth:** `buzzedtop.com`, `www.buzzedtop.com`, `ghost.s1.buzzedtop.com` (dynamic callback via `resolveGoogleCallbackUrl`).
+- **Login Entry:** `/auth/google?returnTo=/<app>/` (`returnTo` whitelist: `/`, `/dev/`, `/taorpg/`, `/woodsman/`).
+- **Session / API Key:** `ensureAuthenticatedOrApiKey` accepts Passport session cookies (`credentials: 'include'`) OR `x-api-key` header (SHA-256 matched against `user_api_keys`).
+- **PWA Bypass on Auth-Gated Games:** `/taorpg/` and `/woodsman/` whitelist `/manifest.json`, `/sw.js`, `/icon-180.png`, `/icon-192.png`, `/icon-512.png`. `index.html` and `sw.js` always return `Cache-Control: no-store`.
 
-### B. Woodsman: Frontier Dao (`/woodsman/` — `backend/routes/woodsman.js`, `backend/services/woodsmanSocket.js`)
-- **Auth:** Required (`ensureWoodsmanAuth` + `ensureAuthenticatedOrApiKey` + Socket.IO session middleware).
-- **Tables:** `woodsman_characters`, `woodsman_duels`, `woodsman_chat`.
-- **Valid Classes:** `'woodsman' | 'hunter' | 'hiker' | 'offgrid'`.
-- **REST Endpoints:**
-  - `GET /api/woodsman/me` → `{ user: { id, username }, character, onlineCounts }`
-  - `PUT /api/woodsman/save` body `{ save_json }` → `{ ok: true, updatedAt }`
-  - `GET /api/woodsman/players` → top 50 `{ players[], onlineCounts }`
-  - `GET /api/woodsman/players/:userId` → public inspection snapshot (`equipped`, `baseStats`, `appearance`, PvP stats)
-  - `POST /api/woodsman/duel/result` body `{ won, opponentUserId?, opponentName, opponentPower, challengerPower? }` → awards EP (`100`/`15`) & rating (`+22`/`-10`)
-  - `GET /api/woodsman/duels/recent` → `{ duels[] }`
-  - `GET /api/woodsman/chat/:zoneId` → `{ messages[] }`
-- **Socket.IO Namespace `/woodsman`:**
-  - Client → Server: `zone:join`, `player:state`, `player:skill`, `boss:damage`, `chat:send`, `loot:announce`, `duel:challenge`, `duel:accept`.
-  - Server → Client: `zone:roster`, `player:joined`, `player:moved`, `player:left`, `player:skill`, `boss:hp`, `boss:defeated`, `boss:respawned`, `chat:message`, `duel:invite`, `duel:accepted`, `world:counts`.
+### TaoRPG (`/taorpg/` — `backend/routes/taorpg.js`)
+- Auth required (`ensureTaoRpgAuth` + `ensureAuthenticatedOrApiKey`). Tables: `taorpg_saves`, `taorpg_arena_battles`, `taorpg_world_bosses`, `taorpg_world_boss_hits`.
+- `GET /api/taorpg/save`, `PUT /api/taorpg/save` (`{ save, force?, combatPower }`, `409` on stale conflict), `GET /api/taorpg/arena/overview?power=&realm=`, `POST /api/taorpg/arena/battle`, `GET /api/taorpg/world-boss`, `POST /api/taorpg/world-boss/attack`.
 
-### C. PianoTeacher Studio (`/pianoteacher/` — `backend/routes/pianoteacher.js`, `backend/services/pianoteacherService.js`)
-- **Tables:** `pianoteacher_songs` (seeded/synced from `pianoteacher/songs/catalog.json` & `.musicxml` files).
-- **Public Endpoints:**
-  - `GET /api/pianoteacher/songs` → `{ songs[] }` ordered by `difficulty_level, difficulty_order, difficulty_score, id`.
-  - `GET /api/pianoteacher/songs/:slug/musicxml` → raw MusicXML (`application/vnd.recordare.musicxml+xml; charset=utf-8`).
-- **Admin Endpoints (`ensureAdmin`):**
-  - `GET /api/admin/pianoteacher/songs`
-  - `POST /api/admin/pianoteacher/songs` (`multipart/form-data` `files` up to 25 `.musicxml`/`.xml`/`.mxl`, or JSON `{ musicxml, title, filename }`)
-  - `PUT /api/admin/pianoteacher/songs/:id`
-  - `DELETE /api/admin/pianoteacher/songs/:id`
-  - `GET /api/admin/pianoteacher/songs/:id/download`
-  - `POST /api/admin/pianoteacher/sync-local`
+### Woodsman (`/woodsman/` — `backend/routes/woodsman.js`, `backend/services/woodsmanSocket.js`)
+- Auth required (`ensureWoodsmanAuth` + Socket.IO session middleware). Valid classes: `'woodsman' | 'hunter' | 'hiker' | 'offgrid'`. Tables: `woodsman_characters`, `woodsman_duels`, `woodsman_chat`.
+- REST: `GET /api/woodsman/me`, `PUT /api/woodsman/save`, `GET /api/woodsman/players`, `GET /api/woodsman/players/:userId`, `POST /api/woodsman/duel/result`, `GET /api/woodsman/duels/recent`, `GET /api/woodsman/chat/:zoneId`.
+- Socket.IO `/woodsman`: `zone:join`, `zone:roster`, `player:state`, `player:joined`, `player:moved`, `player:left`, `player:skill`, `boss:damage`, `boss:hp`, `boss:defeated`, `boss:respawned`, `chat:send`, `chat:message`, `loot:announce`, `duel:challenge`, `duel:invite`, `duel:accept`, `duel:accepted`, `world:counts`.
 
-### D. Python.io (`/python/` — `backend/services/pythonGame.js`)
-- **REST Endpoint:** `GET /api/python/info` → `{ worldRadius, hideRatio, fadeStartRatio, onlineHumans, npcCount, topMass, lastTickAt, user }`.
-- **Socket.IO Namespace `/python`** (`perMessageDeflate: false`, `pingInterval: 15000`, `pingTimeout: 30000` in `backend/server.js`):
-  - **Lifecycle Events:** `python:join`, `python:respawn`, `python:resume` (`clientToken` 8s grace window), `python:ping` (ack), `python:leave`, `python:input` (JSON fallback) → emits `python:joined`, `python:kill`, `python:dead`.
-  - **Binary Protocol v1:**
-    - Client → Server `'i'`: 4 bytes `[uint16LE seq, uint8 angleByte, uint8 flags]`.
-    - Server → Client `'b'`: 32-byte header (with `ackSeq` for CS 1.6 replay) + delta `removedSnakes`, `addedSnakes` (12-pt spine on first view), `updatedSnakes` (12B head-only), `removedOrbs`, `addedOrbs` (11B), and optional `leaderboard` + `radar` every 10th tick.
-  - **Physics Parity:** `calcRadius`, `calcSegmentSpacing`, `calcSegmentCount`, `calcCameraZoom`, `calcSpeed`, `calcTurnRate`, `SKIN_IDS`, and `ORB_PALETTE` MUST stay identical between `backend/services/pythonGame.js` and `manifest-python/src/engine/physics.ts` / `binaryProtocol.ts`.
+### PianoTeacher (`/pianoteacher/` — `backend/routes/pianoteacher.js`, `backend/services/pianoteacherService.js`)
+- Table: `pianoteacher_songs` (synced from `pianoteacher/songs/catalog.json` & `.musicxml`).
+- Public: `GET /api/pianoteacher/songs`, `GET /api/pianoteacher/songs/:slug/musicxml`.
+- Admin (`ensureAdmin`): `GET/POST /api/admin/pianoteacher/songs`, `PUT/DELETE /api/admin/pianoteacher/songs/:id`, `GET /api/admin/pianoteacher/songs/:id/download`, `POST /api/admin/pianoteacher/sync-local`.
+- User uploads in `/pianoteacher/` stay device-only in `IndexedDB`.
 
-### E. Typing Quest Studio (`/typing/`)
-- Public static SPA (`dist/`). Zero backend API dependencies.
+### Python.io (`/python/` — `backend/services/pythonGame.js`)
+- Public REST: `GET /api/python/info`.
+- Socket.IO `/python` (`perMessageDeflate: false`, `pingInterval: 15000`, `pingTimeout: 30000`):
+  - Lifecycle: `python:join`, `python:respawn`, `python:resume` (8s `clientToken` grace window), `python:ping` (ack), `python:leave`, `python:input` (JSON fallback) → `python:joined`, `python:kill`, `python:dead`.
+  - **Binary Protocol v1:** `'i'` (4 bytes: `u16 seq`, `u8 angleByte`, `u8 flags`) & `'b'` (32-byte header with `ackSeq` + delta snakes/orbs + optional meta every 10th tick).
+  - Exact physics parity required between `backend/services/pythonGame.js` and `manifest-python/src/engine/physics.ts` / `binaryProtocol.ts`.
 
-### F. Piano Trainer (`/piano/` — `backend/server.js`)
-- Public static PWA (`piano/`).
-- **Audio Proxy:** `GET/HEAD /piano/backing-track.mp3` (Range-capable MP3 proxy).
+### Typing Quest (`/typing/`) & Piano (`/piano/`)
+- `/typing/`: public static SPA, zero backend APIs.
+- `/piano/`: public static PWA + `GET/HEAD /piano/backing-track.mp3` Range proxy in `backend/server.js`.
 
 ---
 
-## 4. HARD RULE: Never make up notes for any song (`/piano/`, `/pianoteacher/`, and any future music feature)
+## 3. HARD RULE: Never make up notes for any song (`/piano/`, `/pianoteacher/`, and any future music feature)
 
 Every note, rhythm, chord, and hand part in a song must come from the real, traditional/published sheet music (public-domain source or the user's supplied score). Do not invent, guess, or auto-generate musical content.
 

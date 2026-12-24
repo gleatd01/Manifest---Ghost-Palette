@@ -1,39 +1,35 @@
-# Stage 1: Build Manifest + pull and build all private game repositories
+# Stage 1: Build Manifest + all assembled game frontends (self-contained — zero tokens needed in Coolify)
 FROM node:18-alpine AS build
 WORKDIR /app
 
-RUN apk add --no-cache git
-
-# Build arguments (Coolify Build Variables)
+# 1. Place ARG/ENV at top so Vite has access immediately
 ARG GITHUB_REF_NAME=local-dev
 ENV GITHUB_REF_NAME=$GITHUB_REF_NAME
-ARG GAMES_GITHUB_TOKEN=""
-ARG GAMES_CACHE_BUST=""
 
-# 1. Install Manifest root dependencies (cached unless root package*.json changes)
+# 2. Install dependencies for Manifest + all Vite games
 COPY package*.json ./
-RUN npm install
-
-# 2. Copy Manifest host source (frontend, dev, backend, scripts, games.config.json)
-COPY . .
-
-# 3. Pull each game from its private GitHub repo, install dependencies, and compile all apps
-RUN echo "Syncing private game repos (${GAMES_CACHE_BUST})" \
- && DOCKER_BUILD=1 GAMES_GITHUB_TOKEN="$GAMES_GITHUB_TOKEN" node scripts/fetch-games.mjs \
+COPY taorpg/package*.json ./taorpg/
+COPY woodsman/package*.json ./woodsman/
+COPY typing/package*.json ./typing/
+COPY python/package*.json ./python/
+RUN npm install \
  && npm --prefix taorpg install \
  && npm --prefix woodsman install \
  && npm --prefix typing install \
- && npm --prefix python install \
- && npm run build
+ && npm --prefix python install
 
-# Stage 2: Run the Production Server (zero git credentials or devDependencies)
+# 3. Copy assembled source and compile everything
+COPY . .
+RUN npm run build
+
+# Stage 2: Production Runtime Server
 FROM node:18-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm install --production
 COPY backend ./backend
-COPY --from=build /app/piano ./piano
-COPY --from=build /app/pianoteacher ./pianoteacher
+COPY piano ./piano
+COPY pianoteacher ./pianoteacher
 COPY --from=build /app/frontend/dist ./frontend/dist
 COPY --from=build /app/dev/dist ./dev/dist
 COPY --from=build /app/taorpg/dist ./taorpg/dist

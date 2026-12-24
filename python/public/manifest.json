@@ -1,0 +1,26 @@
+{
+  "id": "/python/",
+  "name": "Python.io — Endless Scale Snake Arena",
+  "short_name": "Python.io",
+  "description": "Endless-growth snake arena with scale-based visibility culling. Play online multiplayer or offline against 24 local AI serpents.",
+  "start_url": "/python/",
+  "scope": "/python/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071019",
+  "theme_color": "#071019",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
