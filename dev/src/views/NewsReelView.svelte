@@ -362,39 +362,26 @@
     {/if}
 
     <div class="app-dock">
-        {#if $siteConfig.features.planner}
-            <div class="dock-card planner-dock">
-                <div class="dock-header">
-                    <div class="dock-icon">📋</div>
-                    <div>
-                        <h3>Manifest Planner</h3>
-                        <p>Dedicated Task List, Schedule Calendar, Agenda, Gantt &amp; Study Mode app.</p>
-                    </div>
-                </div>
-                <div class="dock-links">
-                    <a href="/planner/?view=list" class="dock-primary-btn">Open Planner ↗</a>
-                    <a href="/planner/?view=calendar" class="dock-chip">📅 Schedule</a>
-                    <a href="/planner/?view=agenda" class="dock-chip">🗓️ Agenda</a>
-                    <a href="/planner/?view=gantt" class="dock-chip">📊 Gantt</a>
-                </div>
-            </div>
-        {/if}
-
-        {#if $siteConfig.features.tools && $siteConfig.features.bible}
+        {#if $siteConfig.features.tools}
             <div class="dock-card tools-dock">
                 <div class="dock-header">
-                    <div class="dock-icon">📖</div>
+                    <div class="dock-icon">🛠️</div>
                     <div>
-                        <h3>Worship Direct Bible &amp; Tools</h3>
-                        <p>KJV &amp; ASV Scripture lookup, full-Bible search, REST API &amp; embeddable church widgets.</p>
+                        <h3>Manifest Tools &amp; Bible</h3>
+                        <p>Manifest Planner (Tasks, Schedule, Agenda &amp; Gantt) plus KJV/ASV Bible lookup, search &amp; API.</p>
                     </div>
                 </div>
                 <div class="dock-links">
                     <button class="dock-primary-btn tools-btn" on:click={() => ($currentView = 'tools')}>
-                        Open Bible Tool →
+                        Open Tools →
                     </button>
-                    <a href="/bible/en/kjv.html?ref=John%203:16&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">KJV Web ↗</a>
-                    <a href="/bible/en/asv.html?ref=Psalm%2023&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">ASV Web ↗</a>
+                    {#if $siteConfig.features.planner}
+                        <a href="/planner/?view=list" class="dock-chip">📋 Planner ↗</a>
+                    {/if}
+                    {#if $siteConfig.features.bible}
+                        <a href="/bible/en/kjv.html?ref=John%203:16&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">KJV Web ↗</a>
+                        <a href="/bible/en/asv.html?ref=Psalm%2023&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">ASV Web ↗</a>
+                    {/if}
                 </div>
             </div>
         {/if}
@@ -405,7 +392,7 @@
                     <div class="dock-icon">🎮</div>
                     <div>
                         <h3>Manifest Games Hub</h3>
-                        <p>Genesis Worlds, Python.io, Typing Quest, PianoTeacher, Woodsman &amp; TaoRPG.</p>
+                        <p>Apex Math K–12, Liberty Quest History, Genesis Worlds, Python.io, Typing Quest, PianoTeacher &amp; more.</p>
                     </div>
                 </div>
                 <div class="dock-links">

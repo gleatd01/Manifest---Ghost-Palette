@@ -203,14 +203,33 @@
 <section class="tools-view">
     <div class="tools-header">
         <div>
-            <div class="tools-kicker">WORSHIP DIRECT · PLATFORM TOOLS</div>
-            <h2>Bible API &amp; Scripture Tools</h2>
+            <div class="tools-kicker">MANIFEST · PLATFORM TOOLS</div>
+            <h2>Manifest Tools &amp; Bible API</h2>
             <p class="tools-subtitle">
-                Powered by the open-source <a href="https://github.com/worship-direct/webpage" target="_blank" rel="noopener noreferrer">worship-direct/webpage</a> KJV &amp; ASV Scripture dataset, served locally for fast church CMS &amp; personal study use.
+                Launch Manifest Planner (tasks, calendar, agenda &amp; Gantt) or study Scripture with the local <a href="https://github.com/worship-direct/webpage" target="_blank" rel="noopener noreferrer">worship-direct/webpage</a> KJV &amp; ASV Bible API.
             </p>
         </div>
         <span class="preset-pill">Preset: {$siteConfig.preset}</span>
     </div>
+
+    {#if $siteConfig.features.planner}
+        <div class="planner-tool-card">
+            <div class="planner-tool-head">
+                <div class="planner-tool-icon" aria-hidden="true">📋</div>
+                <div>
+                    <div class="planner-tool-kicker">PRODUCTIVITY SUITE · /planner/</div>
+                    <h3>Manifest Planner</h3>
+                    <p>Dedicated Task List, Calendar Schedule, Agenda, Gantt timeline, Topics &amp; Study Mode workspace.</p>
+                </div>
+            </div>
+            <div class="planner-tool-links">
+                <a href="/planner/?view=list" class="planner-primary-btn">Open Planner ↗</a>
+                <a href="/planner/?view=calendar" class="planner-chip">📅 Schedule</a>
+                <a href="/planner/?view=agenda" class="planner-chip">🗓️ Agenda</a>
+                <a href="/planner/?view=gantt" class="planner-chip">📊 Gantt</a>
+            </div>
+        </div>
+    {/if}
 
     {#if !$siteConfig.features.bible}
         <div class="disabled-card">
@@ -459,6 +478,91 @@
         border: 1px solid rgba(245, 158, 11, 0.35);
         color: #fbbf24;
         text-transform: uppercase;
+    }
+
+    .planner-tool-card {
+        background:
+            radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 55%),
+            var(--modal-bg);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        border-radius: 12px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .planner-tool-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .planner-tool-icon {
+        font-size: 1.65rem;
+        line-height: 1;
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    .planner-tool-kicker {
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        color: #38bdf8;
+    }
+
+    .planner-tool-head h3 {
+        margin: 2px 0 3px 0;
+        font-size: 1.12rem;
+    }
+
+    .planner-tool-head p {
+        margin: 0;
+        font-size: 0.84rem;
+        opacity: 0.8;
+        line-height: 1.4;
+    }
+
+    .planner-tool-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .planner-primary-btn {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        background: linear-gradient(135deg, #0284c7, #2563eb);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.84rem;
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(125, 211, 252, 0.45);
+    }
+
+    .planner-primary-btn:hover {
+        filter: brightness(1.08);
+    }
+
+    .planner-chip {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        background: var(--container-bg);
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
+        font-weight: 600;
+        font-size: 0.8rem;
+        padding: 7px 11px;
+        border-radius: 8px;
+    }
+
+    .planner-chip:hover {
+        border-color: #38bdf8;
     }
 
     .bible-toolbar {

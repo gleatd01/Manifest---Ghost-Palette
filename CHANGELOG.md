@@ -2,6 +2,15 @@
 
 > Running history in **News Reel Post Form** (newest post first). Never delete previous entries — prepend a new `## [YYYY-MM-DD] ...` post block for every user-facing release so the News Reel pulls announcements automatically.
 
+## [2026-12-24] Moved Manifest Planner Under Tools & Bible
+- **App:** Manifest Core
+- **Category:** Update
+- **Accent:** #38bdf8
+- **Link:** /tools | Open Tools & Planner →
+- **Pinned:** false
+
+Streamlined the top navigation bar by grouping **Manifest Planner** (Tasks, Calendar Schedule, Agenda, and Gantt) inside the **🛠️ Tools & Bible** tab alongside the Worship Direct Bible API.
+
 ## [2026-12-24] Added Apex Math: K–12 Mastery Quest (/math/) to Manifest Games
 - **App:** Manifest Core
 - **Category:** Game Drop

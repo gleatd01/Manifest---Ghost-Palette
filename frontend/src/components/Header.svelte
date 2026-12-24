@@ -39,11 +39,8 @@
         {#if $siteConfig.features.newsReel}
             <button class:active={$currentView === 'news'} on:click={() => $currentView = 'news'} style="color: #38bdf8;">📰 News Reel</button>
         {/if}
-        {#if $siteConfig.features.planner}
-            <a href="/planner/" class="tab-link" style="color: #7dd3fc;">📋 Planner ↗</a>
-        {/if}
         {#if $siteConfig.features.tools}
-            <button class:active={$currentView === 'tools'} on:click={() => $currentView = 'tools'} style="color: #fbbf24;">📖 Bible &amp; Tools</button>
+            <button class:active={$currentView === 'tools'} on:click={() => $currentView = 'tools'} style="color: #fbbf24;">🛠️ Tools &amp; Bible</button>
         {/if}
         {#if $siteConfig.features.games}
             <button class:active={$currentView === 'games'} on:click={() => $currentView = 'games'} style="color: #34d399;">🎮 Games</button>
