@@ -79,6 +79,22 @@
                 'Smooth opacity fade-out & scale-fair collision for outgrown micro-snakes',
                 '10 vibrant skins, live Top-10 leaderboard, radar & mobile touch joystick'
             ]
+        },
+        {
+            id: 'cosmos',
+            title: 'Genesis Worlds',
+            subtitle: 'Big Bang Creation, Newtonian Gravity & Comet Collision Shattering',
+            href: '/cosmos/',
+            ctaLabel: '🪐 Play Genesis Worlds',
+            description:
+                'Speak the universe into existence from the primordial void. Pull cosmic stardust into your gravity well to evolve into a Blazing Star, slingshot comets with real collision physics to shatter collectible debris off rival worlds, and claim every planet in the sector.',
+            badges: ['Big Bang Intro', 'Real Gravity & Recoil', 'Comet Shattering', 'Endless Sectors'],
+            highlights: [
+                'Cinematic divine spark & Big Bang expansion popping newborn worlds into orbit',
+                'Live gravity-curved slingshot trajectory preview with Newton’s 3rd Law recoil',
+                'Momentum-conserving comet impacts that blast collectible rock & core chunks loose',
+                'Genesis Claim Beams, Gravity Pulse, Rival AI Empires & friendly planet feeding'
+            ]
         }
     ];
 </script>
@@ -94,7 +110,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : game.id === 'cosmos' ? 'featured-cosmos' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -144,6 +160,20 @@
                                 <circle cx="35" cy="23" r="1.8" fill="#fef08a" />
                                 <path d="M27 28L21 31M27 28L23 33" stroke="#fb7185" stroke-width="1.8" stroke-linecap="round" />
                             </svg>
+                        {:else if game.id === 'cosmos'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#050a1a" stroke="#facc15" stroke-width="2.2" />
+                                <circle cx="18" cy="18" r="1.5" fill="#fef08a" />
+                                <circle cx="62" cy="17" r="1.3" fill="#7dd3fc" />
+                                <circle cx="60" cy="60" r="1.6" fill="#fde047" />
+                                <ellipse cx="40" cy="43" rx="26" ry="9" transform="rotate(-18 40 43)" stroke="#7dd3fc" stroke-width="3" opacity="0.7" />
+                                <circle cx="40" cy="42" r="14" fill="#0284c7" stroke="#bae6fd" stroke-width="1.6" />
+                                <circle cx="35" cy="37" r="4" fill="#e0f2fe" opacity="0.45" />
+                                <path d="M16 26L30 33" stroke="#fde047" stroke-width="2.8" stroke-linecap="round" />
+                                <circle cx="15" cy="25" r="3.4" fill="#fef08a" />
+                                <circle cx="57" cy="24" r="2.8" fill="#fb923c" />
+                                <circle cx="63" cy="28" r="1.8" fill="#fde047" />
+                            </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
                                 <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
@@ -166,10 +196,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'} class:cosmos-tagline={game.id === 'cosmos'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'} class:cosmos-badge={game.id === 'cosmos'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -179,12 +209,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : game.id === 'cosmos' ? 'gold-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'} class:cosmos-btn={game.id === 'cosmos'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -370,6 +400,34 @@
     .play-btn.python-btn {
         background: linear-gradient(135deg, #059669, #0284c7);
         border-color: rgba(110, 231, 183, 0.48);
+    }
+
+    .game-card.featured-cosmos {
+        border-color: rgba(250, 204, 21, 0.52);
+        background:
+            radial-gradient(circle at top right, rgba(250, 204, 21, 0.14), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.14), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .cosmos-tagline {
+        color: #fde047;
+    }
+
+    .cosmos-badge {
+        background: rgba(250, 204, 21, 0.14);
+        border-color: rgba(250, 204, 21, 0.4);
+        color: #fef08a;
+    }
+
+    .gold-dot {
+        color: #facc15;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.cosmos-btn {
+        background: linear-gradient(135deg, #ca8a04, #0284c7);
+        border-color: rgba(254, 240, 138, 0.5);
     }
 
     .card-top {

@@ -10,4 +10,5 @@ taorpg/dist
 woodsman/dist
 typing/dist
 python/dist
+cosmos/dist
 .tmp_assemble_*

@@ -12,20 +12,21 @@
 | **PianoTeacher Studio** | `/pianoteacher/` | `gleatd01/manifest-pianoteacher` | `../manifest-pianoteacher` |
 | **Typing Quest Studio** | `/typing/` | `gleatd01/manifest-typing` | `../manifest-typing` |
 | **Python.io** | `/python/` | `gleatd01/manifest-python` | `../manifest-python` |
+| **Genesis Worlds** | `/cosmos/` | `gleatd01/manifest-cosmos` | `../manifest-cosmos` |
 | **Piano Trainer** | `/piano/` | `gleatd01/manifest-piano` | `../manifest-piano` |
 
 ---
 
 ## 1. How Automated Assembly & Coolify Deployment Works
-1. You push changes to `main` in **any** of the 7 private source repos (`manifest-core` or any `manifest-<game>`).
+1. You push changes to `main` in **any** of the 8 private source repos (`manifest-core` or any `manifest-<game>`).
 2. That repo's `.github/workflows/notify-release.yml` dispatches a `source-updated` event to `gleatd01/Manifest---Ghost-Palette`.
-3. This repo's `.github/workflows/assemble-release.yml` runs `node scripts/assemble-release.mjs --remote` (driven by `release.config.json`), installs dependencies, **builds and verifies the entire set** (`frontend`, `dev`, `taorpg`, `woodsman`, `typing`, `python`, plus backend syntax checks), removes temporary `node_modules`/`dist`, and pushes the complete assembled source tree to `main`.
+3. This repo's `.github/workflows/assemble-release.yml` runs `node scripts/assemble-release.mjs --remote` (driven by `release.config.json`), installs dependencies, **builds and verifies the entire set** (`frontend`, `dev`, `taorpg`, `woodsman`, `typing`, `python`, `cosmos`, plus backend syntax checks), removes temporary `node_modules`/`dist`, and pushes the complete assembled source tree to `main`.
 4. **Coolify** pulls this single self-contained repo with **zero private-repo tokens or special build variables**, runs the self-contained `Dockerfile`, and deploys immediately.
 5. **Local assembly:** Run `npm run assemble` inside `Manifest---Ghost-Palette` to assemble from local sibling folders (`../manifest-core`, `../manifest-*`), or `node scripts/assemble-release.mjs --remote` to pull from GitHub.
 
 ### Required GitHub Actions Secret (Configured Once on GitHub — NOT in Coolify)
-- Secret name: `MANIFEST_RELEASE_TOKEN` (Fine-Grained PAT with **Contents: Read-only** on the 7 private `manifest-*` repos and **Contents: Read & write** on `Manifest---Ghost-Palette`).
-  - Set on `Manifest---Ghost-Palette` (for `assemble-release.yml`) and on the 7 source repos (for `notify-release.yml` to dispatch `source-updated`).
+- Secret name: `MANIFEST_RELEASE_TOKEN` (Fine-Grained PAT with **Contents: Read-only** on the 8 private `manifest-*` repos and **Contents: Read & write** on `Manifest---Ghost-Palette`).
+  - Set on `Manifest---Ghost-Palette` (for `assemble-release.yml`) and on the 8 source repos (for `notify-release.yml` to dispatch `source-updated`).
 
 ---
 
@@ -61,7 +62,8 @@
   - **Binary Protocol v1:** `'i'` (4 bytes: `u16 seq`, `u8 angleByte`, `u8 flags`) & `'b'` (32-byte header with `ackSeq` + delta snakes/orbs + optional meta every 10th tick).
   - Exact physics parity required between `backend/services/pythonGame.js` and `manifest-python/src/engine/physics.ts` / `binaryProtocol.ts`.
 
-### Typing Quest (`/typing/`) & Piano (`/piano/`)
+### Genesis Worlds (`/cosmos/`), Typing Quest (`/typing/`) & Piano (`/piano/`)
+- `/cosmos/`: public static SPA (`manifest-cosmos`), zero backend APIs; local progress saved in `localStorage`.
 - `/typing/`: public static SPA, zero backend APIs.
 - `/piano/`: public static PWA + `GET/HEAD /piano/backing-track.mp3` Range proxy in `backend/server.js`.
 

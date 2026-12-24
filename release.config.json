@@ -21,6 +21,7 @@
     { "id": "woodsman", "repo": "manifest-woodsman", "branch": "main", "dir": "woodsman", "build": true },
     { "id": "typing", "repo": "manifest-typing", "branch": "main", "dir": "typing", "build": true },
     { "id": "python", "repo": "manifest-python", "branch": "main", "dir": "python", "build": true },
+    { "id": "cosmos", "repo": "manifest-cosmos", "branch": "main", "dir": "cosmos", "build": true },
     { "id": "pianoteacher", "repo": "manifest-pianoteacher", "branch": "main", "dir": "pianoteacher", "build": false },
     { "id": "piano", "repo": "manifest-piano", "branch": "main", "dir": "piano", "build": false }
   ]

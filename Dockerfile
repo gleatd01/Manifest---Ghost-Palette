@@ -12,11 +12,13 @@ COPY taorpg/package*.json ./taorpg/
 COPY woodsman/package*.json ./woodsman/
 COPY typing/package*.json ./typing/
 COPY python/package*.json ./python/
+COPY cosmos/package*.json ./cosmos/
 RUN npm install \
  && npm --prefix taorpg install \
  && npm --prefix woodsman install \
  && npm --prefix typing install \
- && npm --prefix python install
+ && npm --prefix python install \
+ && npm --prefix cosmos install
 
 # 3. Copy assembled source and compile everything
 COPY . .
@@ -36,6 +38,7 @@ COPY --from=build /app/taorpg/dist ./taorpg/dist
 COPY --from=build /app/woodsman/dist ./woodsman/dist
 COPY --from=build /app/typing/dist ./typing/dist
 COPY --from=build /app/python/dist ./python/dist
+COPY --from=build /app/cosmos/dist ./cosmos/dist
 
 EXPOSE 3000
 CMD ["node", "backend/server.js"]

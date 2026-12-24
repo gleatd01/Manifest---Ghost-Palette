@@ -224,6 +224,25 @@ app.get(['/python', '/python/*'], (req, res) => {
     res.sendFile(path.join(__dirname, '../python/dist', 'index.html'));
 });
 
+// Genesis Worlds: /cosmos/ (Big Bang genesis, Newtonian gravity, comet collision shattering & planet claiming)
+app.use('/cosmos', (req, res, next) => {
+    if (req.originalUrl === '/cosmos') {
+        return res.redirect(302, '/cosmos/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../cosmos/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/cosmos/assets/*', (req, res) => res.status(404).end());
+app.get(['/cosmos', '/cosmos/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../cosmos/dist', 'index.html'));
+});
+
 // Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)
 const TAORPG_PUBLIC_PWA_PATHS = new Set([
     '/manifest.json',

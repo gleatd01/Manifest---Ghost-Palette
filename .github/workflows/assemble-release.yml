@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: '18'
 
-      - name: Pull manifest-core and all 6 private game repos
+      - name: Pull manifest-core and all 7 private game repos
         env:
           MANIFEST_RELEASE_TOKEN: ${{ secrets.MANIFEST_RELEASE_TOKEN }}
         run: node scripts/assemble-release.mjs --remote
@@ -40,6 +40,7 @@ jobs:
           npm --prefix woodsman install
           npm --prefix typing install
           npm --prefix python install
+          npm --prefix cosmos install
           node --check backend/server.js
           node --check backend/services/pythonGame.js
           node --check backend/services/woodsmanSocket.js
@@ -52,6 +53,7 @@ jobs:
             woodsman/node_modules woodsman/dist \
             typing/node_modules typing/dist \
             python/node_modules python/dist \
+            cosmos/node_modules cosmos/dist \
             .tmp_assemble_*
 
       - name: Commit and push assembled release for Coolify
