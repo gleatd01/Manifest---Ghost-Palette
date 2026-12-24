@@ -6,7 +6,8 @@
 
 | Component | Mount Path | Private Source Repo | Local Folder |
 |---|---|---|---|
-| **Manifest Core (Backend, Auth, Svelte UI & Dev)** | `/`, `/dev/`, `/api/*`, `/auth/*` | `gleatd01/manifest-core` | `../manifest-core` |
+| **Manifest Core (Backend, Auth, News Reel, Svelte UI & Dev)** | `/`, `/dev/`, `/api/*`, `/auth/*` | `gleatd01/manifest-core` | `../manifest-core` |
+| **Manifest Planner (Tasks, Schedule, Agenda & Gantt)** | `/planner/` | `gleatd01/manifest-planner` | `../manifest-planner` |
 | **TaoRPG** | `/taorpg/` | `gleatd01/manifest-taorpg` | `../manifest-taorpg` |
 | **Woodsman: Frontier Dao** | `/woodsman/` | `gleatd01/manifest-woodsman` | `../manifest-woodsman` |
 | **PianoTeacher Studio** | `/pianoteacher/` | `gleatd01/manifest-pianoteacher` | `../manifest-pianoteacher` |
@@ -18,15 +19,15 @@
 ---
 
 ## 1. How Automated Assembly & Coolify Deployment Works
-1. You push changes to `main` in **any** of the 8 private source repos (`manifest-core` or any `manifest-<game>`).
+1. You push changes to `main` in **any** of the 9 private source repos (`manifest-core` or any `manifest-<app>`).
 2. That repo's `.github/workflows/notify-release.yml` dispatches a `source-updated` event to `gleatd01/Manifest---Ghost-Palette`.
-3. This repo's `.github/workflows/assemble-release.yml` runs `node scripts/assemble-release.mjs --remote` (driven by `release.config.json`), installs dependencies, **builds and verifies the entire set** (`frontend`, `dev`, `taorpg`, `woodsman`, `typing`, `python`, `cosmos`, plus backend syntax checks), removes temporary `node_modules`/`dist`, and pushes the complete assembled source tree to `main`.
+3. This repo's `.github/workflows/assemble-release.yml` runs `node scripts/assemble-release.mjs --remote` (driven by `release.config.json`), installs dependencies, **builds and verifies the entire set** (`frontend`, `dev`, `planner`, `taorpg`, `woodsman`, `typing`, `python`, `cosmos`, plus backend syntax checks), removes temporary `node_modules`/`dist`, and pushes the complete assembled source tree to `main`.
 4. **Coolify** pulls this single self-contained repo with **zero private-repo tokens or special build variables**, runs the self-contained `Dockerfile`, and deploys immediately.
 5. **Local assembly:** Run `npm run assemble` inside `Manifest---Ghost-Palette` to assemble from local sibling folders (`../manifest-core`, `../manifest-*`), or `node scripts/assemble-release.mjs --remote` to pull from GitHub.
 
 ### Required GitHub Actions Secret (Configured Once on GitHub — NOT in Coolify)
-- Secret name: `MANIFEST_RELEASE_TOKEN` (Fine-Grained PAT with **Contents: Read-only** on the 8 private `manifest-*` repos and **Contents: Read & write** on `Manifest---Ghost-Palette`).
-  - Set on `Manifest---Ghost-Palette` (for `assemble-release.yml`) and on the 8 source repos (for `notify-release.yml` to dispatch `source-updated`).
+- Secret name: `MANIFEST_RELEASE_TOKEN` (Fine-Grained PAT with **Contents: Read-only** on the 9 private `manifest-*` repos and **Contents: Read & write** on `Manifest---Ghost-Palette`).
+  - Set on `Manifest---Ghost-Palette` (for `assemble-release.yml`) and on the 9 source repos (for `notify-release.yml` to dispatch `source-updated`).
 
 ---
 

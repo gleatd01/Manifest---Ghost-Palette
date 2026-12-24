@@ -1,23 +1,17 @@
 <script>
     import { user, isHeaderCollapsed, currentView, isStudyMode, theme } from '../stores/appStore.js';
 
-    // Catch the build-arg value injected by Vite at compile time
-    const appVersion = __APP_VERSION__;
-
     const ADMIN_EMAIL = 'taylor.d.gleason@gmail.com';
     $: isAdmin = $user?.email && $user.email.toLowerCase() === ADMIN_EMAIL;
 
-    // Handle logout logic
     function handleLogout() {
-        window.location.href='/auth/logout';
+        window.location.href = '/auth/logout';
     }
 </script>
 
 <div class="header {$isHeaderCollapsed ? 'collapsed' : ''}">
     <div class="header-title-area">
-        <h1>
-            Manifest
-        </h1>
+        <h1>Manifest</h1>
     </div>
     <div class="theme-toggle">
         <button on:click={() => $theme = $theme === 'dark' ? 'light' : 'dark'} title="Toggle Theme" class="yin-yang-btn">
@@ -33,17 +27,21 @@
                 <button class="logout-btn" on:click={handleLogout}>Logout</button>
             {/if}
         </div>
+    {:else}
+        <div class="header-actions">
+            <a href="/auth/google" class="header-login-btn">Sign in with Google</a>
+        </div>
     {/if}
 </div>
 
-{#if $user && !$isStudyMode}
+{#if !$isStudyMode}
     <div class="view-tabs">
-        <button class:active={$currentView === 'list'} on:click={() => $currentView = 'list'}>Task List</button>
-        <button class:active={$currentView === 'calendar'} on:click={() => $currentView = 'calendar'}>Calendar</button>
-        <button class:active={$currentView === 'agenda'} on:click={() => $currentView = 'agenda'}>Agenda</button>
-        <button class:active={$currentView === 'gantt'} on:click={() => $currentView = 'gantt'}>Gantt</button>
-        <button class:active={$currentView === 'settings'} on:click={() => $currentView = 'settings'}>Settings</button>
+        <button class:active={$currentView === 'news'} on:click={() => $currentView = 'news'} style="color: #38bdf8;">📰 News Reel</button>
+        <a href="/planner/" class="tab-link" style="color: #7dd3fc;">📋 Planner ↗</a>
         <button class:active={$currentView === 'games'} on:click={() => $currentView = 'games'} style="color: #34d399;">🎮 Games</button>
+        {#if $user}
+            <button class:active={$currentView === 'settings'} on:click={() => $currentView = 'settings'}>Settings</button>
+        {/if}
         {#if isAdmin}
             <button class:active={$currentView === 'admin'} on:click={() => $currentView = 'admin'} style="color: #f59e0b;">Admin ⚡</button>
         {/if}
@@ -56,16 +54,27 @@
     .header.collapsed h1 { font-size: 1.1rem; color: var(--text-color); margin: 0; }
     .header-title-area h1 { margin: 0; font-size: 1.5rem; display: flex; align-items: center; }
     .header-actions { display: flex; align-items: center; gap: 15px; }
+    .header-login-btn {
+        text-decoration: none;
+        background: var(--btn-primary-bg);
+        color: var(--text-color);
+        padding: 7px 14px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
 
-    .view-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .view-tabs { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
     .view-tabs::-webkit-scrollbar { display: none; }
-    .view-tabs button { background: none; border: none; color: #777; padding: 8px 14px; cursor: pointer; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+    .view-tabs button, .view-tabs .tab-link { background: none; border: none; color: #777; padding: 8px 14px; cursor: pointer; font-weight: 600; white-space: nowrap; flex-shrink: 0; text-decoration: none; font-size: 0.9rem; border-radius: 4px; }
     .view-tabs button.active { background: var(--border-color); color: var(--text-color); border-radius: 4px; }
+    .view-tabs .tab-link:hover { background: rgba(56, 189, 248, 0.12); }
 
     .logout-btn { background: var(--btn-secondary-bg); color: #ccc; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; }
 
-    .theme-toggle { margin-right: auto; margin-left: 20px;}
-    .yin-yang-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; transition: transform 0.3s ease; color: var(--text-color, #fff);}
+    .theme-toggle { margin-right: auto; margin-left: 20px; }
+    .yin-yang-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; transition: transform 0.3s ease; color: var(--text-color, #fff); }
     .yin-yang-btn:hover { transform: rotate(180deg); }
 
     @media (max-width: 768px) {
@@ -73,8 +82,8 @@
         .header-title-area h1 { font-size: 1.2rem; }
         .theme-toggle { margin-left: 10px; }
         .header-actions { gap: 8px; }
-        .logout-btn { padding: 6px 10px; font-size: 0.78rem; }
+        .logout-btn, .header-login-btn { padding: 6px 10px; font-size: 0.78rem; }
         .view-tabs { gap: 4px; margin-bottom: 12px; padding-bottom: 8px; }
-        .view-tabs button { padding: 6px 10px; font-size: 0.82rem; }
+        .view-tabs button, .view-tabs .tab-link { padding: 6px 10px; font-size: 0.82rem; }
     }
 </style>

@@ -22,6 +22,7 @@ import adminRoutes from './routes/admin.js';
 import taorpgRoutes from './routes/taorpg.js';
 import woodsmanRoutes from './routes/woodsman.js';
 import { publicPianoTeacherRouter, adminPianoTeacherRouter } from './routes/pianoteacher.js';
+import { publicNewsRouter, adminNewsRouter } from './routes/news.js';
 import { initWoodsmanSocket } from './services/woodsmanSocket.js';
 import { initPythonGame, getPythonArenaInfo } from './services/pythonGame.js';
 
@@ -81,6 +82,8 @@ app.get('/api/python/info', (req, res) => {
 
 app.use('/api/pianoteacher', publicPianoTeacherRouter);
 app.use('/api/admin/pianoteacher', adminPianoTeacherRouter);
+app.use('/api/news', publicNewsRouter);
+app.use('/api/admin/news', adminNewsRouter);
 
 // Temporary standalone side project: /piano/ (completely independent, safe to delete)
 const PIANO_BACKING_MP3_URL = 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3';
@@ -241,6 +244,25 @@ app.get('/cosmos/assets/*', (req, res) => res.status(404).end());
 app.get(['/cosmos', '/cosmos/*'], (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.sendFile(path.join(__dirname, '../cosmos/dist', 'index.html'));
+});
+
+// Manifest Planner: /planner/ (separated Task List, Calendar Schedule, Agenda, Gantt & Study Mode app)
+app.use('/planner', (req, res, next) => {
+    if (req.originalUrl === '/planner') {
+        return res.redirect(302, '/planner/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../planner/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/planner/assets/*', (req, res) => res.status(404).end());
+app.get(['/planner', '/planner/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../planner/dist', 'index.html'));
 });
 
 // Protected Xianxia Lineage & Cultivation Idle RPG: /taorpg/ (requires Manifest login)

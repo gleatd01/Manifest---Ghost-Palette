@@ -1,0 +1,20 @@
+{
+  "name": "manifest-planner",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "build": "vite build",
+    "preview": "vite preview --port 5180"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174",
+    "perfect-freehand": "^1.2.3"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^3.1.1",
+    "svelte": "^4.2.18",
+    "vite": "^5.2.11"
+  }
+}

@@ -17,6 +17,7 @@
     ]
   },
   "games": [
+    { "id": "planner", "repo": "manifest-planner", "branch": "main", "dir": "planner", "build": true },
     { "id": "taorpg", "repo": "manifest-taorpg", "branch": "main", "dir": "taorpg", "build": true },
     { "id": "woodsman", "repo": "manifest-woodsman", "branch": "main", "dir": "woodsman", "build": true },
     { "id": "typing", "repo": "manifest-typing", "branch": "main", "dir": "typing", "build": true },

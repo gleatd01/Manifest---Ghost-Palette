@@ -6,6 +6,7 @@ logs.txt
 .DS_Store
 frontend/dist
 dev/dist
+planner/dist
 taorpg/dist
 woodsman/dist
 typing/dist

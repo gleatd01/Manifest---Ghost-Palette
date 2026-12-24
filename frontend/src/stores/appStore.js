@@ -47,9 +47,9 @@ export const tasks = writable([]);
 
 /**
  * currentView: Determines which main view is currently visible.
- * Default is 'list'. Options: 'list', 'calendar', 'agenda', 'gantt', 'settings'.
+ * Default is 'news' (News Reel). Options: 'news', 'games', 'settings', 'admin'.
  */
-export const currentView = writable('list');
+export const currentView = writable('news');
 
 /**
  * editingTask: Holds the state of the task currently being edited in the modal or study mode.

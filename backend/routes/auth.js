@@ -85,6 +85,7 @@ function resolveSafeReturnTo(candidate) {
     if (typeof candidate !== 'string') return null;
     if (candidate === '/') return '/';
     if (candidate.startsWith('/dev')) return '/dev/';
+    if (candidate.startsWith('/planner')) return '/planner/';
     if (candidate.startsWith('/taorpg')) return '/taorpg/';
     if (candidate.startsWith('/woodsman')) return '/woodsman/';
     return null;
@@ -94,13 +95,15 @@ router.get('/google', (req, res, next) => {
     const referer = req.get('Referer') || '';
     const returnTo =
         resolveSafeReturnTo(req.query.returnTo) ||
-        (referer.includes('/woodsman')
-            ? '/woodsman/'
-            : referer.includes('/taorpg')
-                ? '/taorpg/'
-                : referer.includes('/dev')
-                    ? '/dev/'
-                    : '/');
+        (referer.includes('/planner')
+            ? '/planner/'
+            : referer.includes('/woodsman')
+                ? '/woodsman/'
+                : referer.includes('/taorpg')
+                    ? '/taorpg/'
+                    : referer.includes('/dev')
+                        ? '/dev/'
+                        : '/');
     if (req.session) {
         req.session.returnTo = returnTo;
     }
@@ -131,7 +134,7 @@ router.get('/logout', (req, res, next) => {
     const referer = req.get('Referer') || '';
     const redirectTarget =
         resolveSafeReturnTo(req.query.returnTo) ||
-        (referer.includes('/dev') ? '/dev/' : '/');
+        (referer.includes('/planner') ? '/planner/' : referer.includes('/dev') ? '/dev/' : '/');
     req.logout((err) => {
         if (err) return next(err);
         res.redirect(redirectTarget);

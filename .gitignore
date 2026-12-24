@@ -4,6 +4,7 @@ node_modules
 logs.txt
 frontend/dist
 dev/dist
+planner/dist
 taorpg/dist
 woodsman/dist
 typing/dist

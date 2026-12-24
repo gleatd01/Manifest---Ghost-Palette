@@ -6,14 +6,16 @@ WORKDIR /app
 ARG GITHUB_REF_NAME=local-dev
 ENV GITHUB_REF_NAME=$GITHUB_REF_NAME
 
-# 2. Install dependencies for Manifest + all Vite games
+# 2. Install dependencies for Manifest + all Vite apps & games
 COPY package*.json ./
+COPY planner/package*.json ./planner/
 COPY taorpg/package*.json ./taorpg/
 COPY woodsman/package*.json ./woodsman/
 COPY typing/package*.json ./typing/
 COPY python/package*.json ./python/
 COPY cosmos/package*.json ./cosmos/
 RUN npm install \
+ && npm --prefix planner install \
  && npm --prefix taorpg install \
  && npm --prefix woodsman install \
  && npm --prefix typing install \
@@ -34,6 +36,7 @@ COPY piano ./piano
 COPY pianoteacher ./pianoteacher
 COPY --from=build /app/frontend/dist ./frontend/dist
 COPY --from=build /app/dev/dist ./dev/dist
+COPY --from=build /app/planner/dist ./planner/dist
 COPY --from=build /app/taorpg/dist ./taorpg/dist
 COPY --from=build /app/woodsman/dist ./woodsman/dist
 COPY --from=build /app/typing/dist ./typing/dist

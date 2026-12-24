@@ -40,7 +40,8 @@ const inMemoryDb = {
     pianoteacher_songs: [],
     woodsman_characters: new Map(),
     woodsman_duels: [],
-    woodsman_chat: []
+    woodsman_chat: [],
+    news_posts: []
 };
 
 const originalQuery = pool.query.bind(pool);
@@ -616,6 +617,47 @@ export async function initDB() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS news_posts (
+                id SERIAL PRIMARY KEY,
+                title VARCHAR(200) NOT NULL,
+                summary TEXT NOT NULL,
+                category VARCHAR(48) NOT NULL DEFAULT 'Announcement',
+                accent_color VARCHAR(24) NOT NULL DEFAULT '#38bdf8',
+                image_url TEXT,
+                link_url TEXT,
+                link_label VARCHAR(80),
+                pinned BOOLEAN NOT NULL DEFAULT false,
+                author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                author_name VARCHAR(120) NOT NULL DEFAULT 'Manifest Admin',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
+        try {
+            const countRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM news_posts');
+            if ((countRes.rows[0]?.cnt ?? 0) === 0) {
+                await pool.query(
+                    `INSERT INTO news_posts (title, summary, category, accent_color, link_url, link_label, pinned, author_name)
+                     VALUES
+                     ($1, $2, 'Announcement', '#38bdf8', '/planner/', 'Open Manifest Planner →', true, 'Manifest Admin'),
+                     ($3, $4, 'Game Drop', '#facc15', '/cosmos/', 'Launch Genesis Worlds →', true, 'Manifest Admin'),
+                     ($5, $6, 'Update', '#34d399', '/python/', 'Play Python.io →', false, 'Manifest Admin')`,
+                    [
+                        'Welcome to the Manifest News Reel & Dedicated Planner App',
+                        'Your Task List, Schedule Calendar, Agenda, Gantt chart, and Study Mode now live in their own focused Manifest Planner app (/planner/). Admins can publish announcements, release notes, and featured cards directly to this main News Reel.',
+                        'New Cosmic Game: Genesis Worlds Is Live!',
+                        'Speak the universe into existence from the primordial void, pull stardust into your gravity well, slingshot comets with real collision physics to shatter collectible debris, and claim rival worlds across endless sectors.',
+                        'Faster Multi-Repo Releases & Offline Python.io Arena',
+                        'Every Manifest app and game now runs on its own lean repository and assembles cleanly before deployment, with lag-free binary networking and offline solo mode in Python.io.'
+                    ]
+                );
+            }
+        } catch (newsSeedErr) {
+            console.warn('News reel seed warning:', newsSeedErr.message);
+        }
 
         console.log("Database initialized.");
     } catch (err) { console.error("DB Error:", err); }
