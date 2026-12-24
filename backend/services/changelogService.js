@@ -11,6 +11,7 @@ const APP_SOURCES = [
     { id: 'planner', name: 'Manifest Planner', relPath: 'planner/CHANGELOG.md', siblingRepo: 'manifest-planner', defaultLink: '/planner/', defaultLabel: 'Open Planner →', defaultAccent: '#38bdf8' },
     { id: 'cosmos', name: 'Genesis Worlds', relPath: 'cosmos/CHANGELOG.md', siblingRepo: 'manifest-cosmos', defaultLink: '/cosmos/', defaultLabel: 'Play Genesis Worlds →', defaultAccent: '#facc15' },
     { id: 'history', name: 'Liberty Quest: K–12 U.S. History', relPath: 'history/CHANGELOG.md', siblingRepo: 'manifest-history', defaultLink: '/history/', defaultLabel: 'Play Liberty Quest →', defaultAccent: '#f59e0b' },
+    { id: 'math', name: 'Apex Math: K–12 Mastery Quest', relPath: 'math/CHANGELOG.md', siblingRepo: 'manifest-math', defaultLink: '/math/', defaultLabel: 'Play Apex Math →', defaultAccent: '#38bdf8' },
     { id: 'python', name: 'Python.io', relPath: 'python/CHANGELOG.md', siblingRepo: 'manifest-python', defaultLink: '/python/', defaultLabel: 'Play Python.io →', defaultAccent: '#34d399' },
     { id: 'typing', name: 'Typing Quest', relPath: 'typing/CHANGELOG.md', siblingRepo: 'manifest-typing', defaultLink: '/typing/', defaultLabel: 'Play Typing Quest →', defaultAccent: '#a78bfa' },
     { id: 'woodsman', name: 'Woodsman: Frontier Dao', relPath: 'woodsman/CHANGELOG.md', siblingRepo: 'manifest-woodsman', defaultLink: '/woodsman/', defaultLabel: 'Play Woodsman →', defaultAccent: '#fb923c' },

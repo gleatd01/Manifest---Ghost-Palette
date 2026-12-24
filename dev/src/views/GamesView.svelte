@@ -111,6 +111,22 @@
                 'KJV Scripture & civic character morals integrated into every grade level',
                 'Isolated COPPA / Families contextual ad wrapper, Parental Gate & School Build flag'
             ]
+        },
+        {
+            id: 'math',
+            title: 'Apex Math: K–12 Mastery Quest',
+            subtitle: 'Sequential Kindergarten-to-Calculus Procedural Mastery Game & Boss Exams',
+            href: '/math/',
+            ctaLabel: '📐 Play Apex Math',
+            description:
+                'Master mathematics sequentially across all 13 grades—from Kindergarten counting, shapes, and basic sums through Elementary fractions, decimals, angles, and PEMDAS, Middle School ratios, signed integers, slope, and Pythagoras, up to High School Algebra I & II, Geometry proofs, Trigonometry, Statistics, and Calculus.',
+            badges: ['Grades K–12 Sequential', 'Procedural Problem Engine', 'COPPA-Safe & Parental Gate', 'Ad-Free School Mode'],
+            highlights: [
+                '54 procedural skill generators across 4 separated grade-band JSON schemas',
+                'Fresh randomized values, validated answer keys, SVG diagrams & step-by-step hints',
+                'Gated Mastery Boss exams (80%+) with KJV Scripture morals & K–12 Honors Diploma',
+                'Isolated COPPA / Families contextual ad wrapper, Parental Gate & School Build flag'
+            ]
         }
     ];
 </script>
@@ -126,7 +142,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : game.id === 'cosmos' ? 'featured-cosmos' : game.id === 'history' ? 'featured-history' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : game.id === 'cosmos' ? 'featured-cosmos' : game.id === 'history' ? 'featured-history' : game.id === 'math' ? 'featured-math' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -200,6 +216,15 @@
                                 <circle cx="18" cy="22" r="2.2" fill="#38bdf8" />
                                 <circle cx="62" cy="22" r="2.2" fill="#ef4444" />
                             </svg>
+                        {:else if game.id === 'math'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#070d1a" stroke="#38bdf8" stroke-width="2.2" />
+                                <path d="M16 58L40 16L64 58H16Z" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round" />
+                                <path d="M22 46H58" stroke="#818cf8" stroke-width="1.6" stroke-dasharray="3 3" />
+                                <text x="27" y="44" font-size="22" font-weight="900" fill="#fde047" font-family="serif">π</text>
+                                <text x="45" y="54" font-size="18" font-weight="900" fill="#38bdf8" font-family="serif">∑</text>
+                                <circle cx="40" cy="16" r="3" fill="#34d399" />
+                            </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
                                 <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
@@ -222,10 +247,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'} class:cosmos-tagline={game.id === 'cosmos'} class:history-tagline={game.id === 'history'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'} class:cosmos-tagline={game.id === 'cosmos'} class:history-tagline={game.id === 'history'} class:math-tagline={game.id === 'math'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'} class:cosmos-badge={game.id === 'cosmos'} class:history-badge={game.id === 'history'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'} class:cosmos-badge={game.id === 'cosmos'} class:history-badge={game.id === 'history'} class:math-badge={game.id === 'math'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -235,12 +260,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : game.id === 'cosmos' ? 'gold-dot' : game.id === 'history' ? 'liberty-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : game.id === 'cosmos' ? 'gold-dot' : game.id === 'history' ? 'liberty-dot' : game.id === 'math' ? 'math-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'} class:cosmos-btn={game.id === 'cosmos'} class:history-btn={game.id === 'history'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'} class:cosmos-btn={game.id === 'cosmos'} class:history-btn={game.id === 'history'} class:math-btn={game.id === 'math'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -482,6 +507,34 @@
     .play-btn.history-btn {
         background: linear-gradient(135deg, #b91c1c, #1d4ed8);
         border-color: rgba(253, 224, 71, 0.55);
+    }
+
+    .game-card.featured-math {
+        border-color: rgba(56, 189, 248, 0.58);
+        background:
+            radial-gradient(circle at top right, rgba(99, 102, 241, 0.16), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.16), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .math-tagline {
+        color: #38bdf8;
+    }
+
+    .math-badge {
+        background: rgba(56, 189, 248, 0.14);
+        border-color: rgba(56, 189, 248, 0.42);
+        color: #bae6fd;
+    }
+
+    .math-dot {
+        color: #38bdf8;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.math-btn {
+        background: linear-gradient(135deg, #0284c7, #4f46e5);
+        border-color: rgba(125, 211, 252, 0.55);
     }
 
     .card-top {

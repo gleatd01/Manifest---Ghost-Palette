@@ -284,6 +284,25 @@ app.get(['/history', '/history/*'], (req, res) => {
     res.sendFile(path.join(__dirname, '../history/dist', 'index.html'));
 });
 
+// Apex Math: /math/ (Sequential K-12 Procedural Math Mastery Game, COPPA-safe ad wrapper & School Mode)
+app.use('/math', (req, res, next) => {
+    if (req.originalUrl === '/math') {
+        return res.redirect(302, '/math/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../math/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/math/assets/*', (req, res) => res.status(404).end());
+app.get(['/math', '/math/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../math/dist', 'index.html'));
+});
+
 // Manifest Planner: /planner/ (separated Task List, Calendar Schedule, Agenda, Gantt & Study Mode app)
 app.use('/planner', (req, res, next) => {
     if (req.originalUrl === '/planner') {

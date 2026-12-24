@@ -43,6 +43,7 @@ jobs:
           npm --prefix python install
           npm --prefix cosmos install
           npm --prefix history install
+          npm --prefix math install
           node --check backend/server.js
           node --check backend/routes/news.js
           node --check backend/services/pythonGame.js
@@ -59,6 +60,7 @@ jobs:
             python/node_modules python/dist \
             cosmos/node_modules cosmos/dist \
             history/node_modules history/dist \
+            math/node_modules math/dist \
             .tmp_assemble_*
 
       - name: Commit and push assembled release for Coolify

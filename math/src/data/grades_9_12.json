@@ -1,0 +1,305 @@
+{
+  "band": "9-12",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original procedural skill templates and summaries authored from scratch. No textbook text or external problem sets.",
+  "grades": [
+    {
+      "id": "grade-9",
+      "gradeNumber": 9,
+      "shortLabel": "9th",
+      "label": "9th Grade — Algebra I",
+      "band": "9-12",
+      "topicTitle": "Quadratics, Inequalities & Exponents",
+      "readingLevel": "Grade 9 (Ages 14-15)",
+      "accentColor": "#0ea5e9",
+      "bossName": "Archon Parabola",
+      "bossTitle": "Lord of Quadratic Curves",
+      "bossGreeting": "Welcome to High School Algebra I! Factor quadratics, locate parabola vertices, and flip inequality signs with precision.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "1 Corinthians 14:40 (KJV)",
+        "verse": "Let all things be done decently and in order.",
+        "moralTitle": "Orderly Logic",
+        "moral": "Clear algebraic steps keep complex problems calm, verifiable, and free of avoidable sign mistakes."
+      },
+      "conceptCards": [
+        {
+          "badge": "QUADRATICS",
+          "title": "Factoring & Zero-Product Rule",
+          "formula": "x² - (r₁+r₂)x + r₁r₂ = (x - r₁)(x - r₂) = 0",
+          "summary": "Find two integers whose sum is the middle coefficient and whose product is the constant term to locate both roots."
+        },
+        {
+          "badge": "PARABOLAS",
+          "title": "Vertex of y = ax² + bx + c",
+          "formula": "x_v = -b / (2a),  y_v = f(x_v)",
+          "summary": "The axis of symmetry sits at -b/(2a); plugging that x-value back into the function gives the exact turning point."
+        },
+        {
+          "badge": "INEQUALITIES",
+          "title": "Reverse on Negative Division",
+          "formula": "-3x ≤ 12  →  x ≥ -4",
+          "summary": "Whenever you multiply or divide both sides of an inequality by a negative number, flip the inequality arrow."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g9_quad_roots",
+          "generator": "quadratic_roots",
+          "domain": "Quadratics",
+          "label": "Solve Factorable Quadratics",
+          "params": { "maxRoot": 8 }
+        },
+        {
+          "id": "g9_vertex",
+          "generator": "quadratic_vertex",
+          "domain": "Functions",
+          "label": "Parabola Vertex",
+          "params": { "maxH": 6 }
+        },
+        {
+          "id": "g9_ineq",
+          "generator": "linear_inequality",
+          "domain": "Inequalities",
+          "label": "Linear Inequalities (Sign Flip)",
+          "params": { "allowNegativeCoeff": true }
+        },
+        {
+          "id": "g9_exp_adv",
+          "generator": "exponent_laws",
+          "domain": "Exponential Rules",
+          "label": "Advanced Exponent Simplification",
+          "params": { "level": 2 }
+        }
+      ]
+    },
+    {
+      "id": "grade-10",
+      "gradeNumber": 10,
+      "shortLabel": "10th",
+      "label": "10th Grade — Geometry",
+      "band": "9-12",
+      "topicTitle": "Proofs, Congruence, Distance & Right Trig",
+      "readingLevel": "Grade 10 (Ages 15-16)",
+      "accentColor": "#14b8a6",
+      "bossName": "Euclid's Automaton",
+      "bossTitle": "Keeper of Deductive Proofs",
+      "bossGreeting": "No claim stands without reason! Justify triangle proofs, congruence postulates, coordinate distances, and trig ratios.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 25:2 (KJV)",
+        "verse": "It is the glory of God to conceal a thing: but the honour of kings is to search out a matter.",
+        "moralTitle": "Truth Through Proof",
+        "moral": "Deductive geometry teaches us to test claims step by step until truth rests on solid axioms rather than guesswork."
+      },
+      "conceptCards": [
+        {
+          "badge": "PROOFS",
+          "title": "Triangle Congruence Postulates",
+          "formula": "SSS, SAS, ASA, AAS, HL (NOT SSA or AAA)",
+          "summary": "Match corresponding sides and included angles carefully; SSA and AAA alone do not guarantee congruent triangles."
+        },
+        {
+          "badge": "COORDINATE GEOMETRY",
+          "title": "Midpoint & Distance",
+          "formula": "M = ((x₁+x₂)/2, (y₁+y₂)/2)  |  d = √((Δx)² + (Δy)²)",
+          "summary": "Midpoint averages the coordinates; distance applies the Pythagorean theorem to Δx and Δy."
+        },
+        {
+          "badge": "RIGHT TRIG",
+          "title": "SOH · CAH · TOA",
+          "formula": "sin = Opp/Hyp | cos = Adj/Hyp | tan = Opp/Adj",
+          "summary": "Label the side opposite and adjacent to the reference acute angle before writing the reduced ratio."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g10_tri_proof",
+          "generator": "triangle_angle_proof",
+          "domain": "Geometric Proofs",
+          "label": "Triangle Angle-Sum & Exterior Proofs",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g10_cong",
+          "generator": "geometry_congruence_proof",
+          "domain": "Deductive Reasoning",
+          "label": "Congruence & Postulate Proofs",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g10_mid_dist",
+          "generator": "midpoint_distance",
+          "domain": "Coordinate Geometry",
+          "label": "Midpoint & Exact Distance",
+          "params": { "maxCoord": 8 }
+        },
+        {
+          "id": "g10_trig",
+          "generator": "right_trig_ratio",
+          "domain": "Right-Triangle Trig",
+          "label": "Exact sin, cos, tan Ratios",
+          "params": { "level": 1 }
+        }
+      ]
+    },
+    {
+      "id": "grade-11",
+      "gradeNumber": 11,
+      "shortLabel": "11th",
+      "label": "11th Grade — Algebra II & Trig",
+      "band": "9-12",
+      "topicTitle": "Complex Numbers, Logs, Unit Circle & Pre-Calc",
+      "readingLevel": "Grade 11 (Ages 16-17)",
+      "accentColor": "#f97316",
+      "bossName": "Oracle Sinusoid",
+      "bossTitle": "Sovereign of the Unit Circle",
+      "bossGreeting": "Ascend into Algebra II & Trigonometry! Master imaginary numbers, logarithms, radians, exact unit-circle values, and sequences.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Isaiah 40:12 (KJV)",
+        "verse": "Who hath measured the waters in the hollow of his hand, and meted out heaven with the span, and comprehended the dust of the earth in a measure, and weighed the mountains in scales, and the hills in a balance?",
+        "moralTitle": "Wonder at Creation's Design",
+        "moral": "Waves, orbits, and logarithmic spirals echo throughout nature—mathematics lets us read the elegance built into creation."
+      },
+      "conceptCards": [
+        {
+          "badge": "COMPLEX",
+          "title": "Imaginary Unit i",
+          "formula": "i² = -1  |  (a + bi)(c + di) = (ac - bd) + (ad + bc)i",
+          "summary": "Combine real parts with real parts and imaginary parts with imaginary parts, substituting i² = -1 whenever it appears."
+        },
+        {
+          "badge": "LOGARITHMS",
+          "title": "Inverse of Exponents",
+          "formula": "log_b(y) = x  ↔  bˣ = y",
+          "summary": "A logarithm simply asks: what exponent on base b produces y?"
+        },
+        {
+          "badge": "UNIT CIRCLE",
+          "title": "Radians & Exact Trig Values",
+          "formula": "π rad = 180°  |  (cos θ, sin θ) on x² + y² = 1",
+          "summary": "Convert degrees to radians by multiplying by π/180, and read exact cosine (x) and sine (y) coordinates on the unit circle."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g11_complex",
+          "generator": "complex_ops",
+          "domain": "Complex Numbers",
+          "label": "Complex Arithmetic (a + bi)",
+          "params": { "maxAbs": 7 }
+        },
+        {
+          "id": "g11_log",
+          "generator": "log_eval",
+          "domain": "Logarithms",
+          "label": "Evaluate Logarithms",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g11_unit",
+          "generator": "unit_circle_exact",
+          "domain": "Trigonometry",
+          "label": "Exact Unit Circle Values",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g11_rad",
+          "generator": "radian_degree",
+          "domain": "Trigonometry",
+          "label": "Radians ↔ Degrees",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g11_seq",
+          "generator": "seq_or_comp",
+          "domain": "Pre-Calculus",
+          "label": "Sequences & Function Composition",
+          "params": { "level": 1 }
+        }
+      ]
+    },
+    {
+      "id": "grade-12",
+      "gradeNumber": 12,
+      "shortLabel": "12th",
+      "label": "12th Grade — Stats & Calculus",
+      "band": "9-12",
+      "topicTitle": "Statistics, Probability, Limits, Derivatives & Integrals",
+      "readingLevel": "Grade 12 (Ages 17-18)",
+      "accentColor": "#eab308",
+      "bossName": "Grandmaster Leibniz",
+      "bossTitle": "Apex Guardian of Calculus & Probability",
+      "bossGreeting": "The final summit of K-12 Math! Prove mastery of statistics, combinatorics, limits, derivatives, and definite integrals to earn your Apex Diploma.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "James 1:5 (KJV)",
+        "verse": "If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.",
+        "moralTitle": "Lifelong Stewardship of Wisdom",
+        "moral": "Graduating K-12 mathematics is not the finish line—use your analytical gifts to serve others with integrity and humility."
+      },
+      "conceptCards": [
+        {
+          "badge": "STATISTICS",
+          "title": "Mean, Median & Combinatorics",
+          "formula": "C(n, r) = n! / (r!(n - r)!)",
+          "summary": "Mean averages all values; median is the center of sorted data; combinations count unordered selections."
+        },
+        {
+          "badge": "DERIVATIVES",
+          "title": "Power Rule & Limits",
+          "formula": "d/dx [c·xⁿ] = c·n·xⁿ⁻¹",
+          "summary": "Limits evaluate behavior near a point (factor to cancel 0/0 holes); derivatives measure instantaneous rate of change."
+        },
+        {
+          "badge": "INTEGRALS",
+          "title": "Fundamental Theorem of Calculus",
+          "formula": "∫ₐᵇ c·xⁿ dx = [c·xⁿ⁺¹/(n+1)] evaluated from a to b",
+          "summary": "A definite integral computes the signed area under a curve by subtracting the antiderivative at the lower bound from the upper bound."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g12_stats",
+          "generator": "stats_mean_median",
+          "domain": "Statistics",
+          "label": "Mean & Median Analysis",
+          "params": { "size": 5 }
+        },
+        {
+          "id": "g12_prob",
+          "generator": "probability_comb",
+          "domain": "Probability & Combinatorics",
+          "label": "Combinations & Exact Probability",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g12_limit",
+          "generator": "limit_eval",
+          "domain": "Calculus — Limits",
+          "label": "Algebraic Limits (Factorable 0/0)",
+          "params": { "maxA": 7 }
+        },
+        {
+          "id": "g12_deriv",
+          "generator": "derivative_power",
+          "domain": "Calculus — Derivatives",
+          "label": "Power Rule Derivative Evaluation",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g12_integ",
+          "generator": "definite_integral",
+          "domain": "Calculus — Integrals",
+          "label": "Definite Integrals of Polynomials",
+          "params": { "level": 1 }
+        }
+      ]
+    }
+  ]
+}

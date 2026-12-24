@@ -13,4 +13,5 @@ typing/dist
 python/dist
 cosmos/dist
 history/dist
+math/dist
 .tmp_assemble_*

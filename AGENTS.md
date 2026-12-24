@@ -15,6 +15,7 @@
 | **Python.io** | `/python/` | `gleatd01/manifest-python` | `../manifest-python` |
 | **Genesis Worlds** | `/cosmos/` | `gleatd01/manifest-cosmos` | `../manifest-cosmos` |
 | **Liberty Quest: K–12 U.S. History** | `/history/` | `gleatd01/manifest-history` | `../manifest-history` |
+| **Apex Math: K–12 Mastery Quest** | `/math/` | `gleatd01/manifest-math` | `../manifest-math` |
 | **Piano Trainer** | `/piano/` | `gleatd01/manifest-piano` | `../manifest-piano` |
 
 ---

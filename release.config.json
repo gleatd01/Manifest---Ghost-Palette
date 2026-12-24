@@ -26,6 +26,7 @@
     { "id": "python", "repo": "manifest-python", "branch": "main", "dir": "python", "build": true },
     { "id": "cosmos", "repo": "manifest-cosmos", "branch": "main", "dir": "cosmos", "build": true },
     { "id": "history", "repo": "manifest-history", "branch": "main", "dir": "history", "build": true },
+    { "id": "math", "repo": "manifest-math", "branch": "main", "dir": "math", "build": true },
     { "id": "pianoteacher", "repo": "manifest-pianoteacher", "branch": "main", "dir": "pianoteacher", "build": false },
     { "id": "piano", "repo": "manifest-piano", "branch": "main", "dir": "piano", "build": false }
   ]

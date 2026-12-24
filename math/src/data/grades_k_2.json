@@ -1,0 +1,220 @@
+{
+  "band": "K-2",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original procedural skill templates and summaries authored from scratch. No textbook text or external problem sets.",
+  "grades": [
+    {
+      "id": "grade-k",
+      "gradeNumber": 0,
+      "shortLabel": "K",
+      "label": "Kindergarten",
+      "band": "K-2",
+      "topicTitle": "Counting, Shapes & First Sums",
+      "readingLevel": "Early Reader (Ages 5-6)",
+      "accentColor": "#38bdf8",
+      "bossName": "Captain Tally",
+      "bossTitle": "Guardian of the Number Meadow",
+      "bossGreeting": "Welcome, young counter! Show me you can count, spot shapes, and add small numbers to unlock 1st Grade.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 5,
+      "scripture": {
+        "reference": "Psalm 147:4 (KJV)",
+        "verse": "He telleth the number of the stars; he calleth them all by their names.",
+        "moralTitle": "Careful Counting",
+        "moral": "Even the biggest sky is full of exact numbers. Taking your time to count carefully honors truth and order."
+      },
+      "conceptCards": [
+        {
+          "badge": "COUNTING",
+          "title": "One-to-One Counting",
+          "formula": "1, 2, 3, 4, 5 ...",
+          "summary": "Touch or point to each item once as you count so you never skip one or count it twice."
+        },
+        {
+          "badge": "SHAPES",
+          "title": "Sides & Corners",
+          "formula": "Triangle = 3 | Square = 4 | Circle = 0",
+          "summary": "You can tell flat shapes apart by counting their straight sides and sharp corners."
+        },
+        {
+          "badge": "ADDING",
+          "title": "Putting Groups Together",
+          "formula": "3 + 2 = 5",
+          "summary": "Addition joins two small groups into one total. Start at the bigger number and count forward."
+        }
+      ],
+      "skills": [
+        {
+          "id": "k_count",
+          "generator": "count_objects",
+          "domain": "Counting & Cardinality",
+          "label": "Count Objects (1-12)",
+          "params": { "min": 3, "max": 12 }
+        },
+        {
+          "id": "k_compare",
+          "generator": "compare_numbers",
+          "domain": "Number Sense",
+          "label": "Greater or Smaller (1-20)",
+          "params": { "min": 1, "max": 20 }
+        },
+        {
+          "id": "k_shapes",
+          "generator": "identify_shape",
+          "domain": "Geometry",
+          "label": "Identify 2D Shapes",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "k_add",
+          "generator": "add_basic",
+          "domain": "Operations",
+          "label": "Add Within 10",
+          "params": { "min": 1, "max": 5 }
+        }
+      ]
+    },
+    {
+      "id": "grade-1",
+      "gradeNumber": 1,
+      "shortLabel": "1st",
+      "label": "1st Grade",
+      "band": "K-2",
+      "topicTitle": "Add, Subtract & Place Value",
+      "readingLevel": "Grade 1 (Ages 6-7)",
+      "accentColor": "#22d3ee",
+      "bossName": "Ranger Ten-Frame",
+      "bossTitle": "Keeper of Tens and Ones",
+      "bossGreeting": "You made it to 1st Grade! Solve sums, differences, missing numbers, and tens-and-ones to pass my checkpoint.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 5,
+      "scripture": {
+        "reference": "Proverbs 2:6 (KJV)",
+        "verse": "For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.",
+        "moralTitle": "Joy in Learning",
+        "moral": "Every puzzle you solve strengthens your mind. Ask for wisdom and keep practicing when a problem feels tricky."
+      },
+      "conceptCards": [
+        {
+          "badge": "FACT FAMILIES",
+          "title": "Addition & Subtraction Links",
+          "formula": "7 + 5 = 12  ↔  12 - 5 = 7",
+          "summary": "Subtraction undoes addition. You can check any subtraction answer by adding the parts back together."
+        },
+        {
+          "badge": "PLACE VALUE",
+          "title": "Tens and Ones",
+          "formula": "46 = 4 tens + 6 ones",
+          "summary": "The left digit in a two-digit number counts groups of ten; the right digit counts single ones."
+        },
+        {
+          "badge": "MISSING PARTS",
+          "title": "Find the Mystery Number",
+          "formula": "6 + ? = 11  →  ? = 5",
+          "summary": "Count up from the known part to the total to uncover the missing number in an equation."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g1_sub",
+          "generator": "sub_basic",
+          "domain": "Operations",
+          "label": "Subtract Within 20",
+          "params": { "min": 8, "max": 20 }
+        },
+        {
+          "id": "g1_missing",
+          "generator": "missing_addend",
+          "domain": "Algebraic Thinking",
+          "label": "Missing Addend",
+          "params": { "maxSum": 18 }
+        },
+        {
+          "id": "g1_place",
+          "generator": "place_value",
+          "domain": "Base Ten",
+          "label": "Tens & Ones",
+          "params": { "digits": 2 }
+        },
+        {
+          "id": "g1_word",
+          "generator": "word_add_sub",
+          "domain": "Word Problems",
+          "label": "Everyday Story Problems",
+          "params": { "max": 15 }
+        }
+      ]
+    },
+    {
+      "id": "grade-2",
+      "gradeNumber": 2,
+      "shortLabel": "2nd",
+      "label": "2nd Grade",
+      "band": "K-2",
+      "topicTitle": "Two-Digit Math, Coins & Skip Counting",
+      "readingLevel": "Grade 2 (Ages 7-8)",
+      "accentColor": "#34d399",
+      "bossName": "Merchant Pennywise",
+      "bossTitle": "Master of the Village Market",
+      "bossGreeting": "Step up to the market stall! Count coins, skip-count patterns, and build equal groups to graduate the Primary Band.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 5,
+      "scripture": {
+        "reference": "Proverbs 16:11 (KJV)",
+        "verse": "A just weight and balance are the LORD'S: all the weights of the bag are his work.",
+        "moralTitle": "Honest Counting",
+        "moral": "Counting money and measures accurately helps us treat neighbors fairly and keep every promise."
+      },
+      "conceptCards": [
+        {
+          "badge": "BASE TEN",
+          "title": "Add & Subtract Two-Digit Numbers",
+          "formula": "34 + 25 = (30+20) + (4+5) = 59",
+          "summary": "Break two-digit numbers into tens and ones, combine each place, and regroup 10 ones into 1 ten when needed."
+        },
+        {
+          "badge": "COINS",
+          "title": "U.S. Coin Values",
+          "formula": "Quarter = 25¢ | Dime = 10¢ | Nickel = 5¢ | Penny = 1¢",
+          "summary": "Start counting from the largest coin value first, then add smaller coins one step at a time."
+        },
+        {
+          "badge": "EQUAL GROUPS",
+          "title": "Foundations of Multiplication",
+          "formula": "4 rows of 3 = 3 + 3 + 3 + 3 = 12",
+          "summary": "Skip-counting equal groups prepares you for multiplication tables in 3rd Grade."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g2_twodigit",
+          "generator": "two_digit_add_sub",
+          "domain": "Base Ten",
+          "label": "Two-Digit Add & Subtract",
+          "params": { "min": 14, "max": 85 }
+        },
+        {
+          "id": "g2_skip",
+          "generator": "skip_count",
+          "domain": "Patterns",
+          "label": "Skip Counting Patterns",
+          "params": { "maxStep": 10 }
+        },
+        {
+          "id": "g2_coins",
+          "generator": "coin_value",
+          "domain": "Measurement & Money",
+          "label": "Count Coin Totals",
+          "params": { "maxCoins": 4 }
+        },
+        {
+          "id": "g2_groups",
+          "generator": "equal_groups",
+          "domain": "Equal Groups",
+          "label": "Arrays & Equal Groups",
+          "params": { "maxRows": 5, "maxCols": 6 }
+        }
+      ]
+    }
+  ]
+}

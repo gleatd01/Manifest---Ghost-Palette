@@ -1,0 +1,220 @@
+{
+  "band": "3-5",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original procedural skill templates and summaries authored from scratch. No textbook text or external problem sets.",
+  "grades": [
+    {
+      "id": "grade-3",
+      "gradeNumber": 3,
+      "shortLabel": "3rd",
+      "label": "3rd Grade",
+      "band": "3-5",
+      "topicTitle": "Multiplication, Fractions & Area",
+      "readingLevel": "Grade 3 (Ages 8-9)",
+      "accentColor": "#f59e0b",
+      "bossName": "Architect Gridlock",
+      "bossTitle": "Builder of the Fraction Courtyard",
+      "bossGreeting": "Welcome to the Elementary Builders Guild! Master times tables, fair shares, and rectangle areas to advance.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Psalm 90:12 (KJV)",
+        "verse": "So teach us to number our days, that we may apply our hearts unto wisdom.",
+        "moralTitle": "Wise Use of Time",
+        "moral": "Multiplying small daily habits of practice adds up to extraordinary skill over the weeks and years."
+      },
+      "conceptCards": [
+        {
+          "badge": "MULTIPLICATION",
+          "title": "Times & Division Facts",
+          "formula": "6 × 7 = 42  ↔  42 ÷ 6 = 7",
+          "summary": "Multiplication counts equal groups quickly; division splits a total evenly into equal groups."
+        },
+        {
+          "badge": "FRACTIONS",
+          "title": "Parts of a Whole",
+          "formula": "Numerator (shaded) / Denominator (equal parts)",
+          "summary": "The bottom number tells how many equal slices make one whole; the top number counts the slices selected."
+        },
+        {
+          "badge": "GEOMETRY",
+          "title": "Area vs. Perimeter",
+          "formula": "Area = L × W  |  Perimeter = 2L + 2W",
+          "summary": "Area measures the square units covering the inside; perimeter measures the fence around the outside."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g3_mul",
+          "generator": "mul_facts",
+          "domain": "Multiplication",
+          "label": "Multiplication Facts (2-12)",
+          "params": { "min": 2, "max": 12 }
+        },
+        {
+          "id": "g3_div",
+          "generator": "div_facts",
+          "domain": "Division",
+          "label": "Division Facts",
+          "params": { "min": 2, "max": 12 }
+        },
+        {
+          "id": "g3_frac",
+          "generator": "fraction_visual",
+          "domain": "Fractions",
+          "label": "Read Visual Fraction Bars",
+          "params": { "maxDenom": 8 }
+        },
+        {
+          "id": "g3_rect",
+          "generator": "rect_area_perimeter",
+          "domain": "Measurement",
+          "label": "Rectangle Area & Perimeter",
+          "params": { "min": 3, "max": 12 }
+        }
+      ]
+    },
+    {
+      "id": "grade-4",
+      "gradeNumber": 4,
+      "shortLabel": "4th",
+      "label": "4th Grade",
+      "band": "3-5",
+      "topicTitle": "Multi-Digit Ops, Equivalent Fractions & Angles",
+      "readingLevel": "Grade 4 (Ages 9-10)",
+      "accentColor": "#fb923c",
+      "bossName": "Captain Protractor",
+      "bossTitle": "Navigator of Angles & Factors",
+      "bossGreeting": "Steady your compass, scholar! Tackle larger products, clean quotients, equivalent fractions, and angles.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 11:1 (KJV)",
+        "verse": "A false balance is abomination to the LORD: but a just weight is his delight.",
+        "moralTitle": "Balanced Fractions",
+        "moral": "Equivalent fractions stay fair and balanced only when we scale the numerator and denominator by the exact same factor."
+      },
+      "conceptCards": [
+        {
+          "badge": "MULTI-DIGIT",
+          "title": "Partial Products",
+          "formula": "24 × 6 = (20 × 6) + (4 × 6) = 144",
+          "summary": "Break larger numbers by place value, multiply each part cleanly, and add the partial products together."
+        },
+        {
+          "badge": "EQUIVALENCE",
+          "title": "Equivalent Fractions",
+          "formula": "2/3 = (2×4)/(3×4) = 8/12",
+          "summary": "Multiplying or dividing both top and bottom by the same nonzero number keeps the fraction's value identical."
+        },
+        {
+          "badge": "ANGLES",
+          "title": "Classify Angles by Degrees",
+          "formula": "Acute < 90° | Right = 90° | Obtuse > 90°",
+          "summary": "Compare any opening to a square 90° corner to tell immediately if it is acute, right, obtuse, or straight (180°)."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g4_multidigit",
+          "generator": "multi_digit_mul",
+          "domain": "Base Ten",
+          "label": "Multi-Digit Multiplication",
+          "params": { "minA": 12, "maxA": 49, "minB": 3, "maxB": 9 }
+        },
+        {
+          "id": "g4_div",
+          "generator": "clean_division",
+          "domain": "Base Ten",
+          "label": "Long Division (Exact)",
+          "params": { "minDivisor": 3, "maxDivisor": 9, "minQuot": 12, "maxQuot": 45 }
+        },
+        {
+          "id": "g4_equiv",
+          "generator": "equiv_fraction",
+          "domain": "Fractions",
+          "label": "Equivalent Fractions",
+          "params": { "maxScale": 5 }
+        },
+        {
+          "id": "g4_angles",
+          "generator": "angle_type",
+          "domain": "Geometry",
+          "label": "Angle Classification",
+          "params": { "includeStraight": true }
+        }
+      ]
+    },
+    {
+      "id": "grade-5",
+      "gradeNumber": 5,
+      "shortLabel": "5th",
+      "label": "5th Grade",
+      "band": "3-5",
+      "topicTitle": "Decimals, Unlike Fractions, Volume & PEMDAS",
+      "readingLevel": "Grade 5 (Ages 10-11)",
+      "accentColor": "#f43f5e",
+      "bossName": "Professor Cuboid",
+      "bossTitle": "Dean of the Decimal Foundry",
+      "bossGreeting": "Final elementary summit! Conquer decimals, unlike fractions, 3D volume, and order of operations to enter Middle School.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 3:5 (KJV)",
+        "verse": "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
+        "moralTitle": "Humble Checking",
+        "moral": "Even strong mathematicians double-check their steps. Humility lets us catch tiny decimal errors before they grow."
+      },
+      "conceptCards": [
+        {
+          "badge": "DECIMALS",
+          "title": "Line Up Decimal Points",
+          "formula": "3.45 + 1.20 = 4.65",
+          "summary": "When adding or subtracting decimals, align tenths with tenths and hundredths with hundredths."
+        },
+        {
+          "badge": "VOLUME",
+          "title": "Rectangular Prism Volume",
+          "formula": "V = Length × Width × Height",
+          "summary": "Volume counts how many unit cubes fill a 3D box: multiply the base area by the height."
+        },
+        {
+          "badge": "PEMDAS",
+          "title": "Order of Operations",
+          "formula": "Parentheses → Exponents → Mult/Div → Add/Sub",
+          "summary": "Evaluate inside parentheses first, then multiply or divide left-to-right before adding or subtracting."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g5_dec",
+          "generator": "decimal_ops",
+          "domain": "Decimals",
+          "label": "Decimal Add & Subtract",
+          "params": { "maxWhole": 12 }
+        },
+        {
+          "id": "g5_frac_add",
+          "generator": "fraction_add_unlike",
+          "domain": "Fractions",
+          "label": "Add Unlike Fractions",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g5_vol",
+          "generator": "prism_volume",
+          "domain": "3D Measurement",
+          "label": "Rectangular Prism Volume",
+          "params": { "min": 2, "max": 9 }
+        },
+        {
+          "id": "g5_pemdas",
+          "generator": "order_of_ops",
+          "domain": "Algebraic Thinking",
+          "label": "Order of Operations",
+          "params": { "level": 1 }
+        }
+      ]
+    }
+  ]
+}

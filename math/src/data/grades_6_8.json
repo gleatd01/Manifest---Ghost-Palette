@@ -1,0 +1,220 @@
+{
+  "band": "6-8",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original procedural skill templates and summaries authored from scratch. No textbook text or external problem sets.",
+  "grades": [
+    {
+      "id": "grade-6",
+      "gradeNumber": 6,
+      "shortLabel": "6th",
+      "label": "6th Grade",
+      "band": "6-8",
+      "topicTitle": "Ratios, Percents, Coordinates & Expressions",
+      "readingLevel": "Grade 6 (Ages 11-12)",
+      "accentColor": "#a855f7",
+      "bossName": "Warden Ratio",
+      "bossTitle": "Steward of the Coordinate Compass",
+      "bossGreeting": "Welcome to Middle School Mathematics! Prove your mastery of unit rates, percents, quadrants, and algebraic expressions.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 4:7 (KJV)",
+        "verse": "Wisdom is the principal thing; therefore get wisdom: and with all thy getting get understanding.",
+        "moralTitle": "Seeking Understanding",
+        "moral": "Knowing why a ratio or percent works—not merely memorizing a shortcut—gives you lasting understanding."
+      },
+      "conceptCards": [
+        {
+          "badge": "RATIOS",
+          "title": "Unit Rates",
+          "formula": "Rate per 1 = Total Quantity ÷ Number of Units",
+          "summary": "Dividing total cost or distance by the number of items or hours reveals the speed or price for a single unit."
+        },
+        {
+          "badge": "PERCENTS",
+          "title": "Percent Means Per 100",
+          "formula": "p% of N = (p / 100) × N",
+          "summary": "Convert a percentage to a fraction over 100 or a decimal, then multiply by the whole amount."
+        },
+        {
+          "badge": "ALGEBRA",
+          "title": "Evaluate Expressions",
+          "formula": "If x = 4, then 3x + 5 = 3(4) + 5 = 17",
+          "summary": "Substitute the given number cleanly in place of the variable and follow the order of operations."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g6_ratio",
+          "generator": "ratio_unit_rate",
+          "domain": "Ratios & Rates",
+          "label": "Unit Rates & Scaling",
+          "params": { "maxUnit": 15 }
+        },
+        {
+          "id": "g6_pct",
+          "generator": "percent_of",
+          "domain": "Percents",
+          "label": "Percent of a Number",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g6_quad",
+          "generator": "coord_quadrant",
+          "domain": "Coordinate Plane",
+          "label": "Four-Quadrant Points",
+          "params": { "maxAbs": 12 }
+        },
+        {
+          "id": "g6_expr",
+          "generator": "eval_expr",
+          "domain": "Expressions",
+          "label": "Evaluate Algebraic Expressions",
+          "params": { "maxVal": 9 }
+        }
+      ]
+    },
+    {
+      "id": "grade-7",
+      "gradeNumber": 7,
+      "shortLabel": "7th",
+      "label": "7th Grade",
+      "band": "6-8",
+      "topicTitle": "Signed Numbers, Proportions, Equations & Circles",
+      "readingLevel": "Grade 7 (Ages 12-13)",
+      "accentColor": "#ec4899",
+      "bossName": "Magistrate Balance",
+      "bossTitle": "Arbitrator of Equations",
+      "bossGreeting": "Every equation is a scale! Balance negative integers, proportions, two-step linear equations, and circle measures.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 18:15 (KJV)",
+        "verse": "The heart of the prudent getteth knowledge; and the ear of the wise seeketh knowledge.",
+        "moralTitle": "Careful Listening",
+        "moral": "Paying close attention to negative signs and hidden details separates rushed guesses from wise solutions."
+      },
+      "conceptCards": [
+        {
+          "badge": "INTEGERS",
+          "title": "Signed Number Rules",
+          "formula": "a - (-b) = a + b  |  (-a)(-b) = +ab",
+          "summary": "Subtracting a negative moves right on the number line; multiplying two negatives yields a positive."
+        },
+        {
+          "badge": "EQUATIONS",
+          "title": "Two-Step Linear Solving",
+          "formula": "ax + b = c  →  x = (c - b) / a",
+          "summary": "Undo addition or subtraction on both sides first, then undo multiplication or division to isolate x."
+        },
+        {
+          "badge": "CIRCLES",
+          "title": "Circumference & Area",
+          "formula": "C = 2πr  |  A = πr²",
+          "summary": "Radius goes from center to edge (half the diameter). Keep answers exact in terms of π whenever asked."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g7_signed",
+          "generator": "signed_int_ops",
+          "domain": "Rational Numbers",
+          "label": "Negative Integer Operations",
+          "params": { "maxAbs": 15 }
+        },
+        {
+          "id": "g7_prop",
+          "generator": "proportion_solve",
+          "domain": "Proportions",
+          "label": "Solve Proportions",
+          "params": { "maxScale": 6 }
+        },
+        {
+          "id": "g7_twostep",
+          "generator": "two_step_linear",
+          "domain": "Linear Equations",
+          "label": "Two-Step Linear Equations",
+          "params": { "maxCoeff": 9 }
+        },
+        {
+          "id": "g7_circle",
+          "generator": "circle_measure",
+          "domain": "Geometry",
+          "label": "Circle Circumference & Area (Exact π)",
+          "params": { "maxRadius": 11 }
+        }
+      ]
+    },
+    {
+      "id": "grade-8",
+      "gradeNumber": 8,
+      "shortLabel": "8th",
+      "label": "8th Grade",
+      "band": "6-8",
+      "topicTitle": "Slope, Exponents, Pythagoras & Linear Systems",
+      "readingLevel": "Grade 8 (Ages 13-14)",
+      "accentColor": "#6366f1",
+      "bossName": "Sentinel Vector",
+      "bossTitle": "Gatekeeper of High School Math",
+      "bossGreeting": "You stand at the gateway to High School! Conquer slope, exponent laws, right triangles, and systems of equations.",
+      "passThresholdPct": 80,
+      "bossQuestionCount": 6,
+      "scripture": {
+        "reference": "Proverbs 22:29 (KJV)",
+        "verse": "Seest thou a man diligent in his business? he shall stand before kings; he shall not stand before mean men.",
+        "moralTitle": "Diligence Builds Mastery",
+        "moral": "Stepping steadily through multi-step problems trains endurance and excellence for every future calling."
+      },
+      "conceptCards": [
+        {
+          "badge": "LINEAR",
+          "title": "Slope Between Two Points",
+          "formula": "m = (y₂ - y₁) / (x₂ - x₁)",
+          "summary": "Slope measures vertical rise divided by horizontal run between any two points on a straight line."
+        },
+        {
+          "badge": "EXPONENTS",
+          "title": "Product, Quotient & Power Laws",
+          "formula": "aᵐ · aⁿ = aᵐ⁺ⁿ  |  (aᵐ)ⁿ = aᵐⁿ",
+          "summary": "When bases match, add exponents to multiply, subtract to divide, and multiply for a power of a power."
+        },
+        {
+          "badge": "PYTHAGORAS",
+          "title": "Right Triangle Theorem",
+          "formula": "a² + b² = c²",
+          "summary": "The sum of the squares of the two perpendicular legs equals the square of the longest side (hypotenuse c)."
+        }
+      ],
+      "skills": [
+        {
+          "id": "g8_slope",
+          "generator": "slope_two_points",
+          "domain": "Linear Functions",
+          "label": "Slope Between Two Points",
+          "params": { "maxCoord": 9 }
+        },
+        {
+          "id": "g8_exp",
+          "generator": "exponent_laws",
+          "domain": "Exponents",
+          "label": "Laws of Exponents",
+          "params": { "level": 1 }
+        },
+        {
+          "id": "g8_pyth",
+          "generator": "pythagorean_triple",
+          "domain": "Geometry",
+          "label": "Pythagorean Theorem",
+          "params": { "maxScale": 3 }
+        },
+        {
+          "id": "g8_sys",
+          "generator": "linear_system",
+          "domain": "Systems of Equations",
+          "label": "Solve 2×2 Linear Systems",
+          "params": { "maxSol": 7 }
+        }
+      ]
+    }
+  ]
+}

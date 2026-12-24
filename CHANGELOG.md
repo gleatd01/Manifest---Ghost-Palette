@@ -2,6 +2,15 @@
 
 > Running history in **News Reel Post Form** (newest post first). Never delete previous entries — prepend a new `## [YYYY-MM-DD] ...` post block for every user-facing release so the News Reel pulls announcements automatically.
 
+## [2026-12-24] Added Apex Math: K–12 Mastery Quest (/math/) to Manifest Games
+- **App:** Manifest Core
+- **Category:** Game Drop
+- **Accent:** #38bdf8
+- **Link:** /math/ | Play Apex Math →
+- **Pinned:** false
+
+Integrated **Apex Math: K–12 Mastery Quest** (`/math/`) into Manifest Core, the Games tab, Docker build pipeline, and live News Reel changelog syndication—featuring 13 sequential grades from Kindergarten through Calculus with 54 procedural math generators, inline SVG diagrams, KJV Scripture morals, and COPPA-safe ad-wrapper + Ad-Free School Mode support.
+
 ## [2026-12-24] Direct Bible & Tools Navigation, Scripture QR Codes & /bible Route
 - **App:** Manifest Core
 - **Category:** Update
