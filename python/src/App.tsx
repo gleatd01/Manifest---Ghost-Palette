@@ -26,6 +26,7 @@ import {
   SelfSnapshot
 } from './types/game';
 import { SKINS, getSkin } from './data/skins';
+import { ARENA_MORALS, pickRunMoral } from './data/scripture';
 import { sfx } from './utils/sfx';
 import { PythonRenderer } from './engine/renderer';
 import { ClientWorldState } from './engine/worldState';
@@ -929,6 +930,14 @@ export const App: React.FC = () => {
               <p className="mt-1 text-xs font-medium text-slate-300">
                 Eat orbs, grow endlessly—and when you turn gigantic, tiny snakes vanish right beneath your scales!
               </p>
+              <div className="mt-2.5 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-left">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  📖 {ARENA_MORALS[0].title} · {ARENA_MORALS[0].reference}
+                </div>
+                <p className="mt-0.5 text-[11px] italic text-amber-100/95 leading-snug">
+                  “{ARENA_MORALS[0].verse}”
+                </p>
+              </div>
             </div>
 
             {/* Online / Offline Mode Switcher */}
@@ -1064,6 +1073,20 @@ export const App: React.FC = () => {
                 <div className="text-base font-black text-sky-300">{death.hiddenMicroCount}</div>
               </div>
             </div>
+
+            {(() => {
+              const runMoral = pickRunMoral(death.finalMass, death.kills);
+              return (
+                <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 p-3 text-left">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    <span>📖 {runMoral.title}</span>
+                    <span>{runMoral.reference}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] italic text-amber-100 leading-snug">“{runMoral.verse}”</p>
+                  <p className="mt-1 text-[11px] text-slate-300 leading-snug">{runMoral.moral}</p>
+                </div>
+              );
+            })()}
 
             <div className="flex gap-2">
               <button

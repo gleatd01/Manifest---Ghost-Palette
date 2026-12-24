@@ -308,5 +308,119 @@ export const STORIES: StoryDef[] = [
       'The Wind blew fierce gusts, yet the traveler hugged his coat tighter.',
       'Then the Sun smiled warmly, and the traveler happily took off his coat!'
     ]
+  },
+  {
+    id: 'bible_creation_light',
+    title: 'Bible Story: God Made the Light',
+    source: 'Genesis 1 (KJV, Public Domain) • Moral: God Made a Good World',
+    stage: 3,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'All Home + Top Row',
+    targetWpm: 13,
+    ageNote: 'Ages 7-8 • Bible Story',
+    tip: 'Moral: God made the whole world good—take good care of His creation!',
+    coverColor: '#fde047',
+    emoji: '🌅',
+    pages: [
+      'In the beginning God created the heaven and the earth.',
+      'And God said, Let there be light: and there was light.',
+      'God made the bright sun for the day and the glowing stars for the night.',
+      'God saw every thing that he had made, and, behold, it was very good.'
+    ]
+  },
+  {
+    id: 'bible_good_shepherd',
+    title: 'Bible Verse: The Good Shepherd',
+    source: 'Psalm 23:1-4 (KJV, Public Domain) • Moral: Trust & Peace',
+    stage: 4,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'Smooth Flow + Peace',
+    targetWpm: 14,
+    ageNote: 'Ages 7-8 • Bible Scripture',
+    tip: 'Moral: You never have to be afraid because God watches over you like a caring shepherd.',
+    coverColor: '#86efac',
+    emoji: '🐑',
+    pages: [
+      'The LORD is my shepherd; I shall not want.',
+      'He maketh me to lie down in green pastures: he leadeth me beside the still waters.',
+      'He restoreth my soul: he leadeth me in the paths of righteousness for his name sake.',
+      'I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.'
+    ]
+  },
+  {
+    id: 'bible_david_goliath',
+    title: 'Bible Story: Brave Young David',
+    source: '1 Samuel 17 (KJV, Public Domain) • Moral: Courage in God',
+    stage: 5,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'Bottom Row + Courage',
+    targetWpm: 15,
+    ageNote: 'Ages 7-8 • Bible Story',
+    tip: 'Moral: Even when you feel small, courage comes from trusting God!',
+    coverColor: '#7dd3fc',
+    emoji: '🛡️',
+    pages: [
+      'Young shepherd David brought bread and cheese to his brothers at camp.',
+      'A giant named Goliath shouted every day and scared the whole army.',
+      'David picked five smooth stones from the brook and trusted in the LORD.',
+      'With faith and courage, little David stood tall and won the battle!'
+    ]
+  },
+  {
+    id: 'bible_good_samaritan',
+    title: 'Bible Parable: The Good Samaritan',
+    source: 'Luke 10:25-37 (KJV, Public Domain) • Moral: Love Your Neighbor',
+    stage: 6,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'Kindness + Accuracy',
+    targetWpm: 16,
+    ageNote: 'Ages 7-8 • Bible Parable',
+    tip: 'Moral: A true neighbor stops to show kindness to anyone who needs help.',
+    coverColor: '#fca5a5',
+    emoji: '❤️',
+    pages: [
+      'A traveler fell on a dusty road and was hurt and left all alone.',
+      'Two busy men walked right past on the other side of the road.',
+      'Then a kind Samaritan stopped, bandaged his hurts, and cared for him.',
+      'Jesus teaches us to go and show that same loving kindness to everyone!'
+    ]
+  },
+  {
+    id: 'bible_daniel_lions',
+    title: 'Bible Story: Daniel and the Lions',
+    source: 'Daniel 6 (KJV, Public Domain) • Moral: Stay Faithful & Honest',
+    stage: 7,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'Faithfulness + Rhythm',
+    targetWpm: 17,
+    ageNote: 'Ages 7-8 • Bible Story',
+    tip: 'Moral: Keep doing what is right and honest even when it is hard!',
+    coverColor: '#fdba74',
+    emoji: '🦁',
+    pages: [
+      'Daniel worked honestly and prayed to God three times every single day.',
+      'Unfair leaders made a bad law and threw brave Daniel into the lions den.',
+      'All night long, God sent his angel to shut the hungry lions mouths.',
+      'In the morning Daniel walked out safe, and everyone praised the living God!'
+    ]
+  },
+  {
+    id: 'bible_golden_rule',
+    title: 'Bible Virtues: Golden Rule & Fruit of the Spirit',
+    source: 'Matthew 7:12 & Galatians 5:22-23 (KJV, Public Domain) • Moral: Kindness & Self-Control',
+    stage: 8,
+    stageName: 'Bible Stories & Virtues',
+    focusKeys: 'All Keys + Virtues',
+    targetWpm: 18,
+    ageNote: 'Ages 7-8 • Bible Scripture',
+    tip: 'Moral: Treat others the way you want to be treated, with love, joy, peace, and patience.',
+    coverColor: '#c4b5fd',
+    emoji: '📖',
+    pages: [
+      'All things whatsoever ye would that men should do to you, do ye even so to them.',
+      'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
+      'The fruit of the Spirit is love, joy, peace, longsuffering, gentleness, goodness, faith,',
+      'Meekness, temperance: against such there is no law. Be kind and stay true!'
+    ]
   }
 ];

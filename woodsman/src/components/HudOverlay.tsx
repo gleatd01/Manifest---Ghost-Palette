@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { MessageSquare, Send, Settings, Skull, Users, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { BookOpen, MessageSquare, Send, Settings, Skull, Users, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { CharacterSave, ChatMessage, DerivedStats, HudLiveState } from '../types/game';
 import { CLASSES } from '../data/classes';
 import { getCultivationStage } from '../data/cultivation';
+import { FRONTIER_DEVOTIONALS } from '../data/scripture';
 import { getZone } from '../data/zones';
 import {
   DockButtonIcon,
@@ -77,6 +78,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatChannel, setChatChannel] = useState<'zone' | 'world'>('zone');
   const [chatDraft, setChatDraft] = useState('');
+  const [devotionalOpen, setDevotionalOpen] = useState(false);
+  const [devotionalIdx, setDevotionalIdx] = useState(0);
 
   const vp = useViewport();
   const isCompact = vp.width < 768 || vp.height < 520;
@@ -323,6 +326,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </button>
 
           <div className="flex items-end gap-1">
+            <button
+              type="button"
+              onClick={() => setDevotionalOpen(true)}
+              className="hud-frame flex h-7 w-7 items-center justify-center rounded-full text-amber-300 hover:border-amber-300 hover:text-amber-100"
+              title="Campfire Scripture & Trail Moral"
+              aria-label="Campfire Scripture & Trail Moral"
+            >
+              <BookOpen size={13} />
+            </button>
             {useMobileLayout && (
               <button
                 type="button"
@@ -800,6 +812,59 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
       </div>
+
+      {/* Campfire Scripture & Frontier Moral Modal */}
+      {devotionalOpen && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setDevotionalOpen(false)}
+        >
+          <div
+            className="wood-panel w-full max-w-md rounded-2xl border-2 border-amber-500/70 p-5 text-left text-amber-50 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                📖 Campfire Devotional
+              </span>
+              <span className="text-[10px] font-bold text-stone-300">
+                {FRONTIER_DEVOTIONALS[devotionalIdx].reference}
+              </span>
+            </div>
+            <h3 className="text-lg font-black text-amber-200">
+              {FRONTIER_DEVOTIONALS[devotionalIdx].virtue}
+            </h3>
+            <blockquote className="rounded-xl border border-amber-500/35 bg-black/45 p-3 text-xs italic text-amber-100 leading-relaxed">
+              “{FRONTIER_DEVOTIONALS[devotionalIdx].verse}”
+            </blockquote>
+            <p className="text-xs text-stone-200 leading-relaxed">
+              {FRONTIER_DEVOTIONALS[devotionalIdx].moral}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDevotionalIdx((i) => (i + 1) % FRONTIER_DEVOTIONALS.length)}
+                className="flex-1 rounded-lg border border-amber-500/50 bg-stone-900 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-stone-800"
+              >
+                Next Verse →
+              </button>
+              <a
+                href="/bible"
+                className="rounded-lg border border-sky-400/50 bg-stone-900 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-stone-800"
+              >
+                Open Bible ↗
+              </a>
+              <button
+                type="button"
+                onClick={() => setDevotionalOpen(false)}
+                className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-black text-white hover:bg-amber-500"
+              >
+                Back to Trail
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

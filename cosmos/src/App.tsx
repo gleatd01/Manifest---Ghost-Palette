@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Compass,
   Crosshair,
   HelpCircle,
@@ -16,6 +17,7 @@ import {
 import { CosmosEngine, FACTION_COLORS } from './engine/cosmosEngine';
 import { CosmosRenderer } from './engine/cosmosRenderer';
 import { TouchThruster } from './components/TouchThruster';
+import { CREATION_MORALS, getSectorMoral } from './data/scripture';
 import type { HudSnapshot } from './types/cosmos';
 import { sfx } from './utils/sfx';
 
@@ -47,8 +49,11 @@ export default function App() {
   const [aimMode, setAimMode] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showScripture, setShowScripture] = useState(false);
+  const [scriptureIdx, setScriptureIdx] = useState(0);
   const aimModeRef = useRef(false);
   aimModeRef.current = aimMode;
+  const sectorMoral = getSectorMoral(hud.sector);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -398,15 +403,15 @@ export default function App() {
           </div>
 
           <div className="flex flex-col items-center text-center max-w-lg mt-24 pointer-events-auto">
-            <p className="text-[11px] font-bold tracking-[0.34em] uppercase text-amber-300/85 mb-2">
-              In The Beginning
+            <p className="text-[11px] font-bold tracking-[0.22em] uppercase text-amber-300/90 mb-2">
+              Genesis 1:1 · In The Beginning God Created The Heaven And The Earth
             </p>
             <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-sky-400 drop-shadow-[0_0_25px_rgba(250,204,21,0.35)]">
               GENESIS WORLDS
             </h1>
             <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed max-w-md">
-              Speak the cosmos into existence. Pull stardust into your gravity well, slingshot comets with real
-              collision physics to shatter collectible debris off rival worlds, and claim the galaxy.
+              “And God said, Let there be light: and there was light.” Pull stardust into your gravity well, slingshot
+              comets with real collision physics, and steward a growing galaxy of worlds.
             </p>
 
             <button
@@ -487,6 +492,16 @@ export default function App() {
             {/* Right: Utility Buttons + Mini Radar */}
             <div className="pointer-events-auto flex items-start gap-2">
               <div className="flex flex-col sm:flex-row gap-1.5">
+                <button
+                  onClick={() => {
+                    setScriptureIdx((hud.sector - 1) % CREATION_MORALS.length);
+                    setShowScripture(true);
+                  }}
+                  title="Creation Scripture & Moral"
+                  className="cosmos-panel p-2 rounded-xl text-amber-300 hover:text-amber-200 transition"
+                >
+                  <BookOpen className="w-4 h-4" />
+                </button>
                 <button
                   onClick={() => setShowHelp(true)}
                   title="How to Play"
@@ -656,6 +671,16 @@ export default function App() {
               Every world in this sector orbits under your Genesis banner.
             </p>
 
+            <div className="mt-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-300/35 text-left">
+              <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+                📖 {sectorMoral.dayLabel} · {sectorMoral.reference}
+              </div>
+              <p className="mt-1 text-xs italic text-amber-100 leading-relaxed">“{sectorMoral.verse}”</p>
+              <p className="mt-1.5 text-[11px] text-slate-300">
+                <strong className="text-sky-300">{sectorMoral.moralTitle}:</strong> {sectorMoral.moral}
+              </p>
+            </div>
+
             <div className="mt-5 grid grid-cols-2 gap-2.5 text-left">
               <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
                 <div className="text-[10px] uppercase text-slate-400 font-bold">Empire Mass</div>
@@ -756,6 +781,55 @@ export default function App() {
             >
               Got It — Back to Space
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* CREATION SCRIPTURE & MORAL MODAL */}
+      {showScripture && (
+        <div
+          onClick={() => setShowScripture(false)}
+          className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="cosmos-panel max-w-md w-full rounded-3xl p-6 text-left"
+          >
+            <div className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-300">
+              📖 {CREATION_MORALS[scriptureIdx].dayLabel}
+            </div>
+            <h3 className="mt-1 text-lg font-black text-white">
+              {CREATION_MORALS[scriptureIdx].moralTitle}
+            </h3>
+            <blockquote className="mt-3 p-3.5 rounded-2xl bg-slate-900/90 border border-amber-300/30 text-sm italic text-amber-100 leading-relaxed">
+              “{CREATION_MORALS[scriptureIdx].verse}”
+              <footer className="mt-1.5 not-italic text-xs font-bold text-amber-300">
+                — {CREATION_MORALS[scriptureIdx].reference}
+              </footer>
+            </blockquote>
+            <p className="mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {CREATION_MORALS[scriptureIdx].moral}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                onClick={() => setScriptureIdx((i) => (i + 1) % CREATION_MORALS.length)}
+                className="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs text-amber-200 bg-slate-800 hover:bg-slate-700 border border-amber-400/35"
+              >
+                Next Reflection →
+              </button>
+              <a
+                href="/bible"
+                className="py-2.5 px-3 rounded-xl font-bold text-xs text-sky-200 bg-slate-800 hover:bg-slate-700 border border-sky-400/35"
+              >
+                Open Bible ↗
+              </a>
+              <button
+                onClick={() => setShowScripture(false)}
+                className="py-2.5 px-4 rounded-xl font-black text-xs text-slate-950 bg-amber-300 hover:bg-amber-200"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

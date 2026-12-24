@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ManifestUser } from './types/game';
 import { PLANES } from './data/planes';
+import { LINEAGE_VIRTUES } from './data/scripture';
 import { formatCompactNumber, getMonsterEvalBonuses } from './data/worldJourney';
 import { useManifestAuth } from './hooks/useManifestAuth';
 import {
@@ -40,6 +41,8 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
   const game = useSimpleGameState(user.id);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [wisdomOpen, setWisdomOpen] = useState(false);
+  const [wisdomIdx, setWisdomIdx] = useState(0);
 
   // PWA Service Worker & Install Prompt
   const [swReg, setSwReg] = useState<ServiceWorkerRegistration | null>(null);
@@ -165,6 +168,18 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setWisdomIdx((state.planeIndex + state.stageIndex) % LINEAGE_VIRTUES.length);
+                setWisdomOpen(true);
+              }}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-imperial-500/45 bg-imperial-100/80 text-imperial-700 hover:bg-imperial-200/80"
+              title="Proverbs & Virtue Scripture"
+              aria-label="Proverbs & Virtue Scripture"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => setDrawer('help')}
@@ -317,6 +332,30 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
           )}
         </section>
 
+        <section className="parchment-panel rounded-2xl p-4 space-y-1.5 border border-imperial-500/35">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-imperial-700">
+              📖 {LINEAGE_VIRTUES[wisdomIdx].virtue}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setWisdomIdx((i) => (i + 1) % LINEAGE_VIRTUES.length)}
+              className="text-[10px] font-bold text-jade-700 hover:underline"
+            >
+              Next ›
+            </button>
+          </div>
+          <p className="text-[11px] italic text-ink-800 leading-relaxed">
+            “{LINEAGE_VIRTUES[wisdomIdx].verse}”
+          </p>
+          <p className="text-[10px] font-bold text-imperial-700">
+            — {LINEAGE_VIRTUES[wisdomIdx].reference}
+          </p>
+          <p className="text-[10.5px] text-ink-600 leading-snug">
+            {LINEAGE_VIRTUES[wisdomIdx].moral}
+          </p>
+        </section>
+
         <section className="parchment-panel flex-1 rounded-2xl p-4 space-y-1.5 overflow-y-auto scroll-paper">
           <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-ink-600">
             Six Ascension Planes
@@ -391,6 +430,58 @@ function TaoGameShell({ user }: { user: ManifestUser }) {
         />
       )}
       {drawer === 'help' && <SimpleHelpModal onClose={() => setDrawer(null)} />}
+
+      {wisdomOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/65 p-4"
+          onClick={() => setWisdomOpen(false)}
+        >
+          <div
+            className="parchment-panel ink-brush-border w-full max-w-md rounded-2xl p-5 text-left space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-imperial-700">
+                📖 Scripture &amp; Virtue
+              </span>
+              <span className="text-[10px] font-bold text-ink-500">
+                {LINEAGE_VIRTUES[wisdomIdx].reference}
+              </span>
+            </div>
+            <h3 className="font-serif text-lg font-bold text-ink-900">
+              {LINEAGE_VIRTUES[wisdomIdx].virtue}
+            </h3>
+            <blockquote className="rounded-xl border border-imperial-500/35 bg-parchment-50 p-3 text-xs italic text-ink-800 leading-relaxed">
+              “{LINEAGE_VIRTUES[wisdomIdx].verse}”
+            </blockquote>
+            <p className="text-xs text-ink-700 leading-relaxed">
+              {LINEAGE_VIRTUES[wisdomIdx].moral}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setWisdomIdx((i) => (i + 1) % LINEAGE_VIRTUES.length)}
+                className="flex-1 rounded-xl border border-ink-700/20 bg-parchment-200 px-3 py-2 text-xs font-bold text-ink-800 hover:bg-parchment-300"
+              >
+                Next Proverb →
+              </button>
+              <a
+                href="/bible"
+                className="rounded-xl border border-jade-500/40 bg-jade-100/60 px-3 py-2 text-xs font-bold text-jade-800"
+              >
+                Open Bible ↗
+              </a>
+              <button
+                type="button"
+                onClick={() => setWisdomOpen(false)}
+                className="rounded-xl bg-jade-600 px-4 py-2 text-xs font-bold text-parchment-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SettingsModal
         open={settingsOpen}
