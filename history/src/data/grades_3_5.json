@@ -1,0 +1,310 @@
+{
+  "band": "3-5",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original Grade 3-5 U.S. history & civics content based strictly on factual historical milestones.",
+  "grades": [
+    {
+      "id": "grade_3",
+      "gradeNumber": 3,
+      "shortLabel": "3",
+      "label": "3rd Grade",
+      "band": "3-5",
+      "eraTitle": "Indigenous Nations & The 13 Colonies",
+      "readingLevel": "Grade 3 (Ages 8–9)",
+      "accentColor": "#22c55e",
+      "symbol": "ship",
+      "bossName": "Town Crier Alden",
+      "bossTitle": "Chronicler of the 13 Colonies",
+      "bossGreeting": "Hear ye, hear ye! Prove your knowledge of Native American regions and the 13 early colonies!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Ecclesiastes 4:9 (KJV)",
+        "verse": "Two are better than one; because they have a good reward for their labour.",
+        "moralTitle": "Working Together to Survive",
+        "moral": "Early settlements survived when neighbors shared skills, kept agreements, and worked hard together."
+      },
+      "factCards": [
+        {
+          "year": "1607",
+          "title": "Jamestown, Virginia",
+          "fact": "Jamestown became the first permanent English settlement in North America in 1607 along the James River.",
+          "symbol": "ship"
+        },
+        {
+          "year": "1620",
+          "title": "The Mayflower Compact",
+          "fact": "Before stepping ashore in Massachusetts, the Pilgrims signed the Mayflower Compact, promising to make fair self-governing laws together.",
+          "symbol": "scroll"
+        },
+        {
+          "year": "1732",
+          "title": "Thirteen Colonies",
+          "fact": "By 1732, 13 British colonies stretched along the Atlantic coast, grouped into New England, Middle, and Southern regions.",
+          "symbol": "compass"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g3_1",
+          "kind": "multiple_choice",
+          "symbol": "ship",
+          "prompt": "Which settlement became the first permanent English colony in North America in 1607?",
+          "options": ["Jamestown, Virginia", "Boston, Massachusetts", "Philadelphia, Pennsylvania", "Savannah, Georgia"],
+          "correctIndex": 0,
+          "hint": "It was named after King James I and built in Virginia.",
+          "explanation": "English colonists founded Jamestown in 1607; it survived after learning farming skills and growing cash crops.",
+          "bossExam": true
+        },
+        {
+          "id": "g3_2",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "Why was the Mayflower Compact (1620) an important step in American history?",
+          "options": ["Colonists agreed to create and obey fair laws together", "It ended the Revolutionary War", "It mapped the Rocky Mountains", "It built the first railroad"],
+          "correctIndex": 0,
+          "hint": "Think about self-government—people agreeing on rules for the common good.",
+          "explanation": "The Mayflower Compact was an early written promise of self-government in North America.",
+          "bossExam": true
+        },
+        {
+          "id": "g3_3",
+          "kind": "multiple_choice",
+          "symbol": "compass",
+          "prompt": "How did Native American nations across North America adapt to different climates?",
+          "options": ["They built homes and gathered food suited to their local land, such as adobe pueblos in the Southwest and longhouses in Eastern woodlands", "Every tribe lived in the exact same kind of snow house", "None of them farmed crops", "They all lived on islands in the Atlantic Ocean"],
+          "correctIndex": 0,
+          "hint": "Think about how desert clay, forest wood, and plains bison shaped each region's daily life.",
+          "explanation": "Diverse Indigenous nations developed distinct homes, farming methods, and trade networks tailored to their environment.",
+          "bossExam": true
+        },
+        {
+          "id": "g3_4",
+          "kind": "multiple_choice",
+          "symbol": "ship",
+          "prompt": "Why were the Middle Colonies (like Pennsylvania and New York) nicknamed the 'Breadbasket Colonies'?",
+          "options": ["Their rich soil and mild weather produced large harvests of wheat and grain", "They only sold woven baskets", "No crops could grow there", "They were covered in ice all year"],
+          "correctIndex": 0,
+          "hint": "What main crop do bakers use to make bread?",
+          "explanation": "Fertile farms in Pennsylvania, New York, New Jersey, and Delaware exported abundant wheat, oats, and barley.",
+          "bossExam": true
+        },
+        {
+          "id": "g3_5",
+          "kind": "timeline_order",
+          "symbol": "scroll",
+          "prompt": "Arrange these early colonial milestones from EARLIEST to LATEST:",
+          "timelineItems": [
+            { "id": "t3_ga", "label": "Georgia becomes the 13th colony", "year": 1732 },
+            { "id": "t3_jt", "label": "Jamestown founded in Virginia", "year": 1607 },
+            { "id": "t3_mf", "label": "Pilgrims sign the Mayflower Compact", "year": 1620 }
+          ],
+          "hint": "Jamestown came first, then Plymouth's Mayflower Compact, and Georgia completed the 13 colonies over a century later.",
+          "explanation": "Order: Jamestown (1607) → Mayflower Compact (1620) → Georgia founded (1732).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_4",
+      "gradeNumber": 4,
+      "shortLabel": "4",
+      "label": "4th Grade",
+      "band": "3-5",
+      "eraTitle": "The American Revolution (1775–1783)",
+      "readingLevel": "Grade 4 (Ages 9–10)",
+      "accentColor": "#ef4444",
+      "symbol": "bell",
+      "bossName": "General Lantern",
+      "bossTitle": "Strategist of Liberty",
+      "bossGreeting": "Stand ready, 4th grader! From the Boston Tea Party to Yorktown, let's test your Revolution savvy!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Galatians 5:13 (KJV)",
+        "verse": "For, brethren, ye have been called unto liberty; only use not liberty for an occasion to the flesh, but by love serve one another.",
+        "moralTitle": "Liberty With Responsibility",
+        "moral": "True freedom is never selfish—it gives us the chance to stand for justice and serve others faithfully."
+      },
+      "factCards": [
+        {
+          "year": "1773",
+          "title": "No Taxation Without Representation",
+          "fact": "Colonists protested British taxes passed by Parliament without any colonial representatives—leading to events like the 1773 Boston Tea Party.",
+          "symbol": "ship"
+        },
+        {
+          "year": "1776",
+          "title": "Declaration of Independence",
+          "fact": "Primarily drafted by Thomas Jefferson, the Declaration stated that all people are created equal with rights to life, liberty, and the pursuit of happiness.",
+          "symbol": "scroll"
+        },
+        {
+          "year": "1781",
+          "title": "Victory at Yorktown",
+          "fact": "With help from French allies, George Washington's forces trapped the British army at Yorktown, leading to the 1783 Treaty of Paris.",
+          "symbol": "flag"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g4_1",
+          "kind": "multiple_choice",
+          "symbol": "ship",
+          "prompt": "Why did American colonists protest British taxes like the Stamp Act and Tea Act?",
+          "options": ["They had no elected voice in the British Parliament that voted on those taxes", "They wanted higher taxes on newspapers", "They refused to use paper money", "They wanted to move back to London"],
+          "correctIndex": 0,
+          "hint": "Remember the slogan: 'No taxation without ___!'",
+          "explanation": "Colonists believed fair taxes could only be passed by legislatures where they had elected representatives.",
+          "bossExam": true
+        },
+        {
+          "id": "g4_2",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "Who was the primary writer of the Declaration of Independence in 1776?",
+          "options": ["Thomas Jefferson", "George Washington", "Patrick Henry", "Andrew Jackson"],
+          "correctIndex": 0,
+          "hint": "He later became the 3rd President of the United States.",
+          "explanation": "The Continental Congress appointed a committee of five, and Thomas Jefferson drafted the text adopted on July 4, 1776.",
+          "bossExam": true
+        },
+        {
+          "id": "g4_3",
+          "kind": "timeline_order",
+          "symbol": "bell",
+          "prompt": "Place these Revolutionary War milestones in chronological order:",
+          "timelineItems": [
+            { "id": "t4_york", "label": "American & French victory at Yorktown", "year": 1781 },
+            { "id": "t4_tea", "label": "Boston Tea Party protest", "year": 1773 },
+            { "id": "t4_dec", "label": "Declaration of Independence adopted", "year": 1776 }
+          ],
+          "hint": "Protests came first, then declaring independence, then winning the decisive battle.",
+          "explanation": "Order: Boston Tea Party (1773) → Declaration of Independence (1776) → Yorktown victory (1781).",
+          "bossExam": true
+        },
+        {
+          "id": "g4_4",
+          "kind": "multiple_choice",
+          "symbol": "flag",
+          "prompt": "Which European country became America's key military and naval ally after the 1777 Battle of Saratoga?",
+          "options": ["France", "Portugal", "Sweden", "Austria"],
+          "correctIndex": 0,
+          "hint": "French ships and troops later helped Washington win at Yorktown.",
+          "explanation": "The American win at Saratoga convinced France to sign an alliance and send ships, supplies, and soldiers.",
+          "bossExam": true
+        },
+        {
+          "id": "g4_5",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "Which agreement officially ended the Revolutionary War and recognized U.S. independence in 1783?",
+          "options": ["The Treaty of Paris", "The Magna Carta", "The Mayflower Compact", "The Louisiana Purchase"],
+          "correctIndex": 0,
+          "hint": "It was signed in the capital city of France.",
+          "explanation": "The 1783 Treaty of Paris confirmed British recognition of an independent United States stretching to the Mississippi River.",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_5",
+      "gradeNumber": 5,
+      "shortLabel": "5",
+      "label": "5th Grade",
+      "band": "3-5",
+      "eraTitle": "The Constitution, Civics & Westward Trails",
+      "readingLevel": "Grade 5 (Ages 10–11)",
+      "accentColor": "#6366f1",
+      "symbol": "scales",
+      "bossName": "Justice Quill",
+      "bossTitle": "Keeper of the Three Branches",
+      "bossGreeting": "Welcome to the Constitutional Convention! Master the three branches, Bill of Rights, and early expansion!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Proverbs 11:14 (KJV)",
+        "verse": "Where no counsel is, the people fall: but in the multitude of counsellors there is safety.",
+        "moralTitle": "Checks, Balances & Wise Counsel",
+        "moral": "Sharing authority and listening to wise counsel keeps leaders accountable and protects everyday citizens."
+      },
+      "factCards": [
+        {
+          "year": "1787",
+          "title": "U.S. Constitution & Three Branches",
+          "fact": "Written in 1787, the Constitution divides national power into Legislative (Congress), Executive (President), and Judicial (Courts) branches.",
+          "symbol": "capitol"
+        },
+        {
+          "year": "1791",
+          "title": "The Bill of Rights",
+          "fact": "The first ten amendments protect key freedoms such as speech, religion, press, peaceful assembly, and fair trials.",
+          "symbol": "scroll"
+        },
+        {
+          "year": "1803",
+          "title": "Louisiana Purchase & Lewis and Clark",
+          "fact": "In 1803, the U.S. bought the vast Louisiana Territory from France, doubling the country's size; Lewis, Clark, and guide Sacagawea explored west to the Pacific.",
+          "symbol": "wagon"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g5_1",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "Which branch of the U.S. government is responsible for writing and passing federal laws?",
+          "options": ["The Legislative Branch (Congress)", "The Judicial Branch (Supreme Court)", "The Executive Branch (President)", "The Postal Service"],
+          "correctIndex": 0,
+          "hint": "Congress is made up of the Senate and the House of Representatives.",
+          "explanation": "Article I of the Constitution assigns lawmaking power to Congress, the Legislative Branch.",
+          "bossExam": true
+        },
+        {
+          "id": "g5_2",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "Why did the Founders create a system of 'checks and balances' between the three branches?",
+          "options": ["So no single branch or leader could gain unchecked total power", "So every law takes ten years to read", "So states cannot have local schools", "So judges can run armies"],
+          "correctIndex": 0,
+          "hint": "Each branch can limit or review actions taken by the other two.",
+          "explanation": "Checks and balances—like presidential vetoes, congressional overrides, and judicial review—protect liberty by sharing power.",
+          "bossExam": true
+        },
+        {
+          "id": "g5_3",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "What are the first ten amendments to the U.S. Constitution called?",
+          "options": ["The Bill of Rights", "The Federalist Papers", "The Articles of Confederation", "The Monroe Doctrine"],
+          "correctIndex": 0,
+          "hint": "They list individual rights like free speech and freedom of worship.",
+          "explanation": "Ratified in 1791, the Bill of Rights guarantees core personal liberties and trial protections.",
+          "bossExam": true
+        },
+        {
+          "id": "g5_4",
+          "kind": "multiple_choice",
+          "symbol": "wagon",
+          "prompt": "How did Sacagawea assist the Lewis and Clark expedition (1804–1806)?",
+          "options": ["She served as an interpreter, helped negotiate for horses, and signaled peaceful intent to western tribes", "She financed the Louisiana Purchase", "She drafted the First Amendment", "She piloted a steamship across the Atlantic"],
+          "correctIndex": 0,
+          "hint": "Her knowledge of Shoshone language and western lands proved vital.",
+          "explanation": "Sacagawea's diplomacy and translation skills helped the Corps of Discovery cross the Rockies and reach the Pacific coast.",
+          "bossExam": true
+        },
+        {
+          "id": "g5_5",
+          "kind": "timeline_order",
+          "symbol": "scroll",
+          "prompt": "Order these early republic milestones from EARLIEST to LATEST:",
+          "timelineItems": [
+            { "id": "t5_la", "label": "Louisiana Purchase doubles U.S. territory", "year": 1803 },
+            { "id": "t5_con", "label": "U.S. Constitution drafted in Philadelphia", "year": 1787 },
+            { "id": "t5_bor", "label": "Bill of Rights ratified", "year": 1791 }
+          ],
+          "hint": "Constitution first, then the first ten amendments four years later, then President Jefferson's 1803 land purchase.",
+          "explanation": "Order: Constitution drafted (1787) → Bill of Rights ratified (1791) → Louisiana Purchase (1803).",
+          "bossExam": true
+        }
+      ]
+    }
+  ]
+}

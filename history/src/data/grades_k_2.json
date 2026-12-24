@@ -1,0 +1,304 @@
+{
+  "band": "K-2",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original early-reader U.S. history & civics milestones based strictly on public historical facts.",
+  "grades": [
+    {
+      "id": "grade_k",
+      "gradeNumber": 0,
+      "shortLabel": "K",
+      "label": "Kindergarten",
+      "band": "K-2",
+      "eraTitle": "American Symbols & Good Neighbors",
+      "readingLevel": "Early Reader (Ages 5–6)",
+      "accentColor": "#38bdf8",
+      "symbol": "flag",
+      "bossName": "Captain Banner",
+      "bossTitle": "Keeper of American Symbols",
+      "bossGreeting": "Welcome, young explorer! Show me what you know about our flag, eagle, and helpful neighbors!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Matthew 7:12 (KJV)",
+        "verse": "Therefore all things whatsoever ye would that men should do to you, do ye even so to them.",
+        "moralTitle": "Being a Good Neighbor",
+        "moral": "A strong country begins in our own neighborhood when we share, tell the truth, and treat others with kindness."
+      },
+      "factCards": [
+        {
+          "year": "1777",
+          "title": "The American Flag",
+          "fact": "The U.S. flag has red and white stripes and white stars on a blue corner. Today there are 50 stars—one for each state!",
+          "symbol": "flag"
+        },
+        {
+          "year": "1782",
+          "title": "The Bald Eagle",
+          "fact": "The bald eagle is the national bird of the United States. It stands for strength and freedom.",
+          "symbol": "eagle"
+        },
+        {
+          "year": "1753",
+          "title": "The Liberty Bell",
+          "fact": "The Liberty Bell sits in Philadelphia and is famous for its big crack and its message about freedom.",
+          "symbol": "bell"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "k_1",
+          "kind": "visual_match",
+          "symbol": "flag",
+          "prompt": "Look at this symbol! How many stars are on the United States flag today?",
+          "options": ["50 stars — one for each state", "10 stars", "5 stars", "100 stars"],
+          "correctIndex": 0,
+          "hint": "Count the states in America—each state gets one bright white star!",
+          "explanation": "The U.S. flag has 50 stars to represent all 50 states and 13 stripes for the first 13 colonies.",
+          "bossExam": true
+        },
+        {
+          "id": "k_2",
+          "kind": "visual_match",
+          "symbol": "eagle",
+          "prompt": "Which proud bird is the national bird of the United States?",
+          "options": ["The Bald Eagle", "The Penguin", "The Flamingo", "The Ostrich"],
+          "correctIndex": 0,
+          "hint": "This bird has white feathers on its head and soars high in American skies.",
+          "explanation": "In 1782, American leaders chose the bald eagle as a symbol of courage and freedom.",
+          "bossExam": true
+        },
+        {
+          "id": "k_3",
+          "kind": "true_false",
+          "symbol": "bell",
+          "prompt": "True or False: The Liberty Bell is a famous symbol of freedom in Philadelphia.",
+          "options": ["True", "False"],
+          "correctIndex": 0,
+          "hint": "Think of the word 'Liberty'—it means freedom!",
+          "explanation": "Yes! The Liberty Bell became a beloved symbol of freedom and fairness for everyone.",
+          "bossExam": true
+        },
+        {
+          "id": "k_4",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "What does a good citizen do in their neighborhood?",
+          "options": ["Follows fair rules and helps neighbors", "Throws trash on the sidewalk", "Breaks playground swings", "Refuses to share"],
+          "correctIndex": 0,
+          "hint": "Remember the Golden Rule: treat others how you want to be treated.",
+          "explanation": "Good citizens care for their community, follow fair rules, and help people in need.",
+          "bossExam": true
+        },
+        {
+          "id": "k_5",
+          "kind": "visual_match",
+          "symbol": "statue",
+          "prompt": "Which green statue holds up a bright torch to welcome people to New York Harbor?",
+          "options": ["The Statue of Liberty", "The Eiffel Tower", "Big Ben", "The Great Pyramid"],
+          "correctIndex": 0,
+          "hint": "Her name includes the word for freedom!",
+          "explanation": "The Statue of Liberty was a friendship gift from France in 1886 and welcomes newcomers with her torch.",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_1",
+      "gradeNumber": 1,
+      "shortLabel": "1",
+      "label": "1st Grade",
+      "band": "K-2",
+      "eraTitle": "Holidays, Heroes & Past vs. Present",
+      "readingLevel": "Grade 1 (Ages 6–7)",
+      "accentColor": "#34d399",
+      "symbol": "bell",
+      "bossName": "Mayor Calendar",
+      "bossTitle": "Guardian of National Holidays",
+      "bossGreeting": "Hello, 1st grader! Can you match our American holidays and early heroes?",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Psalms 100:4 (KJV)",
+        "verse": "Enter into his gates with thanksgiving, and into his courts with praise: be thankful unto him.",
+        "moralTitle": "Gratitude & Remembrance",
+        "moral": "Holidays help us pause, say thank you to God, and remember brave people who served before us."
+      },
+      "factCards": [
+        {
+          "year": "1776",
+          "title": "Independence Day (July 4)",
+          "fact": "Every July 4th, Americans celebrate the birthday of the United States when the Declaration of Independence was adopted in 1776.",
+          "symbol": "flag"
+        },
+        {
+          "year": "1789",
+          "title": "George Washington",
+          "fact": "George Washington led the American army and became the very first President of the United States.",
+          "symbol": "capitol"
+        },
+        {
+          "year": "1621",
+          "title": "Thanksgiving",
+          "fact": "In 1621, the Pilgrims at Plymouth held a harvest feast with Wampanoag neighbors to give thanks after a hard winter.",
+          "symbol": "ship"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g1_1",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "Who was the very first President of the United States?",
+          "options": ["George Washington", "Benjamin Franklin", "Paul Revere", "Neil Armstrong"],
+          "correctIndex": 0,
+          "hint": "His face is on the one-dollar bill and the quarter!",
+          "explanation": "George Washington took office in 1789 and set a peaceful example by stepping down after two terms.",
+          "bossExam": true
+        },
+        {
+          "id": "g1_2",
+          "kind": "multiple_choice",
+          "symbol": "flag",
+          "prompt": "Which holiday celebrates America's birthday on July 4th?",
+          "options": ["Independence Day", "Labor Day", "Arbor Day", "Groundhog Day"],
+          "correctIndex": 0,
+          "hint": "People watch fireworks to celebrate America becoming an independent nation!",
+          "explanation": "July 4, 1776 is the date the Declaration of Independence was officially adopted.",
+          "bossExam": true
+        },
+        {
+          "id": "g1_3",
+          "kind": "true_false",
+          "symbol": "wagon",
+          "prompt": "True or False: Long ago, families traveled across America in horse-drawn wagons instead of airplanes.",
+          "options": ["True", "False"],
+          "correctIndex": 0,
+          "hint": "Airplanes were not invented until 1903!",
+          "explanation": "In the past, people traveled by foot, boat, horseback, or covered wagon before trains, cars, and planes existed.",
+          "bossExam": true
+        },
+        {
+          "id": "g1_4",
+          "kind": "multiple_choice",
+          "symbol": "ship",
+          "prompt": "What is the main purpose of Thanksgiving Day each November?",
+          "options": ["Giving thanks for blessings, family, and harvest", "Voting for a new mayor", "Launching a moon rocket", "Celebrating the first day of summer"],
+          "correctIndex": 0,
+          "hint": "Listen to the two words inside 'Thanks-giving'!",
+          "explanation": "Thanksgiving is a national day for gratitude, remembering the 1621 Plymouth harvest feast and President Lincoln's 1863 proclamation.",
+          "bossExam": true
+        },
+        {
+          "id": "g1_5",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "Which President worked to keep the United States together and help end slavery?",
+          "options": ["Abraham Lincoln", "King George III", "Christopher Columbus", "Henry Ford"],
+          "correctIndex": 0,
+          "hint": "He was nicknamed 'Honest Abe' and is on the penny and five-dollar bill.",
+          "explanation": "Abraham Lincoln was the 16th President and issued the Emancipation Proclamation in 1863.",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_2",
+      "gradeNumber": 2,
+      "shortLabel": "2",
+      "label": "2nd Grade",
+      "band": "K-2",
+      "eraTitle": "Landmarks, Maps & Brave Helpers",
+      "readingLevel": "Grade 2 (Ages 7–8)",
+      "accentColor": "#f59e0b",
+      "symbol": "compass",
+      "bossName": "Ranger Compass",
+      "bossTitle": "Guide of American Landmarks",
+      "bossGreeting": "Grab your map, 2nd grader! Let's explore American landmarks and courageous leaders!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Joshua 1:9 (KJV)",
+        "verse": "Be strong and of a good courage; be not afraid, neither be thou dismayed.",
+        "moralTitle": "Courage to Help Others",
+        "moral": "Heroes like Harriet Tubman showed bravery not for fame, but to rescue and serve people in need."
+      },
+      "factCards": [
+        {
+          "year": "1849",
+          "title": "Harriet Tubman",
+          "fact": "After escaping slavery herself, Harriet Tubman bravely returned south many times to guide dozens of people to freedom on the Underground Railroad.",
+          "symbol": "compass"
+        },
+        {
+          "year": "1800",
+          "title": "Washington, D.C.",
+          "fact": "Washington, D.C. is the capital city of the United States, where the White House, Capitol, and Supreme Court stand.",
+          "symbol": "capitol"
+        },
+        {
+          "year": "1886",
+          "title": "Statue of Liberty",
+          "fact": "France gave the Statue of Liberty to the United States to celebrate friendship and freedom.",
+          "symbol": "statue"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g2_1",
+          "kind": "multiple_choice",
+          "symbol": "compass",
+          "prompt": "How did Harriet Tubman help people who were trapped in slavery?",
+          "options": ["She guided them to freedom on the Underground Railroad", "She built the Statue of Liberty", "She sailed the Mayflower", "She invented the telephone"],
+          "correctIndex": 0,
+          "hint": "The Underground Railroad was a secret network of safe houses and brave guides.",
+          "explanation": "Harriet Tubman risked her own safety on roughly 13 trips to lead enslaved people north to freedom.",
+          "bossExam": true
+        },
+        {
+          "id": "g2_2",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "What is the capital city of the United States?",
+          "options": ["Washington, D.C.", "New York City", "Los Angeles", "Chicago"],
+          "correctIndex": 0,
+          "hint": "It is named after our first President!",
+          "explanation": "Washington, D.C. became the nation's permanent capital in 1800.",
+          "bossExam": true
+        },
+        {
+          "id": "g2_3",
+          "kind": "timeline_order",
+          "symbol": "compass",
+          "prompt": "Put these 3 milestones in order from EARLIEST to LATEST!",
+          "timelineItems": [
+            { "id": "t2_statue", "label": "Statue of Liberty opens in New York", "year": 1886 },
+            { "id": "t2_pilgrims", "label": "Pilgrims arrive at Plymouth", "year": 1620 },
+            { "id": "t2_july4", "label": "Declaration of Independence signed", "year": 1776 }
+          ],
+          "hint": "Start with the Pilgrims in the 1600s, then America's birthday in the 1700s, then the Statue in the 1800s!",
+          "explanation": "Correct order: Pilgrims (1620) → Declaration of Independence (1776) → Statue of Liberty (1886).",
+          "bossExam": true
+        },
+        {
+          "id": "g2_4",
+          "kind": "true_false",
+          "symbol": "compass",
+          "prompt": "True or False: On a standard map, North is at the top and East is on the right.",
+          "options": ["True", "False"],
+          "correctIndex": 0,
+          "hint": "Remember 'Never Eat Soggy Waffles' going clockwise: North, East, South, West!",
+          "explanation": "Yes! A compass rose helps travelers read directions across all 50 states.",
+          "bossExam": true
+        },
+        {
+          "id": "g2_5",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "Why do Americans celebrate Martin Luther King Jr. Day each January?",
+          "options": ["He worked peacefully for equal rights and fair treatment for all people", "He was the first astronaut on Mars", "He designed the first steam train", "He discovered gold in California"],
+          "correctIndex": 0,
+          "hint": "He gave the famous 'I Have a Dream' speech in Washington, D.C.",
+          "explanation": "Dr. Martin Luther King Jr. led peaceful efforts so people would be judged by their character rather than skin color.",
+          "bossExam": true
+        }
+      ]
+    }
+  ]
+}

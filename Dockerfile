@@ -14,13 +14,15 @@ COPY woodsman/package*.json ./woodsman/
 COPY typing/package*.json ./typing/
 COPY python/package*.json ./python/
 COPY cosmos/package*.json ./cosmos/
+COPY history/package*.json ./history/
 RUN npm install \
  && npm --prefix planner install \
  && npm --prefix taorpg install \
  && npm --prefix woodsman install \
  && npm --prefix typing install \
  && npm --prefix python install \
- && npm --prefix cosmos install
+ && npm --prefix cosmos install \
+ && npm --prefix history install
 
 # 3. Copy assembled source and compile everything
 COPY . .
@@ -40,6 +42,7 @@ COPY woodsman/CHANGELOG.md ./woodsman/CHANGELOG.md
 COPY typing/CHANGELOG.md ./typing/CHANGELOG.md
 COPY python/CHANGELOG.md ./python/CHANGELOG.md
 COPY cosmos/CHANGELOG.md ./cosmos/CHANGELOG.md
+COPY history/CHANGELOG.md ./history/CHANGELOG.md
 COPY piano ./piano
 COPY pianoteacher ./pianoteacher
 COPY --from=build /app/frontend/dist ./frontend/dist
@@ -50,6 +53,7 @@ COPY --from=build /app/woodsman/dist ./woodsman/dist
 COPY --from=build /app/typing/dist ./typing/dist
 COPY --from=build /app/python/dist ./python/dist
 COPY --from=build /app/cosmos/dist ./cosmos/dist
+COPY --from=build /app/history/dist ./history/dist
 
 EXPOSE 3000
 CMD ["node", "backend/server.js"]

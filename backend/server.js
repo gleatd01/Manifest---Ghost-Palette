@@ -265,6 +265,25 @@ app.get(['/cosmos', '/cosmos/*'], (req, res) => {
     res.sendFile(path.join(__dirname, '../cosmos/dist', 'index.html'));
 });
 
+// Liberty Quest: /history/ (Sequential K-12 U.S. History Mastery Game, COPPA-safe ad wrapper & School Mode)
+app.use('/history', (req, res, next) => {
+    if (req.originalUrl === '/history') {
+        return res.redirect(302, '/history/');
+    }
+    next();
+}, express.static(path.join(__dirname, '../history/dist'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        }
+    }
+}));
+app.get('/history/assets/*', (req, res) => res.status(404).end());
+app.get(['/history', '/history/*'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.sendFile(path.join(__dirname, '../history/dist', 'index.html'));
+});
+
 // Manifest Planner: /planner/ (separated Task List, Calendar Schedule, Agenda, Gantt & Study Mode app)
 app.use('/planner', (req, res, next) => {
     if (req.originalUrl === '/planner') {

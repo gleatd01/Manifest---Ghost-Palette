@@ -95,6 +95,22 @@
                 'Momentum-conserving comet impacts that blast collectible rock & core chunks loose',
                 'Genesis Claim Beams, Gravity Pulse, Rival AI Empires & friendly planet feeding'
             ]
+        },
+        {
+            id: 'history',
+            title: 'Liberty Quest: K–12 U.S. History',
+            subtitle: 'Sequential Kindergarten-to-12th-Grade Mastery Campaign & Boss Exams',
+            href: '/history/',
+            ctaLabel: '🔔 Play Liberty Quest',
+            description:
+                'Journey sequentially through all 13 grades of U.S. History—from Kindergarten American symbols with read-aloud support up to 12th-grade constitutional and modern economic policy analysis. Defeat each grade’s Mastery Boss (80%+) to unlock the next grade and earn your K–12 Honors Diploma.',
+            badges: ['Grades K–12 Sequential', '100% Original Content', 'COPPA-Safe & Parental Gate', 'Ad-Free School Mode'],
+            highlights: [
+                '4 separated grade-band JSON datasets (K–2, 3–5, 6–8, 9–12) with 65 original challenges',
+                'Symbol match, chronological timelines, cause-and-effect & gated Mastery Boss exams',
+                'KJV Scripture & civic character morals integrated into every grade level',
+                'Isolated COPPA / Families contextual ad wrapper, Parental Gate & School Build flag'
+            ]
         }
     ];
 </script>
@@ -110,7 +126,7 @@
 
     <div class="games-grid">
         {#each games as game (game.id)}
-            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : game.id === 'cosmos' ? 'featured-cosmos' : 'featured'}">
+            <article class="game-card {game.id === 'pianoteacher' ? 'featured-piano' : game.id === 'woodsman' ? 'featured-woodsman' : game.id === 'typing' ? 'featured-typing' : game.id === 'python' ? 'featured-python' : game.id === 'cosmos' ? 'featured-cosmos' : game.id === 'history' ? 'featured-history' : 'featured'}">
                 <div class="card-top">
                     <div class="emblem-box" aria-hidden="true">
                         {#if game.id === 'taorpg'}
@@ -174,6 +190,16 @@
                                 <circle cx="57" cy="24" r="2.8" fill="#fb923c" />
                                 <circle cx="63" cy="28" r="1.8" fill="#fde047" />
                             </svg>
+                        {:else if game.id === 'history'}
+                            <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
+                                <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#f59e0b" stroke-width="2.2" />
+                                <rect x="20" y="14" width="40" height="7" rx="3" fill="#92400e" />
+                                <path d="M27 21C25 33 19 44 16 53H64C61 44 55 33 53 21H27Z" fill="#d97706" stroke="#fde047" stroke-width="2" />
+                                <path d="M44 33L40 42L45 53" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                                <circle cx="40" cy="58" r="5" fill="#facc15" />
+                                <circle cx="18" cy="22" r="2.2" fill="#38bdf8" />
+                                <circle cx="62" cy="22" r="2.2" fill="#ef4444" />
+                            </svg>
                         {:else}
                             <svg width="64" height="64" viewBox="0 0 80 80" fill="none">
                                 <rect x="4" y="4" width="72" height="72" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
@@ -196,10 +222,10 @@
                             <h3>{game.title}</h3>
                             <span class="path-pill">{game.href}</span>
                         </div>
-                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'} class:cosmos-tagline={game.id === 'cosmos'}>{game.subtitle}</p>
+                        <p class="tagline" class:piano-tagline={game.id === 'pianoteacher'} class:woodsman-tagline={game.id === 'woodsman'} class:typing-tagline={game.id === 'typing'} class:python-tagline={game.id === 'python'} class:cosmos-tagline={game.id === 'cosmos'} class:history-tagline={game.id === 'history'}>{game.subtitle}</p>
                         <div class="badge-row">
                             {#each game.badges as badge}
-                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'} class:cosmos-badge={game.id === 'cosmos'}>{badge}</span>
+                                <span class="info-badge" class:piano-badge={game.id === 'pianoteacher'} class:woodsman-badge={game.id === 'woodsman'} class:typing-badge={game.id === 'typing'} class:python-badge={game.id === 'python'} class:cosmos-badge={game.id === 'cosmos'} class:history-badge={game.id === 'history'}>{badge}</span>
                             {/each}
                         </div>
                     </div>
@@ -209,12 +235,12 @@
 
                 <ul class="highlights">
                     {#each game.highlights as item}
-                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : game.id === 'cosmos' ? 'gold-dot' : 'jade-dot'}>✦</span> {item}</li>
+                        <li><span class={game.id === 'pianoteacher' ? 'cyan-dot' : game.id === 'woodsman' ? 'amber-dot' : game.id === 'typing' ? 'violet-dot' : game.id === 'python' ? 'neon-dot' : game.id === 'cosmos' ? 'gold-dot' : game.id === 'history' ? 'liberty-dot' : 'jade-dot'}>✦</span> {item}</li>
                     {/each}
                 </ul>
 
                 <div class="actions">
-                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'} class:cosmos-btn={game.id === 'cosmos'}>{game.ctaLabel}</a>
+                    <a href={game.href} class="play-btn" class:piano-btn={game.id === 'pianoteacher'} class:woodsman-btn={game.id === 'woodsman'} class:typing-btn={game.id === 'typing'} class:python-btn={game.id === 'python'} class:cosmos-btn={game.id === 'cosmos'} class:history-btn={game.id === 'history'}>{game.ctaLabel}</a>
                     <a href={game.href} target="_blank" rel="noopener noreferrer" class="secondary-link">Open in New Tab ↗</a>
                 </div>
             </article>
@@ -428,6 +454,34 @@
     .play-btn.cosmos-btn {
         background: linear-gradient(135deg, #ca8a04, #0284c7);
         border-color: rgba(254, 240, 138, 0.5);
+    }
+
+    .game-card.featured-history {
+        border-color: rgba(245, 158, 11, 0.58);
+        background:
+            radial-gradient(circle at top right, rgba(239, 68, 68, 0.14), transparent 46%),
+            radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.15), transparent 48%),
+            var(--modal-bg);
+    }
+
+    .history-tagline {
+        color: #fbbf24;
+    }
+
+    .history-badge {
+        background: rgba(245, 158, 11, 0.15);
+        border-color: rgba(251, 191, 36, 0.45);
+        color: #fde68a;
+    }
+
+    .liberty-dot {
+        color: #fbbf24;
+        font-size: 0.78rem;
+    }
+
+    .play-btn.history-btn {
+        background: linear-gradient(135deg, #b91c1c, #1d4ed8);
+        border-color: rgba(253, 224, 71, 0.55);
     }
 
     .card-top {

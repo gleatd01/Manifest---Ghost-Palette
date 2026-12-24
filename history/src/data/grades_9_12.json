@@ -1,0 +1,411 @@
+{
+  "band": "9-12",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original Grade 9-12 U.S. history content emphasizing economic, constitutional, and modern policy analysis.",
+  "grades": [
+    {
+      "id": "grade_9",
+      "gradeNumber": 9,
+      "shortLabel": "9",
+      "label": "9th Grade",
+      "band": "9-12",
+      "eraTitle": "Gilded Age, Industrialization & Progressive Reform (1877–1920)",
+      "readingLevel": "High School Grade 9",
+      "accentColor": "#eab308",
+      "symbol": "train",
+      "bossName": "Inspector Roosevelt",
+      "bossTitle": "Analyst of Industry & Reform",
+      "bossGreeting": "Welcome to High School! Analyze monopolies, immigration, labor, and Progressive constitutional reforms.",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Proverbs 16:11 (KJV)",
+        "verse": "A just weight and balance are the LORD's: all the weights of the bag are his work.",
+        "moralTitle": "Honest Commerce & Integrity",
+        "moral": "Healthy economies thrive on fair weights, honest competition, and caring for workers rather than exploiting them."
+      },
+      "factCards": [
+        {
+          "year": "1890",
+          "title": "Sherman Antitrust Act",
+          "fact": "As giant trusts dominated steel, oil, and railroads during the Gilded Age, Congress passed the 1890 Sherman Antitrust Act to curb anti-competitive monopolies.",
+          "symbol": "train"
+        },
+        {
+          "year": "1906",
+          "title": "Muckrakers & Consumer Protection",
+          "fact": "Investigative journalists exposed unsafe factories and tainted food, spurring the 1906 Pure Food and Drug Act and Meat Inspection Act.",
+          "symbol": "scales"
+        },
+        {
+          "year": "1920",
+          "title": "The 19th Amendment",
+          "fact": "After decades of state-by-state and national advocacy, the 19th Amendment guaranteed women's right to vote nationwide in 1920.",
+          "symbol": "scroll"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g9_1",
+          "kind": "cause_effect",
+          "symbol": "train",
+          "prompt": "ECONOMIC ANALYSIS: Why did industrialists like Andrew Carnegie and John D. Rockefeller use vertical and horizontal integration?",
+          "options": ["To control supply chains and competitors, lowering production costs while gaining dominant market power", "To divide large companies into small family farms", "To avoid using railroads for shipping", "To eliminate factory machinery"],
+          "correctIndex": 0,
+          "hint": "Vertical integration owns every stage from raw ore to shipping; horizontal integration buys out rival producers.",
+          "explanation": "Both strategies generated massive economies of scale and wealth, prompting public debate over monopolies and antitrust law.",
+          "bossExam": true
+        },
+        {
+          "id": "g9_2",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "What was the primary goal of Progressive-era political reforms such as the 17th Amendment, initiative, and referendum?",
+          "options": ["Expanding direct voter influence and reducing political-machine corruption", "Ending state elections altogether", "Replacing Congress with a monarchy", "Removing secret ballots"],
+          "correctIndex": 0,
+          "hint": "The 17th Amendment shifted U.S. Senate elections from state legislatures to direct popular vote.",
+          "explanation": "Progressives sought cleaner, more responsive governance through direct Senate elections, recall, and ballot measures.",
+          "bossExam": true
+        },
+        {
+          "id": "g9_3",
+          "kind": "cause_effect",
+          "symbol": "scroll",
+          "prompt": "POLICY IMPACT: How did investigative 'muckraker' reporting directly influence federal legislation in 1906?",
+          "options": ["Public outcry over unsanitary meatpacking and mislabeled medicines led to the Meat Inspection Act and Pure Food and Drug Act", "It repealed the Sherman Antitrust Act", "It closed Ellis Island immediately", "It banned daily newspapers"],
+          "correctIndex": 0,
+          "hint": "Upton Sinclair's exposés alerted consumers and President Theodore Roosevelt to food-safety hazards.",
+          "explanation": "Federal inspection standards laid the foundation for modern consumer safety agencies like the FDA.",
+          "bossExam": true
+        },
+        {
+          "id": "g9_4",
+          "kind": "multiple_choice",
+          "symbol": "statue",
+          "prompt": "How did urban settlement houses like Jane Addams's Hull House (Chicago, 1889) assist newly arrived immigrants?",
+          "options": ["They offered English classes, childcare, job aid, and community healthcare in crowded industrial neighborhoods", "They deported factory workers back to Europe", "They exclusively trained railroad engineers", "They operated federal tariff customs offices"],
+          "correctIndex": 0,
+          "hint": "Settlement reformers lived inside working-class neighborhoods to provide practical social support.",
+          "explanation": "Hull House pioneered community social work, education, and advocacy for child-labor protections.",
+          "bossExam": true
+        },
+        {
+          "id": "g9_5",
+          "kind": "timeline_order",
+          "symbol": "scroll",
+          "prompt": "Order these Gilded Age & Progressive Era milestones chronologically:",
+          "timelineItems": [
+            { "id": "t9_19th", "label": "19th Amendment ratifies women's suffrage", "year": 1920 },
+            { "id": "t9_sherm", "label": "Sherman Antitrust Act enacted", "year": 1890 },
+            { "id": "t9_fda", "label": "Pure Food and Drug Act passed", "year": 1906 }
+          ],
+          "hint": "Antitrust law in 1890, food safety in 1906, women's suffrage right after WWI in 1920.",
+          "explanation": "Order: Sherman Antitrust Act (1890) → Pure Food and Drug Act (1906) → 19th Amendment (1920).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_10",
+      "gradeNumber": 10,
+      "shortLabel": "10",
+      "label": "10th Grade",
+      "band": "9-12",
+      "eraTitle": "WWI, The 1920s, Great Depression & New Deal (1914–1939)",
+      "readingLevel": "High School Grade 10",
+      "accentColor": "#14b8a6",
+      "symbol": "globe",
+      "bossName": "Economist Newberry",
+      "bossTitle": "Analyst of Crisis & Recovery",
+      "bossGreeting": "Welcome to 10th Grade! Evaluate America's shift from wartime mobilization to economic collapse and federal policy reform.",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Proverbs 6:6-8 (KJV)",
+        "verse": "Go to the ant, thou sluggard; consider her ways, and be wise... provideth her meat in the summer, and gathereth her food in the harvest.",
+        "moralTitle": "Prudence & Compassion in Hard Times",
+        "moral": "Wise stewardship prepares for lean seasons, and genuine community cares for neighbors when storms strike."
+      },
+      "factCards": [
+        {
+          "year": "1917",
+          "title": "U.S. Entry into World War I",
+          "fact": "Unrestricted submarine warfare and the 1917 Zimmermann Telegram prompted the U.S. to join the Allied Powers; afterwards, the Senate rejected joining the League of Nations.",
+          "symbol": "globe"
+        },
+        {
+          "year": "1929",
+          "title": "Stock Market Crash & Great Depression",
+          "fact": "Overproduction, speculative margin buying, bank failures, and severe Dust Bowl droughts deepened the 1930s global economic downturn.",
+          "symbol": "scales"
+        },
+        {
+          "year": "1933–1935",
+          "title": "The New Deal",
+          "fact": "President Franklin D. Roosevelt's New Deal created banking insurance (FDIC), securities regulation (SEC), public works jobs, and Social Security.",
+          "symbol": "capitol"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g10_1",
+          "kind": "cause_effect",
+          "symbol": "globe",
+          "prompt": "FOREIGN POLICY: Why did the U.S. Senate decline to ratify the 1919 Treaty of Versailles and join the League of Nations?",
+          "options": ["Many senators feared Article X's collective-security clause could pull the U.S. into foreign wars without congressional approval", "Britain banned the U.S. from joining", "The treaty forced the U.S. to surrender Alaska", "President Wilson opposed the League of Nations"],
+          "correctIndex": 0,
+          "hint": "Senators like Henry Cabot Lodge worried about preserving Congress's constitutional power to declare war.",
+          "explanation": "Concerns over national sovereignty and foreign entanglements led the U.S. to remain outside the League of Nations.",
+          "bossExam": true
+        },
+        {
+          "id": "g10_2",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "What cultural movement of the 1920s celebrated African American literature, jazz, and visual arts centered in New York City?",
+          "options": ["The Harlem Renaissance", "The Second Great Awakening", "The Transcendentalist Movement", "The Beat Generation"],
+          "correctIndex": 0,
+          "hint": "Writers like Langston Hughes and Zora Neale Hurston helped define it during the Great Migration.",
+          "explanation": "Fueled by the Great Migration to northern cities, the Harlem Renaissance transformed American music, poetry, and art.",
+          "bossExam": true
+        },
+        {
+          "id": "g10_3",
+          "kind": "cause_effect",
+          "symbol": "scales",
+          "prompt": "ECONOMIC ANALYSIS: How did the 1930 Smoot-Hawley Tariff worsen the Great Depression?",
+          "options": ["By raising U.S. import duties to historic highs, it provoked retaliatory foreign tariffs that shrank international trade", "It abolished all income taxes overnight", "It eliminated the Federal Reserve", "It gave free grain to European banks"],
+          "correctIndex": 0,
+          "hint": "When countries erect steep trade walls during a slump, exports collapse on all sides.",
+          "explanation": "Retaliatory tariffs reduced U.S. agricultural and industrial exports, deepening unemployment worldwide.",
+          "bossExam": true
+        },
+        {
+          "id": "g10_4",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "Which New Deal institution was created in 1933 to restore public confidence in banks by insuring individual deposits?",
+          "options": ["The Federal Deposit Insurance Corporation (FDIC)", "The Interstate Commerce Commission (ICC)", "NASA", "The Peace Corps"],
+          "correctIndex": 0,
+          "hint": "You still see its four-letter plaque at bank teller windows today.",
+          "explanation": "By guaranteeing depositors' savings up to a federal limit, the FDIC helped halt panicky bank runs.",
+          "bossExam": true
+        },
+        {
+          "id": "g10_5",
+          "kind": "timeline_order",
+          "symbol": "globe",
+          "prompt": "Order these early-20th-century events from EARLIEST to LATEST:",
+          "timelineItems": [
+            { "id": "t10_ss", "label": "Social Security Act signed into law", "year": 1935 },
+            { "id": "t10_ww1", "label": "United States enters World War I", "year": 1917 },
+            { "id": "t10_crash", "label": "Wall Street Stock Market Crash", "year": 1929 }
+          ],
+          "hint": "WWI entry in 1917, stock crash in 1929, Social Security during the Second New Deal in 1935.",
+          "explanation": "Order: U.S. enters WWI (1917) → Stock Market Crash (1929) → Social Security Act (1935).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_11",
+      "gradeNumber": 11,
+      "shortLabel": "11",
+      "label": "11th Grade",
+      "band": "9-12",
+      "eraTitle": "WWII, Cold War Strategy & Civil Rights (1941–1975)",
+      "readingLevel": "High School Grade 11",
+      "accentColor": "#3b82f6",
+      "symbol": "rocket",
+      "bossName": "Ambassador Sterling",
+      "bossTitle": "Strategist of the Mid-Century",
+      "bossGreeting": "Welcome to 11th Grade! Analyze WWII mobilization, Cold War containment, the Space Race, and Civil Rights breakthroughs.",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Romans 12:21 (KJV)",
+        "verse": "Be not overcome of evil, but overcome evil with good.",
+        "moralTitle": "Courageous Peace & Moral Conviction",
+        "moral": "Whether defending freedom abroad or winning civil rights peacefully at home, enduring victory overcomes hatred with steadfast goodness."
+      },
+      "factCards": [
+        {
+          "year": "1941–1945",
+          "title": "World War II & Home Front Mobilization",
+          "fact": "Following Pearl Harbor (Dec 7, 1941), American factories shifted to wartime production while millions of men and women served overseas and in defense plants.",
+          "symbol": "globe"
+        },
+        {
+          "year": "1947–1969",
+          "title": "Cold War Containment & Space Race",
+          "fact": "U.S. containment policy (Truman Doctrine, Marshall Plan, NATO) countered Soviet expansion, while the Space Race culminated in Apollo 11's 1969 Moon landing.",
+          "symbol": "rocket"
+        },
+        {
+          "year": "1954–1965",
+          "title": "Civil Rights Milestones",
+          "fact": "Brown v. Board of Education (1954) overturned school segregation, and grassroots activism led to the Civil Rights Act of 1964 and Voting Rights Act of 1965.",
+          "symbol": "scales"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g11_1",
+          "kind": "cause_effect",
+          "symbol": "globe",
+          "prompt": "FOREIGN POLICY: What was the core strategic purpose of the 1948 Marshall Plan?",
+          "options": ["Rebuilding Western Europe's war-shattered economies to promote stability, trade, and resistance to communist expansion", "Partitioning South America into colonies", "Dismantling the United Nations", "Ending NATO air defenses"],
+          "correctIndex": 0,
+          "hint": "Economic recovery helped democratic nations resist political extremism after WWII.",
+          "explanation": "Over $13 billion in Marshall Plan aid revitalized Western European industry and anchored the postwar Atlantic alliance.",
+          "bossExam": true
+        },
+        {
+          "id": "g11_2",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "How did the Supreme Court's 1954 Brown v. Board of Education ruling alter constitutional precedent?",
+          "options": ["It ruled that 'separate educational facilities are inherently unequal,' overturning Plessy v. Ferguson in public schools", "It upheld racial segregation on interstate buses", "It eliminated federal district courts", "It transferred all schools to the Department of Defense"],
+          "correctIndex": 0,
+          "hint": "Thurgood Marshall argued the case under the 14th Amendment's Equal Protection Clause.",
+          "explanation": "The unanimous Brown decision dismantled the legal foundation of 'separate but equal' schooling.",
+          "bossExam": true
+        },
+        {
+          "id": "g11_3",
+          "kind": "cause_effect",
+          "symbol": "capitol",
+          "prompt": "DOMESTIC POLICY: How did the 1944 GI Bill reshape postwar American society and the economy?",
+          "options": ["By funding college tuition and low-interest home loans for millions of returning veterans, expanding the middle class and suburbs", "By abolishing public universities", "By ending civilian home construction", "By prohibiting women from college campuses"],
+          "correctIndex": 0,
+          "hint": "Think about postwar college enrollment and suburban housing growth.",
+          "explanation": "The GI Bill dramatically boosted higher education, homeownership, and long-term economic productivity.",
+          "bossExam": true
+        },
+        {
+          "id": "g11_4",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "What major barrier did the Voting Rights Act of 1965 directly outlaw?",
+          "options": ["Discriminatory voting tests like literacy tests and established federal oversight to enforce the 15th Amendment", "Presidential primary debates", "State governors serving four-year terms", "Paper ballots in rural counties"],
+          "correctIndex": 0,
+          "hint": "Passed after the Selma-to-Montgomery marches, it dramatically increased voter registration.",
+          "explanation": "The 1965 Voting Rights Act removed Jim Crow registration barriers and enforced equal ballot access nationwide.",
+          "bossExam": true
+        },
+        {
+          "id": "g11_5",
+          "kind": "timeline_order",
+          "symbol": "rocket",
+          "prompt": "Place these pivotal mid-century milestones in chronological order:",
+          "timelineItems": [
+            { "id": "t11_moon", "label": "Apollo 11 lands astronauts on the Moon", "year": 1969 },
+            { "id": "t11_ph", "label": "Attack on Pearl Harbor brings U.S. into WWII", "year": 1941 },
+            { "id": "t11_cra", "label": "Civil Rights Act outlaws public segregation", "year": 1964 }
+          ],
+          "hint": "WWII entry in 1941, Civil Rights Act in 1964, Apollo 11 Moon landing at the end of the decade.",
+          "explanation": "Order: Pearl Harbor (1941) → Civil Rights Act (1964) → Apollo 11 Moon landing (1969).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_12",
+      "gradeNumber": 12,
+      "shortLabel": "12",
+      "label": "12th Grade",
+      "band": "9-12",
+      "eraTitle": "Modern Policy, Economic Shifts & Global Era (1975–Present)",
+      "readingLevel": "High School Senior Grade 12",
+      "accentColor": "#ec4899",
+      "symbol": "capitol",
+      "bossName": "Chief Historian Veritas",
+      "bossTitle": "Final Capstone Examiner",
+      "bossGreeting": "Senior Capstone! Synthesize modern constitutional checks, economic policy, the Cold War's end, and 21st-century challenges to earn your K–12 Diploma!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Proverbs 4:7 (KJV)",
+        "verse": "Wisdom is the principal thing; therefore get wisdom: and with all thy getting get understanding.",
+        "moralTitle": "Informed, Wise Citizenship",
+        "moral": "Studying history equips every generation to discern truth, learn from past mistakes, and build a freer, wiser future."
+      },
+      "factCards": [
+        {
+          "year": "1974",
+          "title": "Watergate & Constitutional Accountability",
+          "fact": "In United States v. Nixon (1974), the Supreme Court affirmed that executive privilege is not absolute and no president is above the law.",
+          "symbol": "scales"
+        },
+        {
+          "year": "1989–1991",
+          "title": "End of the Cold War",
+          "fact": "Economic strain, democratic movements across Eastern Europe, the 1989 fall of the Berlin Wall, and the 1991 dissolution of the Soviet Union ended the Cold War.",
+          "symbol": "globe"
+        },
+        {
+          "year": "1990s–Present",
+          "title": "Digital Economy & Modern Global Policy",
+          "fact": "The internet revolution, globalization, post-9/11 national security debates, and the 2008 financial crisis reshaped modern U.S. domestic and foreign policy.",
+          "symbol": "rocket"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g12_1",
+          "kind": "cause_effect",
+          "symbol": "scales",
+          "prompt": "CONSTITUTIONAL ANALYSIS: What lasting constitutional principle did United States v. Nixon (1974) reinforce?",
+          "options": ["Executive privilege has limits and the rule of law applies equally to the President during criminal proceedings", "Presidents may ignore Supreme Court subpoenas", "Congress cannot hold oversight hearings", "Federal judges are appointed by popular referendum"],
+          "correctIndex": 0,
+          "hint": "The unanimous ruling required the release of Oval Office tape recordings.",
+          "explanation": "United States v. Nixon demonstrated the strength of separation of powers and constitutional accountability.",
+          "bossExam": true
+        },
+        {
+          "id": "g12_2",
+          "kind": "multiple_choice",
+          "symbol": "capitol",
+          "prompt": "How did 1980s supply-side economic policy (often termed 'Reaganomics') aim to address 1970s stagflation?",
+          "options": ["By cutting marginal income tax rates, reducing business regulations, and backing tighter Federal Reserve monetary policy to curb inflation", "By nationalizing private airlines and telecoms", "By imposing permanent wage and price freezes", "By doubling federal import tariffs on all goods"],
+          "correctIndex": 0,
+          "hint": "Think of tax cuts, deregulation, and Fed Chair Paul Volcker's anti-inflation interest-rate policy.",
+          "explanation": "Tight monetary policy broke high inflation while tax cuts and deregulation spurred investment alongside rising federal deficits.",
+          "bossExam": true
+        },
+        {
+          "id": "g12_3",
+          "kind": "cause_effect",
+          "symbol": "globe",
+          "prompt": "HISTORICAL SYNTHESIS: Which combination of factors most directly contributed to the end of the Cold War between 1989 and 1991?",
+          "options": ["Soviet economic stagnation, Gorbachev's glasnost/perestroika reforms, U.S. diplomatic/military pressure, and grassroots Eastern European freedom movements", "A direct nuclear exchange in Western Europe", "The dissolution of NATO in 1985", "The closing of the Panama Canal"],
+          "correctIndex": 0,
+          "hint": "Internal economic strain combined with democratic movements peacefully toppled the Iron Curtain.",
+          "explanation": "The fall of the Berlin Wall in 1989 and the USSR's breakup in 1991 ended over four decades of bipolar Cold War rivalry.",
+          "bossExam": true
+        },
+        {
+          "id": "g12_4",
+          "kind": "cause_effect",
+          "symbol": "scales",
+          "prompt": "21ST-CENTURY POLICY: What central constitutional tension emerged in debates over the 2001 USA PATRIOT Act after September 11?",
+          "options": ["Balancing expanded government intelligence-gathering powers for national security against Fourth Amendment privacy protections", "Deciding whether to abolish the U.S. Postal Service", "Replacing the Electoral College with parliament", "Moving the nation's capital to New York"],
+          "correctIndex": 0,
+          "hint": "Every wartime era tests the balance between public safety and individual civil liberties.",
+          "explanation": "Lawmakers, courts, and citizens continue to weigh counterterrorism tools against constitutional privacy rights.",
+          "bossExam": true
+        },
+        {
+          "id": "g12_5",
+          "kind": "timeline_order",
+          "symbol": "rocket",
+          "prompt": "CAPSTONE TIMELINE: Order these modern historical milestones chronologically:",
+          "timelineItems": [
+            { "id": "t12_2008", "label": "Global Financial Crisis & banking stabilization", "year": 2008 },
+            { "id": "t12_wall", "label": "Fall of the Berlin Wall", "year": 1989 },
+            { "id": "t12_ada", "label": "Americans with Disabilities Act signed", "year": 1990 }
+          ],
+          "hint": "Berlin Wall fell in late 1989, ADA followed in July 1990, and the housing/financial crisis struck in 2008.",
+          "explanation": "Order: Fall of the Berlin Wall (1989) → Americans with Disabilities Act (1990) → Global Financial Crisis (2008).",
+          "bossExam": true
+        }
+      ]
+    }
+  ]
+}

@@ -10,5 +10,6 @@ woodsman/dist
 typing/dist
 python/dist
 cosmos/dist
+history/dist
 .tmp_assemble_*
 .DS_Store

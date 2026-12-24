@@ -1,0 +1,310 @@
+{
+  "band": "6-8",
+  "schemaVersion": 1,
+  "contentPolicy": "100% original Grade 6-8 U.S. history content focused on cause-and-effect, primary milestones, and Reconstruction.",
+  "grades": [
+    {
+      "id": "grade_6",
+      "gradeNumber": 6,
+      "shortLabel": "6",
+      "label": "6th Grade",
+      "band": "6-8",
+      "eraTitle": "Market Revolution, Expansion & Reform",
+      "readingLevel": "Grade 6 (Ages 11–12)",
+      "accentColor": "#0ea5e9",
+      "symbol": "train",
+      "bossName": "Archivist Steamboat",
+      "bossTitle": "Master of 19th-Century Transformation",
+      "bossGreeting": "Full steam ahead, 6th grader! Trace how canals, railroads, and reform movements reshaped America!",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Micah 6:8 (KJV)",
+        "verse": "What doth the LORD require of thee, but to do justly, and to love mercy, and to walk humbly with thy God?",
+        "moralTitle": "Speaking Up for Justice",
+        "moral": "Inventions bring progress, yet real greatness demands justice, mercy, and standing up for the oppressed."
+      },
+      "factCards": [
+        {
+          "year": "1825",
+          "title": "The Erie Canal & Market Revolution",
+          "fact": "Completed in 1825, the Erie Canal linked the Great Lakes to New York City, slashing shipping costs and fueling rapid western trade.",
+          "symbol": "train"
+        },
+        {
+          "year": "1838",
+          "title": "Indian Removal & Trail of Tears",
+          "fact": "Following the 1830 Indian Removal Act, thousands of Cherokee and other Southeastern Indigenous people were forcibly relocated west under harsh conditions.",
+          "symbol": "wagon"
+        },
+        {
+          "year": "1848",
+          "title": "Abolition & Seneca Falls Convention",
+          "fact": "Reformers like Frederick Douglass campaigned to end slavery, while the 1848 Seneca Falls Convention launched an organized call for women's voting rights.",
+          "symbol": "scroll"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g6_1",
+          "kind": "cause_effect",
+          "symbol": "train",
+          "prompt": "CAUSE & EFFECT: How did the opening of the Erie Canal in 1825 reshape the U.S. economy?",
+          "options": ["It sharply lowered shipping costs between Midwest farms and East Coast markets, making New York a major trade hub", "It halted all steamboat construction", "It closed farming in the Great Lakes region", "It ended trade with Europe"],
+          "correctIndex": 0,
+          "hint": "Moving grain by canal boat was far faster and cheaper than hauling it over muddy roads.",
+          "explanation": "The 363-mile Erie Canal connected Lake Erie to the Hudson River, accelerating settlement and commerce across the northern U.S.",
+          "bossExam": true
+        },
+        {
+          "id": "g6_2",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "How did Frederick Douglass become one of the most influential abolitionists of the 1800s?",
+          "options": ["After escaping slavery, he published his autobiography, edited 'The North Star', and spoke persuasively for emancipation", "He authored the Missouri Compromise", "He commanded the U.S. Navy in 1812", "He built the Erie Canal"],
+          "correctIndex": 0,
+          "hint": "His speeches and newspaper exposed the cruelty of slavery firsthand.",
+          "explanation": "Frederick Douglass used powerful writing and oratory to challenge slavery and later advised President Lincoln.",
+          "bossExam": true
+        },
+        {
+          "id": "g6_3",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "What landmark 1848 meeting in New York issued the Declaration of Sentiments calling for women's legal equality and suffrage?",
+          "options": ["The Seneca Falls Convention", "The Albany Congress", "The Hartford Convention", "The Yalta Conference"],
+          "correctIndex": 0,
+          "hint": "Elizabeth Cady Stanton and Lucretia Mott helped organize it.",
+          "explanation": "Modeled on the 1776 Declaration of Independence, the Seneca Falls Convention became a milestone in the women's rights movement.",
+          "bossExam": true
+        },
+        {
+          "id": "g6_4",
+          "kind": "cause_effect",
+          "symbol": "wagon",
+          "prompt": "CAUSE & EFFECT: What major consequence followed the Indian Removal Act of 1830?",
+          "options": ["Tens of thousands of Indigenous people were forced off ancestral southeastern homelands onto western reservations", "Native nations gained voting seats in the U.S. Senate", "Settlers abandoned Georgia and Alabama", "The Supreme Court built a railroad across Florida"],
+          "correctIndex": 0,
+          "hint": "The Cherokee forced march of 1838–1839 is remembered as the Trail of Tears.",
+          "explanation": "Federal removal policies displaced Cherokee, Choctaw, Chickasaw, Creek, and Seminole nations at terrible human cost.",
+          "bossExam": true
+        },
+        {
+          "id": "g6_5",
+          "kind": "timeline_order",
+          "symbol": "train",
+          "prompt": "Arrange these early-1800s milestones from EARLIEST to LATEST:",
+          "timelineItems": [
+            { "id": "t6_gold", "label": "California Gold Rush begins", "year": 1849 },
+            { "id": "t6_erie", "label": "Erie Canal opens in New York", "year": 1825 },
+            { "id": "t6_ira", "label": "Indian Removal Act signed", "year": 1830 }
+          ],
+          "hint": "Canal in the mid-1820s, removal law in 1830, and the famous '49ers gold rush at mid-century.",
+          "explanation": "Order: Erie Canal (1825) → Indian Removal Act (1830) → California Gold Rush (1849).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_7",
+      "gradeNumber": 7,
+      "shortLabel": "7",
+      "label": "7th Grade",
+      "band": "6-8",
+      "eraTitle": "Sectional Crisis & The Civil War (1850–1865)",
+      "readingLevel": "Grade 7 (Ages 12–13)",
+      "accentColor": "#f97316",
+      "symbol": "flag",
+      "bossName": "Historian Lincoln",
+      "bossTitle": "Archivist of the Union",
+      "bossGreeting": "Welcome, 7th grader. Examine the causes of division and the decisive turning points of the Civil War.",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Mark 3:25 (KJV)",
+        "verse": "And if a house be divided against itself, that house cannot stand.",
+        "moralTitle": "Unity Rooted in Truth",
+        "moral": "Abraham Lincoln quoted Scripture to warn that lasting unity cannot be built on injustice—freedom and truth belong together."
+      },
+      "factCards": [
+        {
+          "year": "1857",
+          "title": "Dred Scott Decision & Sectional Crisis",
+          "fact": "Debates over expanding slavery into western territories intensified after the Kansas-Nebraska Act (1854) and the Supreme Court's 1857 Dred Scott ruling.",
+          "symbol": "scales"
+        },
+        {
+          "year": "1863",
+          "title": "Emancipation Proclamation & Gettysburg",
+          "fact": "In 1863, Lincoln's Emancipation Proclamation declared enslaved people in Confederate states free, while Union victories at Gettysburg and Vicksburg turned the tide.",
+          "symbol": "scroll"
+        },
+        {
+          "year": "1865",
+          "title": "Appomattox Court House",
+          "fact": "In April 1865, Confederate General Robert E. Lee surrendered to Union General Ulysses S. Grant at Appomattox, effectively ending the Civil War.",
+          "symbol": "flag"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g7_1",
+          "kind": "cause_effect",
+          "symbol": "scales",
+          "prompt": "CAUSE & EFFECT: Why did the 1854 Kansas-Nebraska Act spark violent conflict nicknamed 'Bleeding Kansas'?",
+          "options": ["It allowed settlers to vote on permitting slavery in territories previously closed by the Missouri Compromise, drawing rival armed groups", "It banned all railroads west of Ohio", "It ended the cotton trade with Britain", "It created a single national bank in Kansas"],
+          "correctIndex": 0,
+          "hint": "The policy of 'popular sovereignty' triggered a fierce race between pro-slavery and antislavery settlers.",
+          "explanation": "Repealing the 1820 Missouri Compromise line turned Kansas into a violent testing ground over slavery's expansion.",
+          "bossExam": true
+        },
+        {
+          "id": "g7_2",
+          "kind": "multiple_choice",
+          "symbol": "flag",
+          "prompt": "Which event in April 1861 marked the opening military engagement of the American Civil War?",
+          "options": ["The Confederate bombardment of Fort Sumter in South Carolina", "The Battle of Gettysburg", "The Surrender at Appomattox", "The Battle of Saratoga"],
+          "correctIndex": 0,
+          "hint": "It was a federal island fort in Charleston Harbor.",
+          "explanation": "Following Southern secession after Lincoln's 1860 election, firing on Fort Sumter began four years of war.",
+          "bossExam": true
+        },
+        {
+          "id": "g7_3",
+          "kind": "cause_effect",
+          "symbol": "scroll",
+          "prompt": "CAUSE & EFFECT: How did the 1863 Emancipation Proclamation change the scope of the Civil War?",
+          "options": ["It made ending slavery an explicit Union war aim and authorized Black soldiers to enlist in the Union armed forces", "It immediately surrendered Washington, D.C.", "It gave Britain control of Southern ports", "It lowered tariffs on European steel"],
+          "correctIndex": 0,
+          "hint": "Nearly 180,000 African American soldiers subsequently served in the Union Army.",
+          "explanation": "The proclamation transformed the Union fight into a war for emancipation and discouraged foreign powers from backing the Confederacy.",
+          "bossExam": true
+        },
+        {
+          "id": "g7_4",
+          "kind": "multiple_choice",
+          "symbol": "compass",
+          "prompt": "Why were the July 1863 Union victories at Gettysburg and Vicksburg considered major turning points?",
+          "options": ["Gettysburg halted Lee's northern invasion while Vicksburg gave the Union control of the Mississippi River", "Both battles were fought in California", "They triggered the Louisiana Purchase", "They immediately ratified the Bill of Rights"],
+          "correctIndex": 0,
+          "hint": "One stopped an invasion in Pennsylvania; the other split the Confederacy in two along a great river.",
+          "explanation": "Winning both battles in the same week shifted strategic momentum permanently toward the Union.",
+          "bossExam": true
+        },
+        {
+          "id": "g7_5",
+          "kind": "timeline_order",
+          "symbol": "flag",
+          "prompt": "Place these Civil War milestones in chronological order:",
+          "timelineItems": [
+            { "id": "t7_app", "label": "Lee surrenders at Appomattox Court House", "year": 1865 },
+            { "id": "t7_sum", "label": "Attack on Fort Sumter begins the Civil War", "year": 1861 },
+            { "id": "t7_get", "label": "Emancipation Proclamation & Battle of Gettysburg", "year": 1863 }
+          ],
+          "hint": "War opens in 1861, turning point in 1863, surrender in 1865.",
+          "explanation": "Order: Fort Sumter (1861) → Emancipation & Gettysburg (1863) → Appomattox (1865).",
+          "bossExam": true
+        }
+      ]
+    },
+    {
+      "id": "grade_8",
+      "gradeNumber": 8,
+      "shortLabel": "8",
+      "label": "8th Grade",
+      "band": "6-8",
+      "eraTitle": "Reconstruction & Constitutional Citizenship (1865–1877)",
+      "readingLevel": "Grade 8 (Ages 13–14)",
+      "accentColor": "#a855f7",
+      "symbol": "scales",
+      "bossName": "Archivist Douglass",
+      "bossTitle": "Steward of Reconstruction",
+      "bossGreeting": "Final middle-school trial! Show your mastery of the 13th, 14th, and 15th Amendments and Reconstruction's legacy.",
+      "passThresholdPct": 80,
+      "scripture": {
+        "reference": "Proverbs 21:3 (KJV)",
+        "verse": "To do justice and judgment is more acceptable to the LORD than sacrifice.",
+        "moralTitle": "Equal Dignity Under Law",
+        "moral": "Constitutional promises matter only when communities uphold equal justice for every neighbor."
+      },
+      "factCards": [
+        {
+          "year": "1865–1870",
+          "title": "Reconstruction Amendments (13th, 14th, 15th)",
+          "fact": "The 13th abolished slavery, the 14th established birthright citizenship and equal protection, and the 15th barred denying the vote based on race.",
+          "symbol": "scales"
+        },
+        {
+          "year": "1865",
+          "title": "The Freedmen's Bureau",
+          "fact": "Created by Congress to help formerly enslaved families transition to freedom, building hundreds of schools and assisting with labor contracts and food.",
+          "symbol": "scroll"
+        },
+        {
+          "year": "1877",
+          "title": "Compromise of 1877",
+          "fact": "Resolving the disputed 1876 presidential election, federal troops withdrew from the South, ending Reconstruction and opening the door to Jim Crow laws.",
+          "symbol": "capitol"
+        }
+      ],
+      "challenges": [
+        {
+          "id": "g8_1",
+          "kind": "multiple_choice",
+          "symbol": "scales",
+          "prompt": "Which Reconstruction amendment guaranteed birthright citizenship and 'equal protection of the laws'?",
+          "options": ["The 14th Amendment (1868)", "The 13th Amendment (1865)", "The 15th Amendment (1870)", "The 10th Amendment (1791)"],
+          "correctIndex": 0,
+          "hint": "13th = Free, 14th = Citizens & Equal Protection, 15th = Vote.",
+          "explanation": "The 14th Amendment overturned Dred Scott and became a cornerstone of American civil rights jurisprudence.",
+          "bossExam": true
+        },
+        {
+          "id": "g8_2",
+          "kind": "multiple_choice",
+          "symbol": "scroll",
+          "prompt": "What was one of the most lasting achievements of the Freedmen's Bureau during Reconstruction?",
+          "options": ["Establishing public schools and helping found historically Black colleges across the South", "Purchasing Alaska from Russia", "Writing the Declaration of Independence", "Completing the Panama Canal"],
+          "correctIndex": 0,
+          "hint": "Formerly enslaved families eagerly sought literacy and education.",
+          "explanation": "Alongside Black churches and teachers, the Freedmen's Bureau built thousands of classrooms and supported institutions like Howard and Fisk.",
+          "bossExam": true
+        },
+        {
+          "id": "g8_3",
+          "kind": "cause_effect",
+          "symbol": "capitol",
+          "prompt": "CAUSE & EFFECT: How did the sharecropping system affect many formerly enslaved families and poor farmers in the post-war South?",
+          "options": ["High supply debts and crop liens often trapped families in cycles of poverty despite working the land", "It gave every farmer 160 free acres in Oregon", "It abolished cotton farming immediately", "It replaced farms with automobile factories"],
+          "correctIndex": 0,
+          "hint": "Sharecroppers paid rent with a large share of each harvest and often owed landlords more than their crop earned.",
+          "explanation": "Without broad land ownership, sharecropping restricted economic independence across the rural South for generations.",
+          "bossExam": true
+        },
+        {
+          "id": "g8_4",
+          "kind": "cause_effect",
+          "symbol": "scales",
+          "prompt": "CAUSE & EFFECT: What happened in Southern states after federal troops withdrew under the Compromise of 1877?",
+          "options": ["State governments passed Jim Crow segregation laws, poll taxes, and literacy tests that stripped Black citizens of voting rights", "All racial discrimination ended permanently", "Congress repealed the 13th Amendment", "Southern states seceded a second time"],
+          "correctIndex": 0,
+          "hint": "Federal enforcement of the 14th and 15th Amendments largely paused for decades.",
+          "explanation": "The end of Reconstruction led to decades of legal segregation until the 20th-century Civil Rights Movement.",
+          "bossExam": true
+        },
+        {
+          "id": "g8_5",
+          "kind": "timeline_order",
+          "symbol": "scroll",
+          "prompt": "Place these Reconstruction milestones in chronological order:",
+          "timelineItems": [
+            { "id": "t8_comp", "label": "Compromise of 1877 ends federal Reconstruction", "year": 1877 },
+            { "id": "t8_13th", "label": "13th Amendment abolishes slavery nationwide", "year": 1865 },
+            { "id": "t8_15th", "label": "15th Amendment bars racial voting restrictions", "year": 1870 }
+          ],
+          "hint": "Slavery ends in 1865, voting amendment follows in 1870, troops withdraw in 1877.",
+          "explanation": "Order: 13th Amendment (1865) → 15th Amendment (1870) → Compromise of 1877 (1877).",
+          "bossExam": true
+        }
+      ]
+    }
+  ]
+}
