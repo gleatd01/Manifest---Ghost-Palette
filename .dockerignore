@@ -1,0 +1,15 @@
+node_modules
+.git
+.env
+*.log
+logs.txt
+.DS_Store
+frontend/dist
+dev/dist
+taorpg
+woodsman
+typing
+python
+pianoteacher
+piano
+.tmp_clone_*

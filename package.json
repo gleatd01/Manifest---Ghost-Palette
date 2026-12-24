@@ -11,6 +11,7 @@
     "dev:typing": "npm --prefix typing run dev",
     "dev:python": "npm --prefix python run dev",
     "dev:backend": "nodemon backend/server.js",
+    "sync:games": "node scripts/fetch-games.mjs",
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\" \"npm run dev:sub\" \"npm run dev:taorpg\" \"npm run dev:woodsman\" \"npm run dev:typing\" \"npm run dev:python\"",
     "build:prod": "cd frontend && vite build",
     "build:dev": "cd dev && vite build",
