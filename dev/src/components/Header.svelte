@@ -1,5 +1,5 @@
 <script>
-    import { user, isHeaderCollapsed, currentView, isStudyMode, theme } from '../stores/appStore.js';
+    import { user, isHeaderCollapsed, currentView, isStudyMode, theme, siteConfig } from '../stores/appStore.js';
 
     const ADMIN_EMAIL = 'taylor.d.gleason@gmail.com';
     $: isAdmin = $user?.email && $user.email.toLowerCase() === ADMIN_EMAIL;
@@ -12,7 +12,7 @@
 <div class="header {$isHeaderCollapsed ? 'collapsed' : ''}">
     <div class="header-title-area">
         <h1>
-            Manifest <span class="dev-badge">DEV</span>
+            {$siteConfig.siteName || 'Manifest'} <span class="dev-badge">DEV</span>
         </h1>
     </div>
     <div class="theme-toggle">
@@ -38,11 +38,22 @@
 
 {#if !$isStudyMode}
     <div class="view-tabs">
-        <button class:active={$currentView === 'news'} on:click={() => $currentView = 'news'} style="color: #38bdf8;">📰 News Reel</button>
-        <a href="/planner/" class="tab-link" style="color: #7dd3fc;">📋 Planner ↗</a>
-        <button class:active={$currentView === 'games'} on:click={() => $currentView = 'games'} style="color: #34d399;">🎮 Games</button>
-        {#if $user}
+        {#if $siteConfig.features.newsReel}
+            <button class:active={$currentView === 'news'} on:click={() => $currentView = 'news'} style="color: #38bdf8;">📰 News Reel</button>
+        {/if}
+        {#if $siteConfig.features.planner}
+            <a href="/planner/" class="tab-link" style="color: #7dd3fc;">📋 Planner ↗</a>
+        {/if}
+        {#if $siteConfig.features.tools}
+            <button class:active={$currentView === 'tools'} on:click={() => $currentView = 'tools'} style="color: #fbbf24;">🧰 Tools</button>
+        {/if}
+        {#if $siteConfig.features.games}
+            <button class:active={$currentView === 'games'} on:click={() => $currentView = 'games'} style="color: #34d399;">🎮 Games</button>
+        {/if}
+        {#if $user && $siteConfig.features.mathLab}
             <button class:active={$currentView === 'mathlab'} on:click={() => $currentView = 'mathlab'} style="color: #a5b4fc;">🧮 Math Lab</button>
+        {/if}
+        {#if $user}
             <button class:active={$currentView === 'settings'} on:click={() => $currentView = 'settings'}>Settings</button>
         {/if}
         {#if isAdmin}

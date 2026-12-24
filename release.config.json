@@ -5,6 +5,8 @@
     "branch": "main",
     "copyPaths": [
       "backend",
+      "bible",
+      "CHANGELOG.md",
       "frontend",
       "dev",
       "build",

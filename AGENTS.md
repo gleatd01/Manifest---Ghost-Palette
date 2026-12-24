@@ -87,3 +87,11 @@ Every note, rhythm, chord, and hand part in a song must come from the real, trad
 - If unsure whether a note is correct, ask the user instead of guessing.
 
 This rule applies to all future work and overrides convenience.
+
+
+---
+
+## 4. Site Feature Flags, Worship Direct Bible API & Running-History Changelogs
+- **Multi-Tenant / Church CMS Feature Flags (`backend/config/features.js`):** Launch this exact codebase as Manifest (`SITE_PRESET=manifest`) or Worship Direct Church CMS (`SITE_PRESET=worship-direct`) with per-feature overrides (`FEATURE_NEWS_REEL`, `FEATURE_NEWS_CHANGELOGS`, `FEATURE_PLANNER`, `FEATURE_TOOLS`, `FEATURE_BIBLE`, `FEATURE_GAMES`, `FEATURE_PIANO`, `FEATURE_MATHLAB`, `SITE_NAME`, `SITE_TAGLINE`) exposed at `GET /api/config/features`.
+- **Worship Direct Bible API (`backend/routes/bible.js` & `/bible/en/`):** Public-domain KJV & ASV dataset pulled from `https://github.com/worship-direct/webpage`, served via `/api/bible/{versions,books,chapter,lookup,search}` and static `/bible/en/{kjv,asv}.{json,html}` (including iframe widget embeds).
+- **Running-History Post-Form Changelog Rule (`CHANGELOG.md`):** Every source repository MUST maintain a running-history `CHANGELOG.md` in News Reel post form (`## [YYYY-MM-DD] Headline`, `- **App:**`, `- **Category:**`, `- **Accent:**`, `- **Link:**`, `- **Pinned:**`, followed by a concise announcement paragraph). Never delete previous entries — prepend new entries so Manifest's News Reel pulls announcements automatically via `backend/services/changelogService.js`.

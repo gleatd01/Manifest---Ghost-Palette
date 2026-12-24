@@ -32,6 +32,14 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --production
 COPY backend ./backend
+COPY bible ./bible
+COPY CHANGELOG.md ./CHANGELOG.md
+COPY planner/CHANGELOG.md ./planner/CHANGELOG.md
+COPY taorpg/CHANGELOG.md ./taorpg/CHANGELOG.md
+COPY woodsman/CHANGELOG.md ./woodsman/CHANGELOG.md
+COPY typing/CHANGELOG.md ./typing/CHANGELOG.md
+COPY python/CHANGELOG.md ./python/CHANGELOG.md
+COPY cosmos/CHANGELOG.md ./cosmos/CHANGELOG.md
 COPY piano ./piano
 COPY pianoteacher ./pianoteacher
 COPY --from=build /app/frontend/dist ./frontend/dist

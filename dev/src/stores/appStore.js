@@ -8,6 +8,34 @@ import { writable, derived } from 'svelte/store';
  */
 export const user = writable(null);
 
+export const siteConfig = writable({
+    preset: 'manifest',
+    siteName: 'Manifest',
+    siteTagline: 'News Reel, Planner, Tools & Games',
+    features: {
+        newsReel: true,
+        newsChangelogs: true,
+        planner: true,
+        tools: true,
+        bible: true,
+        games: true,
+        piano: true,
+        mathLab: true
+    }
+});
+
+export async function loadSiteConfig() {
+    try {
+        const res = await fetch('/api/config/features');
+        if (res.ok) {
+            const cfg = await res.json();
+            siteConfig.set(cfg);
+        }
+    } catch (e) {
+        console.error('Failed to load site feature config', e);
+    }
+}
+
 /**
  * theme: Global theme state ('dark' or 'light').
  */

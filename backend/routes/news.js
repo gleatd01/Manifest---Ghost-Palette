@@ -1,6 +1,8 @@
 import express from 'express';
 import { pool } from '../db/index.js';
 import { ensureAuthenticatedOrApiKey } from '../middleware/auth.js';
+import { getSiteConfig } from '../config/features.js';
+import { getChangelogPosts } from '../services/changelogService.js';
 
 const ADMIN_EMAIL = 'taylor.d.gleason@gmail.com';
 const VALID_CATEGORIES = new Set([
@@ -61,7 +63,7 @@ function sanitizeCategory(raw) {
 export const publicNewsRouter = express.Router();
 export const adminNewsRouter = express.Router();
 
-// Public & logged-in read: News Reel feed
+// Public & logged-in read: News Reel feed (Admin DB posts + optional App Changelog posts)
 publicNewsRouter.get('/', async (req, res) => {
     try {
         const result = await pool.query(
@@ -71,7 +73,21 @@ publicNewsRouter.get('/', async (req, res) => {
              ORDER BY pinned DESC, created_at DESC
              LIMIT 50`
         );
-        res.json({ posts: result.rows });
+        const adminPosts = result.rows.map((row) => ({ ...row, source: 'admin', app_id: 'admin' }));
+
+        const siteConfig = getSiteConfig();
+        const includeChangelogs = siteConfig.features.newsChangelogs && req.query.source !== 'admin';
+        const changelogPosts = includeChangelogs ? getChangelogPosts() : [];
+
+        const combined = [...adminPosts, ...changelogPosts].sort((a, b) => {
+            // Keep pinned admin posts at the very top, then sort chronologically newest-first
+            const aPin = a.pinned ? 1 : 0;
+            const bPin = b.pinned ? 1 : 0;
+            if (aPin !== bPin) return bPin - aPin;
+            return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
+
+        res.json({ posts: combined.slice(0, 60) });
     } catch (err) {
         console.error('Fetch news reel error:', err);
         res.status(500).json({ error: 'Failed to load news reel' });

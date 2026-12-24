@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import {
         user, allUsers, currentView, editingTask, isStudyMode,
-        loadTasks, loadTopics
+        loadTasks, loadTopics, loadSiteConfig
     } from './stores/appStore.js';
 
     import Header from './components/Header.svelte';
@@ -11,13 +11,14 @@
 
     const ViewMap = {
         news: () => Promise.resolve({ default: NewsReelView }),
+        tools: () => import('./views/ToolsView.svelte'),
         games: () => import('./views/GamesView.svelte'),
         mathlab: () => import('./views/MathLabView.svelte'),
         settings: () => import('./views/SettingsView.svelte'),
         admin: () => import('./views/AdminView.svelte'),
     };
 
-    const PUBLIC_VIEWS = new Set(['news', 'games']);
+    const PUBLIC_VIEWS = new Set(['news', 'tools', 'games']);
 
     let activeComponent = NewsReelView;
     let chunkReloadAttempted = false;
@@ -59,6 +60,7 @@
             }
         }
 
+        loadSiteConfig();
         await checkUser();
         if ($user) {
             loadTasks();

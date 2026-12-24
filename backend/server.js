@@ -23,6 +23,8 @@ import taorpgRoutes from './routes/taorpg.js';
 import woodsmanRoutes from './routes/woodsman.js';
 import { publicPianoTeacherRouter, adminPianoTeacherRouter } from './routes/pianoteacher.js';
 import { publicNewsRouter, adminNewsRouter } from './routes/news.js';
+import bibleRoutes from './routes/bible.js';
+import { getSiteConfig } from './config/features.js';
 import { initWoodsmanSocket } from './services/woodsmanSocket.js';
 import { initPythonGame, getPythonArenaInfo } from './services/pythonGame.js';
 
@@ -84,6 +86,20 @@ app.use('/api/pianoteacher', publicPianoTeacherRouter);
 app.use('/api/admin/pianoteacher', adminPianoTeacherRouter);
 app.use('/api/news', publicNewsRouter);
 app.use('/api/admin/news', adminNewsRouter);
+app.use('/api/bible', bibleRoutes);
+app.get('/api/config/features', (req, res) => {
+    res.json(getSiteConfig());
+});
+
+// Static Worship Direct Bible API & Embeddable HTML Widgets (/bible/en/kjv.json, asv.json, kjv.html, asv.html)
+app.use('/bible', express.static(path.join(__dirname, '../bible'), {
+    setHeaders: (res, filePath) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (filePath.endsWith('.json')) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+    }
+}));
 
 // Temporary standalone side project: /piano/ (completely independent, safe to delete)
 const PIANO_BACKING_MP3_URL = 'https://cs1.mp3.pm/download/39536746/Q3RrODJRN2ZsWlVsL1kwY0k3bWl5dHBOd3J0VjhUZzNUdnM2cktvVDMvSlNWOWRxMVFBUlJGNVZRYU1GUzlkbXlubkc3V3U4UGNsTW5mUXhET3lRdDVYd1NudnR0Y2FMTFluS2NST21CbHpBWjFFdDhOaGRhc2RWN2ZNZjN2SUY/For_King_And_Country_-_Little_Drummer_Boy_(mp3.pm).mp3';

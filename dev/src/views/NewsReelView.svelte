@@ -1,6 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
-    import { user, currentView } from '../stores/appStore.js';
+    import { user, currentView, siteConfig } from '../stores/appStore.js';
 
     const ADMIN_EMAIL = 'taylor.d.gleason@gmail.com';
     const CATEGORIES = ['Announcement', 'Update', 'Game Drop', 'Release', 'Community', 'Tip'];
@@ -53,7 +53,9 @@
 
     $: filteredPosts = activeFilter === 'All'
         ? posts
-        : posts.filter((p) => p.category === activeFilter);
+        : activeFilter === 'Changelogs'
+            ? posts.filter((p) => p.source === 'changelog')
+            : posts.filter((p) => p.category === activeFilter);
 
     onMount(() => {
         fetchNews();
@@ -296,6 +298,9 @@
             <div class="hero-body">
                 <div class="hero-meta">
                     <span class="category-pill">{activeSlide.category}</span>
+                    {#if activeSlide.source === 'changelog'}
+                        <span class="changelog-pill">📜 Changelog</span>
+                    {/if}
                     {#if activeSlide.pinned}
                         <span class="pin-pill">📌 Pinned</span>
                     {/if}
@@ -317,7 +322,7 @@
                                 {activeSlide.link_label || 'Read More →'}
                             </a>
                         {/if}
-                        {#if isAdmin}
+                        {#if isAdmin && activeSlide.source !== 'changelog'}
                             <button class="mini-admin-btn" on:click={() => openEditComposer(activeSlide)}>Edit</button>
                             <button class="mini-admin-btn" on:click={() => togglePin(activeSlide)}>
                                 {activeSlide.pinned ? 'Unpin' : 'Pin'}
@@ -352,43 +357,62 @@
     {/if}
 
     <div class="app-dock">
-        <div class="dock-card planner-dock">
-            <div class="dock-header">
-                <div class="dock-icon">📋</div>
-                <div>
-                    <h3>Manifest Planner</h3>
-                    <p>Dedicated Task List, Schedule Calendar, Agenda, Gantt &amp; Study Mode app.</p>
+        {#if $siteConfig.features.planner}
+            <div class="dock-card planner-dock">
+                <div class="dock-header">
+                    <div class="dock-icon">📋</div>
+                    <div>
+                        <h3>Manifest Planner</h3>
+                        <p>Dedicated Task List, Schedule Calendar, Agenda, Gantt &amp; Study Mode app.</p>
+                    </div>
+                </div>
+                <div class="dock-links">
+                    <a href="/planner/?view=list" class="dock-primary-btn">Open Planner ↗</a>
+                    <a href="/planner/?view=calendar" class="dock-chip">📅 Schedule</a>
+                    <a href="/planner/?view=agenda" class="dock-chip">🗓️ Agenda</a>
+                    <a href="/planner/?view=gantt" class="dock-chip">📊 Gantt</a>
                 </div>
             </div>
-            <div class="dock-links">
-                <a href="/planner/?view=list" class="dock-primary-btn">Open Planner ↗</a>
-                <a href="/planner/?view=calendar" class="dock-chip">📅 Schedule</a>
-                <a href="/planner/?view=agenda" class="dock-chip">🗓️ Agenda</a>
-                <a href="/planner/?view=gantt" class="dock-chip">📊 Gantt</a>
-            </div>
-        </div>
+        {/if}
 
-        <div class="dock-card games-dock">
-            <div class="dock-header">
-                <div class="dock-icon">🎮</div>
-                <div>
-                    <h3>Manifest Games Hub</h3>
-                    <p>Genesis Worlds, Python.io, Typing Quest, PianoTeacher, Woodsman &amp; TaoRPG.</p>
+        {#if $siteConfig.features.tools && $siteConfig.features.bible}
+            <div class="dock-card tools-dock">
+                <div class="dock-header">
+                    <div class="dock-icon">📖</div>
+                    <div>
+                        <h3>Worship Direct Bible &amp; Tools</h3>
+                        <p>KJV &amp; ASV Scripture lookup, full-Bible search, REST API &amp; embeddable church widgets.</p>
+                    </div>
+                </div>
+                <div class="dock-links">
+                    <button class="dock-primary-btn tools-btn" on:click={() => ($currentView = 'tools')}>
+                        Open Bible Tool →
+                    </button>
+                    <a href="/bible/en/kjv.html?ref=John%203:16&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">KJV Web ↗</a>
+                    <a href="/bible/en/asv.html?ref=Psalm%2023&format=web" target="_blank" rel="noopener noreferrer" class="dock-chip">ASV Web ↗</a>
                 </div>
             </div>
-            <div class="dock-links">
-                {#if $user}
+        {/if}
+
+        {#if $siteConfig.features.games}
+            <div class="dock-card games-dock">
+                <div class="dock-header">
+                    <div class="dock-icon">🎮</div>
+                    <div>
+                        <h3>Manifest Games Hub</h3>
+                        <p>Genesis Worlds, Python.io, Typing Quest, PianoTeacher, Woodsman &amp; TaoRPG.</p>
+                    </div>
+                </div>
+                <div class="dock-links">
                     <button class="dock-primary-btn games-btn" on:click={() => ($currentView = 'games')}>
                         Browse All Games →
                     </button>
-                {:else}
-                    <a href="/cosmos/" class="dock-primary-btn games-btn">🪐 Play Genesis Worlds</a>
-                {/if}
-                <a href="/cosmos/" class="dock-chip">🪐 Cosmos</a>
-                <a href="/python/" class="dock-chip">🐍 Python.io</a>
-                <a href="/typing/" class="dock-chip">⌨️ Typing</a>
+                    <a href="/cosmos/" class="dock-chip">🪐 Cosmos</a>
+                    <a href="/python/" class="dock-chip">🐍 Python.io</a>
+                    <a href="/typing/" class="dock-chip">⌨️ Typing</a>
+                </div>
             </div>
-        </div>
+        {/if}
     </div>
 
     <div class="feed-header">
@@ -397,6 +421,15 @@
             <button class="filter-pill" class:active={activeFilter === 'All'} on:click={() => (activeFilter = 'All')}>
                 All ({posts.length})
             </button>
+            {#if $siteConfig.features.newsChangelogs}
+                <button
+                    class="filter-pill"
+                    class:active={activeFilter === 'Changelogs'}
+                    on:click={() => (activeFilter = 'Changelogs')}
+                >
+                    📜 Changelogs ({posts.filter((p) => p.source === 'changelog').length})
+                </button>
+            {/if}
             {#each CATEGORIES as cat}
                 <button
                     class="filter-pill"
@@ -420,6 +453,9 @@
                 <div class="story-content">
                     <div class="story-meta">
                         <span class="category-pill small">{post.category}</span>
+                        {#if post.source === 'changelog'}
+                            <span class="changelog-pill small">📜 Changelog</span>
+                        {/if}
                         {#if post.pinned}
                             <span class="pin-pill small">📌 Pinned</span>
                         {/if}
@@ -438,7 +474,7 @@
                                 {post.link_label || 'Open Link →'}
                             </a>
                         {/if}
-                        {#if isAdmin}
+                        {#if isAdmin && post.source !== 'changelog'}
                             <div class="admin-card-actions">
                                 <button class="mini-admin-btn" on:click={() => togglePin(post)}>
                                     {post.pinned ? 'Unpin' : 'Pin'}
@@ -728,6 +764,21 @@
         padding: 2px 7px;
     }
 
+    .changelog-pill {
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(167, 139, 250, 0.16);
+        border: 1px solid rgba(167, 139, 250, 0.42);
+        color: #c4b5fd;
+    }
+
+    .changelog-pill.small {
+        font-size: 0.66rem;
+        padding: 2px 7px;
+    }
+
     .meta-text {
         font-size: 0.76rem;
         color: var(--text-color);
@@ -846,6 +897,11 @@
         background: radial-gradient(circle at top right, rgba(52, 211, 153, 0.1), transparent 55%), var(--modal-bg);
     }
 
+    .tools-dock {
+        border-color: rgba(245, 158, 11, 0.45);
+        background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.12), transparent 55%), var(--modal-bg);
+    }
+
     .dock-header {
         display: flex;
         gap: 12px;
@@ -892,6 +948,10 @@
     }
     .dock-primary-btn.games-btn {
         background: linear-gradient(135deg, #059669, #0284c7);
+    }
+
+    .dock-primary-btn.tools-btn {
+        background: linear-gradient(135deg, #d97706, #b45309);
     }
 
     .dock-chip {
