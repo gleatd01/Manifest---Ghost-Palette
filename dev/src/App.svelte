@@ -49,6 +49,17 @@
     }
 
     onMount(async () => {
+        // Support direct deep links like /dev/bible, /dev/tools, /dev/?view=bible, /dev/?view=tools
+        try {
+            const p = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+            const qView = new URLSearchParams(window.location.search).get('view')?.toLowerCase();
+            if (p.endsWith('/bible') || p.endsWith('/tools') || qView === 'bible' || qView === 'tools') {
+                currentView.set('tools');
+            } else if (qView && ViewMap[qView]) {
+                currentView.set(qView);
+            }
+        } catch (e) {}
+
         if ('serviceWorker' in navigator) {
             try {
                 const swUrl = `${import.meta.env.BASE_URL}sw.js`;

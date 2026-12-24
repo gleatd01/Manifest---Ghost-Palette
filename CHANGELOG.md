@@ -2,6 +2,15 @@
 
 > Running history in **News Reel Post Form** (newest post first). Never delete previous entries — prepend a new `## [YYYY-MM-DD] ...` post block for every user-facing release so the News Reel pulls announcements automatically.
 
+## [2026-12-24] Direct Bible & Tools Navigation, Scripture QR Codes & /bible Route
+- **App:** Manifest Core
+- **Category:** Update
+- **Accent:** #f59e0b
+- **Link:** /bible | Open Bible & Tools →
+- **Pinned:** false
+
+Made the Worship Direct Bible tools front-and-center in Manifest with a dedicated `📖 Bible & Tools` top navigation tab, a quick-open button on the News Reel masthead, direct `/bible` and `/tools` deep links, and built-in scannable Scripture QR code generation (`/qr.html`).
+
 ## [2026-12-24] Worship Direct Bible API, Feature Flags & Live Changelog News Reel
 - **App:** Manifest Core
 - **Category:** Update

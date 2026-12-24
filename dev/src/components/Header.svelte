@@ -45,7 +45,7 @@
             <a href="/planner/" class="tab-link" style="color: #7dd3fc;">📋 Planner ↗</a>
         {/if}
         {#if $siteConfig.features.tools}
-            <button class:active={$currentView === 'tools'} on:click={() => $currentView = 'tools'} style="color: #fbbf24;">🧰 Tools</button>
+            <button class:active={$currentView === 'tools'} on:click={() => $currentView = 'tools'} style="color: #fbbf24;">📖 Bible &amp; Tools</button>
         {/if}
         {#if $siteConfig.features.games}
             <button class:active={$currentView === 'games'} on:click={() => $currentView = 'games'} style="color: #34d399;">🎮 Games</button>

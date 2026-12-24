@@ -42,6 +42,17 @@
     }
 
     onMount(async () => {
+        // Support direct deep links like /bible, /tools, /?view=bible, /?view=tools, /?view=games
+        try {
+            const p = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+            const qView = new URLSearchParams(window.location.search).get('view')?.toLowerCase();
+            if (p === '/bible' || p === '/tools' || qView === 'bible' || qView === 'tools') {
+                currentView.set('tools');
+            } else if (qView && ViewMap[qView]) {
+                currentView.set(qView);
+            }
+        } catch (e) {}
+
         if ('serviceWorker' in navigator) {
             try {
                 const registration = await navigator.serviceWorker.register('/sw.js');

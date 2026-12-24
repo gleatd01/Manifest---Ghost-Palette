@@ -265,6 +265,11 @@
         </div>
 
         <div class="masthead-actions">
+            {#if $siteConfig.features.tools && $siteConfig.features.bible}
+                <button class="bible-quick-btn" on:click={() => ($currentView = 'tools')}>
+                    📖 Bible Tools
+                </button>
+            {/if}
             {#if isAdmin}
                 <button class="post-btn" on:click={openCreateComposer}>
                     ✦ Post to News Reel
@@ -669,6 +674,26 @@
         transition: transform 0.12s ease, filter 0.15s ease;
     }
     .post-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+    .masthead-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .bible-quick-btn {
+        background: rgba(245, 158, 11, 0.16);
+        color: #fbbf24;
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-weight: 700;
+        font-size: 0.85rem;
+        cursor: pointer;
+        transition: filter 0.15s ease, transform 0.12s ease;
+    }
+    .bible-quick-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
 
     .status-banner {
         padding: 10px 14px;

@@ -290,6 +290,14 @@
                                 <button type="button" class="mini-btn" on:click={copyCurrentPassage}>📋 Copy</button>
                                 <button type="button" class="mini-btn" on:click={() => copyText(embedSnippet, 'Copied iframe embed widget!')}>🧩 Embed</button>
                                 <a
+                                    href="/qr.html?page={encodeURIComponent(`bible/en/${version}.html?ref=${encodeURIComponent(passage.reference)}&format=web`)}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="mini-btn link"
+                                >
+                                    📱 QR ↗
+                                </a>
+                                <a
                                     href="/bible/en/{version}.html?ref={encodeURIComponent(passage.reference)}&format=web"
                                     target="_blank"
                                     rel="noopener noreferrer"

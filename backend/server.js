@@ -91,7 +91,10 @@ app.get('/api/config/features', (req, res) => {
     res.json(getSiteConfig());
 });
 
-// Static Worship Direct Bible API & Embeddable HTML Widgets (/bible/en/kjv.json, asv.json, kjv.html, asv.html)
+// Static Worship Direct Bible API, QR Code Generator & Embeddable HTML Widgets (/bible/en/kjv.json, asv.json, kjv.html, asv.html, /qr.html)
+app.get('/qr.html', (req, res) => {
+    res.sendFile(path.join(__dirname, '../bible/qr.html'));
+});
 app.use('/bible', express.static(path.join(__dirname, '../bible'), {
     setHeaders: (res, filePath) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
