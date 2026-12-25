@@ -3,7 +3,7 @@ FROM node:18-alpine AS build
 WORKDIR /app
 
 # 1. Place ARG/ENV at top so Vite has access immediately
-ARG GITHUB_REF_NAME=local-dev
+ARG GITHUB_REF_NAME=20261225-1437
 ENV GITHUB_REF_NAME=$GITHUB_REF_NAME
 
 # 2. Install dependencies for Manifest + all Vite apps & games
